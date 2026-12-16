@@ -1,6 +1,6 @@
 import {promisify} from "node:util"
 import {createCipheriv,createDecipheriv,scrypt,randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto'
-import {act,view,empty,allowed,cleanName,teachingScope} from '../public/core.js'
+import {act,view,empty,allowed,cleanName,teachingScope,linksOf,roster} from '../public/core.js'
 const derive=promisify(scrypt)
 const env=process.env
 const strong=async (v,salt)=>Buffer.from(await derive(v,salt,32,{N:32768,maxmem:64*1024*1024})).toString('hex')
@@ -88,10 +88,18 @@ export default async function handler(req,res){
  }
  if(u==='T'&&!login&&Number(until)<=db.adminRevoked)return send({login:true},401)
  if(u==='F'&&!instructor&&(db.primary?.disabled||!db.facultyHash||!login&&Number(until)<=db.facultyRevoked))return send({login:true},401)
- if(member)Object.defineProperty(db,'operator',{value:member,enumerable:false})
+ if(member){
+ const links=linksOf(member)
+ const active=roster(db).filter(x=>x.active)
+ let link=links.find(x=>x.lead===b.context&&active.some(t=>t.id===x.lead))
+ if(!link&&b.context&&b.op!=='state'&&!login)return send({error:'انتهى التكليف، حدّث الصفحة'},403)
+ link??=links.find(x=>active.some(t=>t.id===x.lead))||{lead:'none',levels:[],limit:[],permissions:[]}
+ Object.defineProperty(db,'operator',{value:{id:member.id,username:member.username,...link},enumerable:false})
+ }
  if(instructor)Object.defineProperty(db,'instructor',{value:instructor,enumerable:false})
  const manager=u==='T'||u==='F'
  const scope=teachingScope(db,u)
+ if(u==='A'&&member&&!b.context&&linksOf(member).length>1&&!['state','login'].includes(b.op))return send({error:'اختر المعلم أولًا'},403)
  if(u!=='T'&&['password','instructor','assistant','faculty'].includes(b.op))return send({error:'هذه العملية متاحة للأدمن فقط'},403)
  if(u!=='T'&&u!=='F'&&b.op==='assign')return send({error:'غير متاح'},403)
  let student=db.students.find(s=>s.id===u)

@@ -9,6 +9,10 @@ export function roster(db){
  return [{id:'F',name:'Fathalla Omar',username:'fathalla omar',subject:'اللغة العربية',levels:allGrades,billing:true,accounts:true,...db.primary,active:!!db.facultyHash&&!db.primary?.disabled},
  ...(db.teachers||[]).map(({id,name,username,subject,levels,billing,accounts,disabled,hash})=>({id,name,username,subject,levels,billing,accounts,active:!!hash&&!disabled}))]
 }
+export function linksOf(m){
+ if(!m)return []
+ return m.links??[{lead:m.lead||'F',limit:m.limit||allGrades,levels:m.levels||allGrades,cap:m.permissions||[],permissions:m.permissions||[]}]
+}
 export function teachingScope(db,u){
  const admin=u==='T', aide=u==='A', op=db.operator
  const owner=aide?op?.lead||'F':db.instructor?.id||'F'
@@ -108,9 +112,15 @@ export function act(db,user,b){
  log('تحديث حساب المعلم · '+h.name,null);break}
  case 'assign':{
  check(user==='F')
- const m=db.assistants?.find(x=>x.id===b.member&&x.lead===scope.owner&&x.delegated&&!x.disabled)
- check(m,'لم يفوضك الأدمن لهذا التكليف')
- m.levels=chooseLevels(b.levels,scope.levels.filter(i=>m.limit.includes(i)))
+ const m=db.assistants?.find(x=>x.id===b.member&&!x.disabled)
+ const links=linksOf(m),link=links.find(x=>x.lead===scope.owner)
+ check(link,'المساعد غير مكلّف معك')
+ link.levels=chooseLevels(b.levels,scope.levels.filter(i=>link.limit.includes(i)))
+ if(b.permissions!==undefined){
+ check(Array.isArray(b.permissions)&&b.permissions.every(k=>link.cap.includes(k)),'هذه المهمة غير مفوّضة')
+ link.permissions=[...new Set(b.permissions)]
+ }
+ m.links=links
  log('توزيع مهام الصفوف',null);break}
  case 'task':{
  check(Number.isSafeInteger(b.deadline)&&b.deadline>now,'اختر موعدًا مستقبليًا')
@@ -133,14 +143,20 @@ export function act(db,user,b){
  member={id:id(),username:key};db.assistants.push(member)
  }
  if(!b.disable){
- const lead=roster(db).find(x=>x.id===(b.lead||'F'))
- check(lead)
- const keep=member.lead===lead.id&&member.delegated
- member.lead=lead.id;member.delegated=!!b.delegated
- member.limit=chooseLevels(b.levels??lead.levels,lead.levels)
- member.levels=member.delegated?(keep?member.levels||[]:[]).filter(i=>member.limit.includes(i)):[...member.limit]
+ const proposed=b.links??[{lead:b.lead||'F',limit:b.levels,cap:b.permissions}]
+ check(Array.isArray(proposed)&&proposed.length&&new Set(proposed.map(x=>x.lead)).size===proposed.length,'اختر معلّمًا واحدًا على الأقل')
+ const old=member.links||[]
+ member.links=proposed.map(x=>{
+ const lead=roster(db).find(t=>t.id===x.lead)
+ check(lead&&Array.isArray(x.cap)&&x.cap.every(k=>Object.hasOwn(permissions,k)))
+ const limit=chooseLevels(x.limit??lead.levels,lead.levels)
+ check(limit.length,'اختر صفًا واحدًا على الأقل لكل معلّم')
+ const cap=[...new Set(x.cap)],prev=old.find(y=>y.lead===x.lead)
+ const levels=prev&&!x.reset?prev.levels.filter(i=>limit.includes(i)):b.delegated?[]:[...limit]
+ const rights=prev&&!x.reset?prev.permissions.filter(k=>cap.includes(k)):[...cap]
+ return {lead:x.lead,limit,levels,cap,permissions:rights}
+ })
  }
- member.permissions=[...new Set(b.permissions)]
  if(b.disable||b.rotate){member.revoked=now+28800000;member.disabled=!!b.disable;member.hash=b.disable?null:b.hashServer}
  log('تحديث حساب المساعد · '+member.username,null);break
  }
@@ -214,9 +230,13 @@ export function view(db,u){
  check(staff||students.length,'انتهت الجلسة')
  let match=x=>staff?scope.resource(x):x.g===students[0].g
  let events=staff?db.events.filter(x=>admin||scope.resource(x)&&(x.kind!=='pay'||admin||u==='A'||scope.lead.billing)&&!['assistant','assign','instructor'].includes(x.kind)&&(teacher||x.kind&&allowed(db,x.kind))).slice(0,2000):[]
- const delegated=u==='F'?(db.assistants||[]).filter(x=>x.lead===scope.owner&&x.delegated&&!x.disabled).map(x=>({id:x.id,name:x.username,limit:x.limit.filter(i=>scope.levels.includes(i)),levels:x.levels.filter(i=>scope.levels.includes(i))})):[]
- return {billing:admin||u==='F'&&!!scope.lead.billing,accounts:admin||u==='F'&&!!scope.lead.accounts,delegated,teachers:admin?roster(db):[],levels:staff?scope.levels:[students[0].g],instructor:u==='F'?scope.lead.name:undefined,subject:staff&&!admin?scope.lead?.subject:undefined,
- members:admin?(db.assistants||[]).map(({id,username,permissions,disabled,lead,limit,levels,delegated})=>({id,username,permissions,disabled,lead,limit,levels,delegated})):[],facultyActive:admin&&!!db.facultyHash,hasMonitor:!staff&&((db.assistants||[]).some(x=>!x.disabled&&x.permissions.includes('monitor'))||!!db.assistantHash&&canMonitor(db)),isAdmin:u==='T',faculty:u==='F',teacher,assistant,admin:admin?db.admin||'Moustafa Fathalla':undefined,assistantName:assistant?db.operator?.username||db.assistantName||'assistant':undefined,tasks:assistant&&!can('grade')?[]:(db.tasks||[]).filter(match),permissions:assistant?db.operator?.permissions||db.permissions||[]:[],assistantActive:admin&&!!db.assistantHash,students,events,
+ const delegated=u==='F'?(db.assistants||[]).filter(x=>!x.disabled).flatMap(m=>{
+ const link=linksOf(m).find(l=>l.lead===scope.owner)
+ return !link?[]:[{id:m.id,name:m.username,limit:link.limit.filter(i=>scope.levels.includes(i)),levels:link.levels.filter(i=>scope.levels.includes(i)),cap:link.cap,permissions:link.permissions}]
+ }):[]
+ const contexts=assistant?roster(db).filter(t=>t.active&&linksOf(db.assistants?.find(m=>m.id===db.operator?.id)).some(link=>link.lead===t.id)).map(({id,name,subject})=>({id,name,subject})):[]
+ return {contexts,context:assistant?scope.owner:undefined,billing:admin||u==='F'&&!!scope.lead.billing,accounts:admin||u==='F'&&!!scope.lead.accounts,delegated,teachers:admin?roster(db):[],levels:staff?scope.levels:[students[0].g],instructor:u==='F'?scope.lead.name:undefined,subject:staff&&!admin?scope.lead?.subject:undefined,
+ members:admin?(db.assistants||[]).map(m=>({id:m.id,username:m.username,disabled:m.disabled,links:linksOf(m)})):[],facultyActive:admin&&!!db.facultyHash,hasMonitor:!staff&&((db.assistants||[]).some(x=>!x.disabled&&linksOf(x).some(l=>l.levels.includes(students[0]?.g)&&l.permissions.includes('monitor')))||!!db.assistantHash&&canMonitor(db)),isAdmin:u==='T',faculty:u==='F',teacher,assistant,admin:admin?db.admin||'Moustafa Fathalla':undefined,assistantName:assistant?db.operator?.username||db.assistantName||'assistant':undefined,tasks:assistant&&!can('grade')?[]:(db.tasks||[]).filter(match),permissions:assistant?db.operator?.permissions||db.permissions||[]:[],assistantActive:admin&&!!db.assistantHash,students,events,
  slots:(db.slots||[]).filter(x=>match(x)&&(staff||!x.target||x.target===u)),
  lessons:db.lessons.filter(match),exams:assistant&&!can('grade')&&!can('monitor')?[]:db.exams.filter(match).map(e=>assistant&&!can('grade')?{...e,q:[],count:e.q.length}:staff?e:{...e,q:students[0].work[e.id]?e.q.map(({key,...q})=>q):[],count:e.q.length})}
 }
