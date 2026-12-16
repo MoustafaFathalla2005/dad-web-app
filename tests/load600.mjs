@@ -16,19 +16,26 @@ const data={students:users.map(({code,...s})=>({...s,hash:createHash('sha256').u
 await db.exec('create role anon;create role authenticated;create role service_role bypassrls;'+sql('001_bayan')+sql('002_files')+sql('003_server_access').replace('__SERVER_DIGEST__','fake')+'create or replace function bayan_private.server_allowed() returns boolean language sql as $$select true$$;')
 await db.query('update bayan_private.school set body=$1',[JSON.stringify(data)])
 await db.exec(sql('004_recovery')+'begin;'+sql('006_split')+'commit;'+sql('007_attempts')+sql('009_parallel')+'set role anon;')
+let reads=0
 globalThis.fetch=async(url,opts)=>{
  const rpc=url.split('/').pop(),input=JSON.parse(opts.body)
  assert(['bayan_read','bayan_attempt','bayan_save_answer'].includes(rpc))
+ if(rpc==='bayan_read')reads++
  const args=Object.keys(input).map((k,i)=>k+'=> $'+(i+1)).join(',')
  const values=Object.values(input).map(x=>Array.isArray(x)?JSON.stringify(x):x)
  return Response.json((await db.query('select public.'+rpc+'('+args+') value',values)).rows[0].value)
 }
+let loginHeap=0,logins=0
 const server=createServer(async(req,res)=>{
  if(req.url==='/warm')return res.end('ready')
  let body=''
  for await(const chunk of req)body+=chunk
  req.body=JSON.parse(body)
  await handler(req,res)
+ if(req.body.op==='login'){
+  loginHeap=Math.max(loginHeap,process.memoryUsage().heapUsed)
+  if(++logins===600)console.log('METRIC loginHeap='+Math.ceil(loginHeap/1048576)+'MiB loginRSS='+Math.ceil(process.resourceUsage().maxRSS/1024)+'MiB')
+ }
 })
 await new Promise(r=>server.listen(0,'127.0.0.1',1024,r))
 const port=server.address().port
@@ -37,6 +44,8 @@ proc.send({users,port})
 try{
  const [status]=await new Promise(r=>proc.on('exit',(...args)=>r(args)))
  assert.equal(status,0)
+ console.log('METRIC schoolReads='+reads)
+ assert(reads>0&&reads<600)
  const saved=JSON.parse((await db.query("select public.bayan_read()->>'body' b")).rows[0].b)
  saved.students.forEach(s=>assert.equal(s.work['e'+s.g].draft[0],s.username))
  console.log('All 600 answers matched')
@@ -64,7 +73,7 @@ try{
     active--
     const d=JSON.parse(s)
     if(op==='login')u.cookie=res.headers['set-cookie']?.[0].split(';')[0]
-    const ok=res.statusCode===200&&(op==='login'?u.cookie&&d.students[0].id===u.id:d.saved)
+    const ok=res.statusCode===200&&(op==='login'?u.cookie&&d.students.length===1&&d.students[0].id===u.id:d.saved)
     resolve({ok,ms:Math.round(performance.now()-t)})
    })
   })

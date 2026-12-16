@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {empty,act,finishDue,view} from '../public/core.js'
+import {empty,act,nextDeadline,finishDue,view} from '../public/core.js'
 test('deadline keeps the last accepted draft, grades zero-index options and never double-submits',()=>{
  const db=empty(),g=0
  act(db,'T',{op:'add',g,names:['A','B','C'],fee:0})
@@ -12,6 +12,7 @@ test('deadline keeps the last accepted draft, grades zero-index options and neve
  act(db,c.id,{op:'submit',exam,answers:[1,'manual']})
  const t=a.work[exam].start
  b.work[exam].start=t
+ assert.equal(nextDeadline(db),t+60000)
  assert.equal(finishDue(db,t+59999),0)
  assert.equal(finishDue(db,t+60000),2)
  assert.equal(finishDue(db,t+60001),0)

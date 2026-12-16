@@ -366,12 +366,13 @@ function reader(db,u){
 export function inbox(db,u){
  if(u.startsWith('P:'))return familyInbox(db,u)
  const scope=teachingScope(db,u), seen=db.seen?.[reader(db,u)]||0
- const students=new Map(db.students.map(s=>[s.id,s]))
- const pupil=students.get(u), result=[]
+ if(!db.events.length)return []
+ const pupil=db.students.find(s=>s.id===u), result=[]
+ const students=pupil?null:new Map(db.students.map(s=>[s.id,s]))
  for(const x of db.events){
   if(result.length===60)break
   if(!x.seq)continue
-  const k=x.kind, student=students.get(x.s)
+  const k=x.kind, student=students?.get(x.s)
   let show=false
   if(u==='T')show=x.role!=='T'&&['guardian','linkFamily','approveFamily','denyFamily','account','add','edit','assign','askPause','close','lesson','task','exam'].includes(k)
   else if(u==='F'){
@@ -408,13 +409,23 @@ export function markSeen(db,u,seq,one=false){
 }
 
 // Same deadline and grading rules as the scheduled PostgreSQL finalizer.
-export function finishDue(db,now=Date.now()){
+function* activeAttempts(db){
  const exams=new Map(db.exams.map(e=>[e.id,e]))
- let count=0
  for(const p of db.students)for(const [id,a] of Object.entries(p.work||{})){
   const e=exams.get(id)
   if(!e||a.end)continue
   const deadline=a.start+60000*e.minutes
+  yield {p,id,a,e,deadline}
+ }
+}
+export function nextDeadline(db){
+ let next=Infinity
+ for(const {deadline} of activeAttempts(db))next=Math.min(next,deadline)
+ return next
+}
+export function finishDue(db,now=Date.now()){
+ let count=0
+ for(const {p,id,a,e,deadline} of activeAttempts(db)){
   if(now<deadline)continue
   const answers=e.q.map((q,i)=>a.draft?.[i]??(q.options.length?null:''))
   const score=e.q.filter((q,i)=>q.options.length&&answers[i]===q.key).length

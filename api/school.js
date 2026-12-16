@@ -1,6 +1,6 @@
 import {promisify} from "node:util"
 import {createCipheriv,createDecipheriv,scrypt,randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto'
-import {guardianView,audience,finishDue,inbox,markSeen,act,view,empty,allowed,cleanName,teachingScope,linksOf,roster} from '../public/core.js'
+import {guardianView,audience,nextDeadline,finishDue,inbox,markSeen,act,view,empty,allowed,cleanName,teachingScope,linksOf,roster} from '../public/core.js'
 const derive=promisify(scrypt)
 const env=process.env
 const strong=async (v,salt)=>Buffer.from(await derive(v,salt,32,{N:32768,maxmem:64*1024*1024})).toString('hex')
@@ -35,6 +35,28 @@ async function rpc(name,body){
 }
 async function read(){return local?local.prepare('select * from school where id=1').get():rpc('read',{})}
 async function write(v,data){return local?local.prepare('update school set body=?,v=v+1 where id=1 and v=?').run(data,v).changes:rpc('save',{version_in:v,data_in:data})}
+// Only group student requests arriving BEFORE a read starts. Never cache a
+// completed read, or share authentication decisions, cookies or mutable rows.
+let pendingStudents
+function studentRead(){
+ if(!pendingStudents){
+  pendingStudents=new Promise(resolve=>setTimeout(()=>{
+   pendingStudents=undefined
+   resolve(read())
+  },8)).then(row=>{
+   const db=row.body?JSON.parse(row.body):empty()
+   return {v:row.v,db,next:nextDeadline(db)}
+  })
+ }
+ return pendingStudents
+}
+// Publish a graded snapshot only after its versioned write succeeds.
+async function gradeBatch(batch,now){
+ const db=structuredClone(batch.db)
+ finishDue(db,now)
+ if(!await write(batch.v,JSON.stringify(db)))return null
+ return {db,next:nextDeadline(db)}
+}
 const attempts=new Map()
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store')
@@ -75,9 +97,10 @@ export default async function handler(req,res){
  for(let retry=0;retry<8;retry++){
  u=principal
  const targeted=!local&&b.op==='draft'&&/^[a-f0-9-]{36}$/.test(u)&&typeof b.exam==='string'
- let row=targeted?await rpc('attempt',{student_in:u,exam_in:b.exam}):await read()
+ const batch=login&&b.role==='S'&&!local?await studentRead():null
+ let row=batch?{v:batch.v}:targeted?await rpc('attempt',{student_in:u,exam_in:b.exam}):await read()
  if(!row)return send({error:'المحاولة غير متاحة'},400)
- let db=row.body?JSON.parse(row.body):empty(),code
+ let db=batch?batch.db:row.body?JSON.parse(row.body):empty(),code
  const initialSequence=db.sequence||0
  let member,instructor,guardian
  if(!login&&u?.startsWith('P:')){
@@ -140,7 +163,15 @@ export default async function handler(req,res){
  let student=db.students.find(s=>s.id===u)
  if(u==='A'&&!member&&(!db.assistantHash||!login&&Number(until)<=db.assistantRevoked))return send({login:true},401)
  if(!guardian&&!manager&&u!=='A'&&(!student||student.disabled||!login&&Number(until)<=student.revoked))return send({login:true},401)
- if(!targeted&&['login','state','start','submit','inbox'].includes(b.op)&&finishDue(db)){
+ // A due exam needs a private copy for grading and optimistic writes.
+ const nowDue=Date.now()
+ if(batch&&!(nowDue<batch.next)){
+  const graded=await (batch.grading??=gradeBatch(batch,nowDue))
+  if(!graded||nowDue>=graded.next)continue
+  db=graded.db
+  row.v++
+ }
+ if(!targeted&&!batch&&['login','state','start','submit','inbox'].includes(b.op)&&finishDue(db,nowDue)){
  if(!await write(row.v,JSON.stringify(db)))continue
  row.v++
  }
