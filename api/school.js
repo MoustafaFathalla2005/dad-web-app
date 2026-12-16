@@ -1,6 +1,6 @@
 import {promisify} from "node:util"
 import {createCipheriv,createDecipheriv,scrypt,randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto'
-import {audience,finishDue,inbox,markSeen,act,view,empty,allowed,cleanName,teachingScope,linksOf,roster} from '../public/core.js'
+import {guardianView,audience,finishDue,inbox,markSeen,act,view,empty,allowed,cleanName,teachingScope,linksOf,roster} from '../public/core.js'
 const derive=promisify(scrypt)
 const env=process.env
 const strong=async (v,salt)=>Buffer.from(await derive(v,salt,32,{N:32768,maxmem:64*1024*1024})).toString('hex')
@@ -64,7 +64,12 @@ export default async function handler(req,res){
  let row=targeted?await rpc('attempt',{student_in:u,exam_in:b.exam}):await read()
  if(!row)return send({error:'المحاولة غير متاحة'},400)
  let db=row.body?JSON.parse(row.body):empty(),code
- let member,instructor
+ const initialSequence=db.sequence||0
+ let member,instructor,guardian
+ if(!login&&u?.startsWith('P:')){
+ guardian=db.guardians?.find(x=>x.id===u.slice(2))
+ if(!guardian||guardian.disabled||!guardian.hash||Number(until)<=guardian.revoked)return send({login:true},401)
+ }
  if(!login&&u?.startsWith('F:')){
  instructor=db.teachers?.find(x=>x.id===u.slice(2))
  if(!instructor||instructor.disabled||!instructor.hash||Number(until)<=instructor.revoked)return send({login:true},401)
@@ -92,8 +97,12 @@ export default async function handler(req,res){
  member=db.assistants?.find(x=>!x.disabled&&x.username===name)
  if(member&&await matches(value,member.hash))u='A'
  }
+ else if(b.role==='P'){
+ guardian=db.guardians?.find(x=>!x.disabled&&x.username===name)
+ if(guardian&&await matches(value,guardian.hash))u='P:'+guardian.id
+ }
  else if(b.role==='S'){const learner=db.students.find(s=>!s.disabled&&s.username===name);if(learner&&await matches(value,learner.hash))u=learner.id}
- if(!u||b.role!==(['T','F','A'].includes(u)?u:'S'))return send({error:'رمز الدخول غير صحيح'},401)
+ if(!u||b.role!==(guardian?'P':['T','F','A'].includes(u)?u:'S'))return send({error:'رمز الدخول غير صحيح'},401)
  }
  if(u==='T'&&!login&&Number(until)<=db.adminRevoked)return send({login:true},401)
  if(u==='F'&&!instructor&&(db.primary?.disabled||!db.facultyHash||!login&&Number(until)<=db.facultyRevoked))return send({login:true},401)
@@ -113,19 +122,42 @@ export default async function handler(req,res){
  if(u!=='T'&&u!=='F'&&b.op==='assign')return send({error:'غير متاح'},403)
  let student=db.students.find(s=>s.id===u)
  if(u==='A'&&!member&&(!db.assistantHash||!login&&Number(until)<=db.assistantRevoked))return send({login:true},401)
- if(!manager&&u!=='A'&&(!student||student.disabled||!login&&Number(until)<=student.revoked))return send({login:true},401)
+ if(!guardian&&!manager&&u!=='A'&&(!student||student.disabled||!login&&Number(until)<=student.revoked))return send({login:true},401)
  if(!targeted&&['login','state','start','submit','inbox'].includes(b.op)&&finishDue(db)){
  if(!await write(row.v,JSON.stringify(db)))continue
  row.v++
  }
- if(b.op==='inbox'||b.op==='seen'){
- if(b.op==='seen'){
- try{markSeen(db,u,b.seq)}catch{return send({error:'حدّث الإشعارات'},400)}
+ if(['pushKey','subscribe','unsubscribe'].includes(b.op)){
+ if(b.op==='pushKey'){
+ if(!db.pushKeys){
+ const {generateVAPIDKeys}=await import('web-push')
+ db.pushKeys=generateVAPIDKeys()
+ if(!await write(row.v,JSON.stringify(db)))continue
+ }
+ return send({key:db.pushKeys.publicKey})
+ }
+ const sub=b.subscription
+ if(!validPush(sub)||!db.pushKeys)return send({error:'الجهاز غير مدعوم أو الاشتراك غير صالح'},400)
+ db.devices=(db.devices||[]).filter(x=>x.until>Date.now()&&x.subscription.endpoint!==sub.endpoint)
+ if(b.op==='subscribe'){
+ if(db.devices.filter(x=>x.principal===principal).length>=5)return send({error:'الحد الأقصى خمسة أجهزة للحساب'},400)
+ db.devices.push({principal,context:scope.owner,until:Number(until),subscription:{endpoint:sub.endpoint,keys:{auth:sub.keys.auth,p256dh:sub.keys.p256dh}}})
+ }
+ if(!await write(row.v,JSON.stringify(db)))continue
+ return send({ok:true})
+ }
+ if(['inbox','seen','readOne'].includes(b.op)){
+ if(b.op!=='inbox'){
+ try{markSeen(db,u,b.seq,b.op==='readOne')}catch{return send({error:'حدّث الإشعارات'},400)}
  if(!await write(row.v,JSON.stringify(db)))continue
  }
  return send({inbox:inbox(db,u)})
  }
- if(login){const revoked=instructor?.revoked??member?.revoked??(u==='T'?db.adminRevoked:u==='F'?db.facultyRevoked:u==='A'?db.assistantRevoked:student?.revoked);let x=(instructor?'F:'+instructor.id:member?'A:'+member.id:u)+'.'+Math.max(Date.now()+28800000,(revoked||0)+1);cookie(x+'.'+mac(x),28800)}
+ if(login){const revoked=guardian?.revoked??instructor?.revoked??member?.revoked??(u==='T'?db.adminRevoked:u==='F'?db.facultyRevoked:u==='A'?db.assistantRevoked:student?.revoked);let x=(instructor?'F:'+instructor.id:member?'A:'+member.id:u)+'.'+Math.max(Date.now()+28800000,(revoked||0)+1);cookie(x+'.'+mac(x),28800)}
+ if(guardian){
+ if(!login&&b.op!=='state')return send({error:'حساب متابعة فقط'},403)
+ return send(guardianView(db,u))
+ }
  if(['offer','answer','signal','endVideo','frame','watch','pulse'].includes(b.op)){
  const watcher=manager||u==='A'&&allowed(db,'monitor')
  const person=student||(watcher&&db.students.find(s=>s.id===b.id))
@@ -198,7 +230,7 @@ export default async function handler(req,res){
  delete b.hashServer;delete b.pdfServer
  const custom=typeof b.custom==='string'?b.custom.trim():''
  if(b.custom){
- if(u!=='T'||!(['account','code'].includes(b.op)||['instructor','assistant'].includes(b.op)&&b.member!==undefined&&b.rotate&&!b.disable))return send({error:'تعيين كلمة المرور متاح للأدمن عند الإصدار فقط'},403)
+ if(u!=='T'||!(['account','code'].includes(b.op)||['instructor','assistant','guardian'].includes(b.op)&&b.member!==undefined&&b.rotate&&!b.disable))return send({error:'تعيين كلمة المرور متاح للأدمن عند الإصدار فقط'},403)
  if(custom.length<12||custom.length>128)return send({error:'اختر كلمة مرور من ١٢ إلى ١٢٨ حرفًا'},400)
  }
  const issue=async()=>{
@@ -235,7 +267,7 @@ export default async function handler(req,res){
  if(!await write(row.v,JSON.stringify(db)))continue
  cookie('',0);return send({login:true})
  }
- if(b.op==='instructor'&&u==='T'&&b.rotate&&!b.disable){b.hashServer=await issue()}
+ if((b.op==='guardian'&&manager||b.op==='instructor'&&u==='T')&&b.rotate&&!b.disable){b.hashServer=await issue()}
  if(b.op==='account'&&manager){b.hashServer=await issue()}
  if(b.op==='assistant'&&manager&&(b.rotate||b.disable)){
  if(b.member===undefined)db.assistantRevoked=Date.now()+28800000
@@ -270,9 +302,58 @@ export default async function handler(req,res){
  else await rpc('file_add',{file_id:b.pdfServer,file_data:b.data})
  }
  if(!await write(row.v,JSON.stringify(db)))continue
+ if(db.devices?.length&&db.pushKeys&&db.sequence>initialSequence){
+ const task=dispatchPush(db,initialSequence).catch(()=>console.warn('Delivery unavailable'))
+ if(!local)try{(await import('@vercel/functions')).waitUntil(task)}catch{}
+ }
  }
  return send({...view(db,u),serverNow:Date.now(),localVideo:!!local,code})
  }
  send({error:'تحديث متزامن، أعد المحاولة'},409)
  }catch{send({error:'تعذر الاتصال بقاعدة البيانات'},503)}
+}
+// A device gets only a generic notice. Resolve its current scope on every delivery.
+function pendingFor(db,device,since){
+ const {principal,context,until}=device
+ if(until<=Date.now())return false
+ let u=principal
+ const d={...db}
+ d.events=[]
+ for(const event of db.events){if(event.seq<=since)break;if(event.seq)d.events.push(event)}
+ if(u.startsWith('P:')){
+  const a=db.guardians?.find(x=>'P:'+x.id===u)
+  if(!a||a.disabled||a.revoked>=until)return false
+ }else if(u.startsWith('F:')){
+  d.instructor=db.teachers?.find(x=>'F:'+x.id===u)
+  if(!d.instructor||d.instructor.disabled||d.instructor.revoked>=until)return false
+  u='F'
+ }else if(u.startsWith('A:')){
+  const a=db.assistants?.find(x=>'A:'+x.id===u)
+  const link=linksOf(a).find(x=>x.lead===context)
+  if(!a||!link||a.disabled||a.revoked>=until)return false
+  d.operator={id:a.id,username:a.username,...link};u='A'
+ }else if(u==='T'){if(db.adminRevoked>=until)return false}
+ else if(u==='F'){if(db.facultyRevoked>=until||!db.facultyHash)return false}
+ else if(u==='A'){if(db.assistantRevoked>=until||!db.assistantHash)return false}
+ else{
+  const s=db.students.find(x=>x.id===u)
+  if(!s||s.disabled||s.revoked>=until)return false
+ }
+ return inbox(d,u).some(x=>x.unread&&x.seq>since)
+}
+async function dispatchPush(db,since){
+ const {sendNotification}=await import('web-push')
+ const targets=db.devices.filter(x=>pendingFor(db,x,since))
+ const vapidDetails={subject:'https://bayan-arabic-school.vercel.app/',...db.pushKeys}
+ for(let i=0;i<targets.length;i+=25){
+  await Promise.allSettled(targets.slice(i,i+25).map(x=>sendNotification(x.subscription,JSON.stringify({seq:db.sequence}),{TTL:600,timeout:4000,vapidDetails})))
+ }
+}
+function validPush(sub){
+ try{
+  const url=new URL(sub.endpoint)
+  return url.protocol==='https:'&&!url.port&&!url.username&&!url.password&&
+   ['fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com','push.services.mozilla.com','wns2-par02p.notify.windows.com'].includes(url.hostname)&&
+   sub.endpoint.length<2048&&/^[\w-]{87}$/.test(sub.keys.p256dh)&&/^[\w-]{22}$/.test(sub.keys.auth)
+ }catch{return false}
 }

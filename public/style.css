@@ -25,3 +25,23 @@
 .ledgerstats div{background:#eaf4ef;padding:14px;border-radius:14px;color:#164c43}
 .ledgerstats strong{display:block;font-size:1.2rem}
 @media print{.batchbar,#bell{display:none}}
+
+.family{max-width:1000px;margin:auto;padding:24px}
+.familybar,.siblings{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-block-end:20px}
+.familybar .brand{margin:0;color:#103f3c}
+.familybar #bell{margin-inline-start:auto;margin-bottom:0}
+.siblings{border-bottom:1px solid #d5e3df;padding-bottom:12px}
+[hidden]{display:none!important}
+.relations{max-height:270px;overflow:auto;padding:4px 12px;background:#f5f8f6;border-radius:14px}
+.relations label{display:flex;align-items:center;gap:8px;padding-block:8px;border-bottom:1px solid #dfebe8}
+.relations input{width:18px;height:18px;flex-shrink:0}
+.bankFilters{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.bankFilters>*{flex:1;min-width:min(150px,100%)}
+#bell{display:flex;justify-content:flex-end;margin:0 0 8px}
+.bellBtn{position:relative;padding:0;width:46px;height:46px;display:grid;place-items:center;border:1px solid #cadfd8;border-radius:50%;color:#104d44;background:#fff;box-shadow:0 3px 10px #113e3312}
+.bellBtn svg{width:25px;height:25px;transform-origin:50% 8%}
+.bellCount{position:absolute;inset:-5px -5px auto auto;min-width:22px;line-height:20px;padding:0 4px;border:2px solid white;border-radius:18px;background:#ba343c;color:white;font-size:.78rem;font-weight:800;direction:ltr}
+@media(prefers-reduced-motion:no-preference){.ringing svg{animation:ring .36s ease-in-out 3}}
+@keyframes ring{25%{transform:rotate(21deg)}75%{transform:rotate(-21deg)}}
+@media(max-width:600px){.family{padding:14px}.familybar{gap:6px}.familybar .brand{width:100%}.bellBtn{width:40px;height:40px}.bellBtn svg{width:22px;height:22px}.familybar #bell{margin-inline-start:0;margin-inline-end:auto}}
+@media print{.familybar,.siblings,#bell,.bankFilters{display:none!important}.family header{display:block}dialog{overflow:visible}}

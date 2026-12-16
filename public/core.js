@@ -30,7 +30,7 @@ function chooseLevels(list,valid=allGrades){
 export const audience=(item,p)=>!!item&&!!p&&item.g===p.g&&(!item.recipients||item.recipients.includes(p.id))
 export function act(db,user,b){
  db.slots??=[];db.tasks??=[];
- const username=(v,except)=>{let key=cleanName(v);check(/^[\p{L}\p{N}_. -]{3,48}$/u.test(key),'اسم المستخدم من ٣ إلى ٤٨ حرفًا أو رقمًا');check(![cleanName(db.admin||'Moustafa Fathalla'),'admin','assistant','fathalla omar',db.assistantName].includes(key)&&!roster(db).some(x=>x.username===key)&&!(db.assistants||[]).some(x=>x.username===key)&&!db.students.some(s=>s.id!==except&&s.username===key),'اسم المستخدم محجوز');return key}
+ const username=(v,except)=>{let key=cleanName(v);check(/^[\p{L}\p{N}_. -]{3,48}$/u.test(key),'اسم المستخدم من ٣ إلى ٤٨ حرفًا أو رقمًا');check(![cleanName(db.admin||'Moustafa Fathalla'),'admin','assistant','fathalla omar',db.assistantName].includes(key)&&!roster(db).some(x=>x.username===key)&&!(db.guardians||[]).some(x=>x.username===key)&&!(db.assistants||[]).some(x=>x.username===key)&&!db.students.some(s=>s.id!==except&&s.username===key),'اسم المستخدم محجوز');return key}
  db.permissions??=[]
  const assistant=user==='A',t=user==='T'||user==='F'||assistant,id=()=>crypto.randomUUID(),now=Date.now(),g=b.g
  const p=db.students.find(s=>s.id===(t?b.id:user)),e=db.exams.find(x=>x.id===b.exam)
@@ -41,7 +41,7 @@ export function act(db,user,b){
  const noticeBatch=linked?.batch||batch?.id
  const log=(label,s=p)=>db.events.unshift({seq:db.sequence=(db.sequence||0)+1,role:t?user:'S',
  member:['assign','assistant','instructor'].includes(b.op)?b.member:undefined,
- batch:noticeBatch,recipients:['lesson','task','slot','exam','cancel','close'].includes(b.op)?linked?.recipients||batch?.members:undefined,owner:batch?.owner||courseOwner,actor:user==='A'?db.operator?.username||'المساعد':user==='T'?'الأدمن':user==='F'?scope.lead.name:'الطالب',kind:b.op,at:now,label,s:s?.id,g:s?.g??g})
+ forHelper:['approveFamily','denyFamily'].includes(b.op)?db.familyRequests?.find(r=>r.id===b.request)?.helper:undefined,batch:noticeBatch,recipients:['lesson','task','slot','exam','cancel','close'].includes(b.op)?linked?.recipients||batch?.members:undefined,owner:batch?.owner||courseOwner,actor:user==='A'?db.operator?.username||'المساعد':user==='T'?'الأدمن':user==='F'?scope.lead.name:'الطالب',kind:b.op,at:now,label,s:s?.id,g:s?.g??g})
  if(['F','A'].includes(user)){
  check(!['assistant','instructor','faculty','password'].includes(b.op),'للأدمن فقط')
  if(user==='F'){
@@ -56,7 +56,7 @@ export function act(db,user,b){
  }
  }
  }
- if(assistant)check(allowed(db,b.op),'ليست لديك صلاحية لهذه العملية')
+ if(assistant&&b.op!=='linkFamily')check(allowed(db,b.op),'ليست لديك صلاحية لهذه العملية')
  check(t||p,'غير مصرح')
  if(b.op==='askPause'||b.op==='permit'){
  check(audience(e,p)&&!e.closed&&!p.work[e.id]?.end)
@@ -131,6 +131,48 @@ export function act(db,user,b){
  if(b.lesson)check(db.lessons.some(x=>x.id===b.lesson&&(x.owner||'F')===owner&&x.g===g),'اختر مدرس الدرس نفسه')
  }
  switch(b.op){
+ case 'resource':{
+ check(user==='T'&&[1,2].includes(b.term))
+ const url=new URL(str(b.url,1600))
+ check(url.protocol==='https:'&&!url.username&&!url.password)
+ db.resources??=[]
+ db.resources.unshift({g,id:id(),title:str(b.title),url:url.href,term:b.term,external:!!b.external})
+ break}
+ case 'dropResource':check(user==='T');db.resources=db.resources?.filter(x=>x.id!==b.item)||[];break
+ case 'linkFamily':case 'approveFamily':case 'denyFamily':{
+ familyLink(db,user,b,scope,p,now,id)
+ log(b.op==='denyFamily'?'رفض طلب ولي الأمر':user==='A'?'طلب موافقة على ربط ولي أمر':'ربط ولي أمر بالطالب')
+ break}
+ case 'guardian':{
+ check(user==='T'||user==='F'&&!b.member&&!b.disable&&b.rotate&&Array.isArray(b.children)&&b.children.every(i=>canLink(db,scope.owner,db.students.find(x=>x.id===i))))
+ db.guardians??=[]
+ let a=db.guardians.find(x=>x.id===b.member)
+ if(!a){check(!b.member&&b.rotate&&b.hashServer);a={id:id(),username:username(b.username)};db.guardians.push(a)}
+ if(!b.disable){
+ check(Array.isArray(b.children)&&b.children.length&&b.children.every(i=>db.students.some(s=>s.id===i)),'اختر طالبًا واحدًا على الأقل')
+ a.children=[...new Set(b.children)];a.name=str(b.name,70)
+ }
+ if(b.disable||b.rotate){a.revoked=now+28800000;a.disabled=!!b.disable;a.hash=b.disable?null:b.hashServer}
+ if(b.member)for(const r of db.familyRequests||[])if(r.guardian===a.id&&r.status==='waiting')r.status='cancelled'
+ log(user==='F'?'إنشاء حساب ولي أمر':'تحديث حساب ولي أمر',null);break}
+ case 'bank':{
+ check(user==='T'||user==='F')
+ check(course?.levels.includes(g)&&Array.isArray(b.questions)&&b.questions.length>0&&b.questions.length<=50)
+ db.bank??=[]
+ for(const q of b.questions){
+ check(Array.isArray(q.options)&&[0,4].includes(q.options.length))
+ if(q.options.length)check(Number.isInteger(q.key)&&q.key>=0&&q.key<4)
+ check(['سهل','متوسط','متقدم'].includes(q.level)&&[1,2].includes(q.term))
+ const text=str(q.text,600)
+ check(!db.bank.some(x=>x.text===text&&x.owner===owner&&x.g===g&&x.term===q.term),'يوجد سؤال مكرر في نفس الترم')
+ db.bank.unshift({...stamp,g,id:id(),text,options:q.options.map(v=>str(v,250)),key:q.options.length?q.key:null,unit:str(q.unit,100),level:q.level,term:q.term})
+ }
+ log('إضافة أسئلة للبنك',null);break}
+ case 'archiveQuestion':{
+ check(user==='T'||user==='F')
+ const item=db.bank?.find(x=>x.id===b.item)
+ check(scope.resource(item)&&item.g===g)
+ item.archived=!item.archived;break}
  case 'instructor':{
  check(user==='T')
  db.teachers??=[]
@@ -169,7 +211,7 @@ export function act(db,user,b){
  log('نشر واجب '+b.title,null);break}
  case 'account':{
  const key=username(b.username)
- const s={id:id(),g,name:str(b.name,70),username:key,hash:b.hashServer,days:{},work:{},note:'',fees:{},fee:b.fee}
+ const s={id:id(),g,enrolledBy:user==='F'?scope.owner:undefined,name:str(b.name,70),username:key,hash:b.hashServer,days:{},work:{},note:'',fees:{},fee:b.fee}
  check(Number.isInteger(s.fee)&&s.fee>=0&&s.fee<=100000)
  check(db.students.filter(x=>x.g===g).length<50,'الصف مكتمل')
  db.students.push(s);log('إنشاء حساب',s);break}
@@ -222,7 +264,7 @@ export function act(db,user,b){
  let i=db.slots.findIndex(x=>x.id===b.slot&&x.g===g);check(i>=0)
  let [slot]=db.slots.splice(i,1);log('إلغاء موعد '+slot.title,slot.target?db.students.find(s=>s.id===slot.target):null);break}
  case 'add':check(Array.isArray(b.names)&&b.names.length&&db.students.filter(x=>x.g===g).length+b.names.length<=50,'الحد الأقصى ٥٠ طالبًا في الصف')
- for(let name of b.names){let s={name:str(name,70),id:id(),g,fee:b.fee,days:{},fees:{},work:{},note:''};check(Number.isInteger(s.fee)&&s.fee>=0&&s.fee<=100000);db.students.push(s);log('انضم للصف',s)}break
+ for(let name of b.names){let s={name:str(name,70),id:id(),g,enrolledBy:user==='F'?scope.owner:undefined,fee:b.fee,days:{},fees:{},work:{},note:''};check(Number.isInteger(s.fee)&&s.fee>=0&&s.fee<=100000);db.students.push(s);log('انضم للصف',s)}break
  case 'lesson':check(!b.url||/^https:\/\/[^\s]+$/i.test(str(b.url,1200)));db.lessons.unshift({...stamp,review:!!b.review,url:b.url||'',pdf:b.pdfServer||'',id:id(),g,title:str(b.title),text:str(b.text,6000),at:now});log('نشر درس '+b.title,null);break
  case 'exam':check(Array.isArray(b.q)&&b.q.length&&b.q.length<=50&&Number.isInteger(b.minutes)&&b.minutes>0&&b.minutes<=240)
  let q=b.q.map(x=>{check(Array.isArray(x.options)&&[0,4].includes(x.options.length));if(x.options.length)check(Number.isInteger(x.key)&&x.options[x.key]);return {text:str(x.text,600),options:x.options.map(v=>str(v,250)),key:x.key}})
@@ -294,7 +336,7 @@ export function view(db,u){
  s.submissions=filtered(s.submissions,db.tasks||[])
  }
  if(scope.owner!=='F')s.note=s.notes?.[scope.owner]||''
- delete s.notes
+ delete s.notes;delete s.enrolledBy
  if(!can('note'))delete s.note
  if(!can('pay')||u==='F'&&!scope.lead.billing){delete s.fees;delete s.fee}
  if(assistant&&!can('grade')){s.work=can('monitor')?Object.fromEntries(Object.entries(s.work).map(([k,v])=>[k,{start:v.start,end:v.end}])):{};delete s.submissions}
@@ -304,13 +346,14 @@ export function view(db,u){
  check(staff||students.length,'انتهت الجلسة')
  let match=x=>staff?scope.resource(x):audience(x,students[0])
  const safe=x=>{if(staff)return x;const {recipients,...rest}=x;return rest}
- let events=staff?db.events.filter(x=>admin||scope.resource(x)&&(!['pay','discount','installment','cancelPayment','expense','reverseExpense'].includes(x.kind)||admin||!['expense','reverseExpense'].includes(x.kind)&&(u==='A'?can('pay'):scope.lead.billing))&&!['assistant','assign','instructor'].includes(x.kind)&&(teacher||x.kind&&allowed(db,x.kind))).slice(0,2000):[]
+ let events=staff?db.events.filter(x=>admin||scope.resource(x)&&(!['pay','discount','installment','cancelPayment','expense','reverseExpense'].includes(x.kind)||admin||!['expense','reverseExpense'].includes(x.kind)&&(u==='A'?can('pay'):scope.lead.billing))&&!['guardian','assistant','assign','instructor'].includes(x.kind)&&(teacher||x.kind&&allowed(db,x.kind))).slice(0,2000):[]
  const delegated=u==='F'?(db.assistants||[]).filter(x=>!x.disabled).flatMap(m=>{
  const link=linksOf(m).find(l=>l.lead===scope.owner)
  return !link?[]:[{id:m.id,name:m.username,limit:link.limit.filter(i=>scope.levels.includes(i)),levels:link.levels.filter(i=>scope.levels.includes(i)),cap:link.cap,permissions:link.permissions}]
  }):[]
  const contexts=assistant?roster(db).filter(t=>t.active&&linksOf(db.assistants?.find(m=>m.id===db.operator?.id)).some(link=>link.lead===t.id)).map(({id,name,subject})=>({id,name,subject})):[]
- return {groups,expenses:admin?db.expenses||[]:[],inbox:inbox(db,u),contexts,context:assistant?scope.owner:undefined,billing:admin||u==='F'&&!!scope.lead.billing,accounts:admin||u==='F'&&!!scope.lead.accounts,delegated,teachers:admin?roster(db):[],levels:staff?scope.levels:[students[0].g],instructor:u==='F'?scope.lead.name:undefined,subject:staff&&!admin?scope.lead?.subject:undefined,
+ return {familyAccess:familyAccess(db,u,scope),resources:(db.resources||[]).filter(x=>staff?scope.grade(x):x.g===students[0].g),guardians:admin?(db.guardians||[]).map(({id,name,username,children,disabled})=>({id,name,username,children,disabled})):[],
+ bank:teacher?(db.bank||[]).filter(scope.resource):[],groups,expenses:admin?db.expenses||[]:[],inbox:inbox(db,u),contexts,context:assistant?scope.owner:undefined,billing:admin||u==='F'&&!!scope.lead.billing,accounts:admin||u==='F'&&!!scope.lead.accounts,delegated,teachers:admin?roster(db):[],levels:staff?scope.levels:[students[0].g],instructor:u==='F'?scope.lead.name:undefined,subject:staff&&!admin?scope.lead?.subject:undefined,
  members:admin?(db.assistants||[]).map(m=>({id:m.id,username:m.username,disabled:m.disabled,links:linksOf(m)})):[],facultyActive:admin&&!!db.facultyHash,hasMonitor:!staff&&((db.assistants||[]).some(x=>!x.disabled&&linksOf(x).some(l=>l.levels.includes(students[0]?.g)&&l.permissions.includes('monitor')))||!!db.assistantHash&&canMonitor(db)),isAdmin:u==='T',faculty:u==='F',teacher,assistant,admin:admin?db.admin||'Moustafa Fathalla':undefined,assistantName:assistant?db.operator?.username||db.assistantName||'assistant':undefined,tasks:assistant&&!can('grade')?[]:(db.tasks||[]).filter(match).map(safe),permissions:assistant?db.operator?.permissions||db.permissions||[]:[],assistantActive:admin&&!!db.assistantHash,students,events,
  slots:(db.slots||[]).filter(x=>match(x)&&(staff||!x.target||x.target===u)).map(safe),
  lessons:db.lessons.filter(match).map(safe),exams:assistant&&!can('grade')&&!can('monitor')?[]:db.exams.filter(match).map(e=>assistant&&!can('grade')?{...e,q:[],count:e.q.length}:staff?e:{...safe(e),q:students[0].work[e.id]?e.q.map(({key,...q})=>q):[],count:e.q.length})}
@@ -321,6 +364,7 @@ function reader(db,u){
  return u==='F'?teachingScope(db,u).owner:u==='A'?'A:'+ (db.operator?.id||'legacy')+':'+teachingScope(db,u).owner:u
 }
 export function inbox(db,u){
+ if(u.startsWith('P:'))return familyInbox(db,u)
  const scope=teachingScope(db,u), seen=db.seen?.[reader(db,u)]||0
  const students=new Map(db.students.map(s=>[s.id,s]))
  const pupil=students.get(u), result=[]
@@ -329,13 +373,13 @@ export function inbox(db,u){
   if(!x.seq)continue
   const k=x.kind, student=students.get(x.s)
   let show=false
-  if(u==='T')show=x.role!=='T'&&['account','add','edit','assign','askPause','close','lesson','task','exam'].includes(k)
+  if(u==='T')show=x.role!=='T'&&['guardian','linkFamily','approveFamily','denyFamily','account','add','edit','assign','askPause','close','lesson','task','exam'].includes(k)
   else if(u==='F'){
    show=k==='instructor'?x.member===scope.owner:
-    scope.resource(x)&&x.role!=='F'&&!['assistant','assign','start','code'].includes(k)&&(!['pay','discount','installment','cancelPayment','expense','reverseExpense'].includes(k)||!['expense','reverseExpense'].includes(k)&&scope.lead.billing)
+    scope.resource(x)&&x.role!=='F'&&!['guardian','assistant','assign','start','code'].includes(k)&&(!['pay','discount','installment','cancelPayment','expense','reverseExpense'].includes(k)||!['expense','reverseExpense'].includes(k)&&scope.lead.billing)
   }else if(u==='A'){
    const right=({submit:'grade',upload:'grade',askPause:'monitor'})[k]||k
-   show=k==='assign'?x.member===db.operator?.id&&x.owner===scope.owner:
+   show=['approveFamily','denyFamily'].includes(k)?x.forHelper===db.operator?.id&&scope.resource(x):k==='assign'?x.member===db.operator?.id&&x.owner===scope.owner:
     k==='assistant'?x.member===db.operator?.id:
     scope.resource(x)&&x.role!=='A'&&allowed(db,right)
   }else if(pupil&&x.g===pupil.g&&(!x.batch||x.s===u||x.recipients?.includes(u))){
@@ -346,13 +390,19 @@ export function inbox(db,u){
   const label=k==='assign'&&u==='T'?'تعديل تكليف مساعد':k==='account'?'إنشاء حساب طالب':x.label
   const title=[pupil?roster(db).find(t=>t.id===x.owner)?.subject:x.actor,
    pupil?null:student?.name,label].filter(Boolean).join(' · ')
-  result.push({seq:x.seq,at:x.at,title,unread:x.seq>seen,g:['assign','assistant','instructor'].includes(k)?undefined:x.g})
+  result.push({seq:x.seq,at:x.at,title,unread:x.seq>seen&&!db.readItems?.[reader(db,u)]?.includes(x.seq),g:['assign','assistant','instructor'].includes(k)?undefined:x.g})
  }
  return result
 }
-export function markSeen(db,u,seq){
+export function markSeen(db,u,seq,one=false){
  const key=reader(db,u)
  check(inbox(db,u).some(x=>x.seq===seq))
+ if(one){
+  db.readItems??={}
+  db.readItems[key]=[seq,...(db.readItems[key]||[]).filter(n=>n!==seq)].slice(0,60)
+  return
+ }
+ if(db.readItems)db.readItems[key]=(db.readItems[key]||[]).filter(n=>n>seq)
  db.seen??={}
  db.seen[key]=Math.max(db.seen[key]||0,seq)
 }
@@ -375,4 +425,104 @@ export function finishDue(db,now=Date.now()){
   count++
  }
  return count
+}
+
+export function learningReport(db,s){
+ const attempts=db.exams.filter(e=>audience(e,s)&&s.work?.[e.id]?.end).map(e=>{
+  const a=s.work[e.id]
+  return {title:e.title,subject:e.subject,at:a.end,pending:!!a.pending,score:a.pending?null:a.score,total:e.q.length,feedback:a.feedback||'',auto:!!a.auto}
+ }).sort((a,b)=>b.at-a.at)
+ const tasks=(db.tasks||[]).filter(t=>audience(t,s)).map(t=>{
+  const sub=s.submissions?.[t.id]
+  return {title:t.title,deadline:t.deadline,submitted:!!sub,text:t.text,at:sub?.at,score:sub?.score,comment:sub?.comment}
+ }).sort((a,b)=>b.deadline-a.deadline)
+ const classes=(db.groups||[]).filter(c=>c.members?.includes(s.id))
+ const days=Object.entries(s.days||{}).filter(([,v])=>v).map(([k,status])=>{
+  const [a,d]=k.split(':')
+  return {date:d||a,status,group:d?classes.find(c=>c.id===a)?.name||'مجموعة سابقة':'عام'}
+ }).sort((a,b)=>b.date.localeCompare(a.date))
+ const month=day().slice(0,7),fees=s.fees||{}
+ const charges=[null,...classes].map(c=>{
+  const key=c?c.id+':'+month:month,fee=fees['due:'+key]??c?.fee??s.fee??0,cut=fees['discount:'+key]||0,paid=fees[key]||0
+  return {title:c?.name||'اشتراك عام',fee,paid,cut,left:fee-cut-paid}
+ }).filter(c=>c.fee||c.paid)
+ const slots=(db.slots||[]).filter(x=>audience(x,s)&&(!x.target||x.target===s.id)&&x.when.slice(0,10)>=day()).map(({title,when,place})=>({title,when,place})).sort((a,b)=>a.when.localeCompare(b.when))
+ const openExams=db.exams.filter(e=>audience(e,s)&&!s.work?.[e.id]?.end).map(e=>({title:e.title,minutes:e.minutes,status:e.closed?'مغلق':s.work?.[e.id]?'بدأ الحل':'متاح'}))
+ return {id:s.id,name:s.name,g:s.g,days,attempts,tasks,charges,slots,openExams}
+}
+export function insights(report,now=Date.now()){
+ const marks=report.attempts.filter(x=>!x.pending&&x.total).map(x=>({...x,pct:Math.round(x.score*100/x.total)}))
+ const avg=xs=>xs.length?Math.round(xs.reduce((v,x)=>v+x.pct,0)/xs.length):null
+ const recent=marks.slice(0,3),prior=marks.slice(3,6)
+ const change=prior.length===3?avg(recent)-avg(prior):null
+ const missed=report.tasks.filter(x=>!x.submitted&&x.deadline<now)
+ const next=report.tasks.filter(x=>!x.submitted&&x.deadline>=now).at(-1)
+ const absent=report.days.filter(x=>x.status==='غائب').length
+ const weak=recent.filter(x=>x.pct<70).sort((a,b)=>a.pct-b.pct)[0]
+ const tips=[]
+ if(next)tips.push('ابدأ بالواجب الأقرب موعدًا · '+next.title)
+ if(missed.length)tips.push('راجع مع المدرس '+missed.length+' من الواجبات التي انتهى موعدها دون تسليم.')
+ if(weak)tips.push('راجع أسئلة «'+weak.title+'» ثم جرّب تدريبًا آخر. النتيجة '+weak.pct+'٪.')
+ if(report.days.slice(0,5).filter(x=>x.status==='غائب').length>=2)tips.push('تكرر الغياب في آخر خمس حصص مسجّلة. اطلب خطة لتعويض ما فات.')
+ return {mean:avg(marks),change,missed:missed.length,absent,tips}
+}
+export function guardianView(db,u){
+ const guardian=db.guardians.find(x=>'P:'+x.id===u)
+ return {guardian:true,name:guardian.name,children:db.students.filter(s=>!s.disabled&&guardian.children.includes(s.id)).map(s=>learningReport(db,s)),inbox:inbox(db,u)}
+}
+function familyInbox(db,u){
+ const guardian=db.guardians?.find(x=>'P:'+x.id===u&&!x.disabled)
+ if(!guardian)return []
+ const children=db.students.filter(s=>!s.disabled&&guardian.children.includes(s.id))
+ const out=[]
+ for(const x of db.events){
+  if(!x.seq||!['grade','markTask','submit','upload','roll','task','lesson','exam','slot','cancel','close','pay','installment','discount','cancelPayment'].includes(x.kind))continue
+  const linked=children.filter(s=>x.s?s.id===x.s:s.g===x.g&&(!x.recipients||x.recipients.includes(s.id)))
+  if(!linked.length)continue
+  out.push({seq:x.seq,at:x.at,unread:x.seq>(db.seen?.[u]||0)&&!db.readItems?.[u]?.includes(x.seq),title:linked.map(s=>s.name).join('، ')+' · '+x.label})
+  if(out.length===60)break
+ }
+ return out
+}
+
+export function canLink(db,teacherId,s){
+ const lead=roster(db).find(x=>x.id===teacherId&&x.active)
+ if(!s||s.disabled||!lead?.levels.includes(s.g))return false
+ const memberships=(db.groups||[]).filter(x=>x.g===s.g&&x.members.includes(s.id))
+ if(memberships.length)return memberships.some(x=>x.owner===teacherId)
+ if(s.enrolledBy)return s.enrolledBy===teacherId
+ return roster(db).filter(x=>x.active&&x.levels.includes(s.g)).length===1
+}
+function familyLink(db,user,b,scope,p,now,id){
+ const requests=db.familyRequests??=[]
+ const deciding=['approveFamily','denyFamily'].includes(b.op)
+ const request=deciding&&requests.find(x=>x.id===b.request&&x.status==='waiting')
+ if(deciding){
+  check(user==='F'&&request&&request.lead===scope.owner&&request.student===p?.id,'الطلب غير متاح')
+  if(b.op==='denyFamily'){request.status='denied';return}
+  const helper=db.assistants?.find(a=>a.id===request.helper&&!a.disabled)
+  check(helper&&linksOf(helper).some(l=>l.lead===scope.owner&&l.levels.includes(p.g)&&l.limit.includes(p.g)),'انتهى تكليف المساعد')
+ }
+ check((user==='F'||user==='A')&&p?.g===b.g&&canLink(db,scope.owner,p),'الطالب غير مسند لك')
+ const a=db.guardians?.find(x=>!x.disabled&&(deciding?x.id===request.guardian:x.username===cleanName(b.parentLogin)))
+ check(a,'راجع اسم دخول ولي الأمر مع الإدارة')
+ check(!a.children.includes(p.id),'الطالب مرتبط بالفعل')
+ if(user==='A'){
+  check(b.op==='linkFamily'&&db.operator?.id,'يلزم مساعد مكلّف')
+  check(!requests.some(x=>x.status==='waiting'&&x.lead===scope.owner&&x.student===p.id&&x.guardian===a.id),'يوجد طلب قيد المراجعة')
+  requests.unshift({id:id(),student:p.id,g:p.g,lead:scope.owner,guardian:a.id,helper:db.operator.id,at:now,status:'waiting'})
+  return
+ }
+ a.children.push(p.id)
+ for(const r of requests)if(r.student===p.id&&r.guardian===a.id&&r.status==='waiting')r.status=r===request?'approved':'linked'
+}
+function familyAccess(db,u,scope){
+ if(!['F','A'].includes(u))return {}
+ const teacher=u==='F'
+ const ids=db.students.filter(x=>scope.grade(x)&&canLink(db,scope.owner,x)).map(x=>x.id)
+ const requests=(db.familyRequests||[]).filter(r=>r.lead===scope.owner&&ids.includes(r.student)&&(teacher?r.status==='waiting':r.helper===db.operator?.id)).map(r=>{
+ const a=db.guardians?.find(x=>x.id===r.guardian)
+ return {id:r.id,student:r.student,g:r.g,at:r.at,status:r.status,login:a?.username,name:teacher?a?.name:undefined,helper:db.assistants?.find(x=>x.id===r.helper)?.username}
+ })
+ return {linkable:ids,requests}
 }

@@ -1,1 +1,1 @@
-{"type":"module","private":true,"scripts":{"start":"node server.js","test":"node --test tests/*.js"}}
+{"type":"module","private":true,"scripts":{"start":"node server.js","test":"node --test tests/*.js"},"dependencies":{"@vercel/functions":"^4.0.1","web-push":"^4.0.0"}}
