@@ -13,3 +13,5 @@
 .video{margin-top:10px;padding:12px;background:#f3f6f3;border-radius:16px}.video video{width:100%;max-height:260px;border-radius:14px;background:#122e2a}#liveState{color:#9f3919;font-weight:bold}#saveState{color:#1a6e51}.login .hero{background:linear-gradient(145deg,#0b3838,#146957)}button{transition:transform .15s,filter .15s}button:active{transform:translateY(1px)}@media(prefers-reduced-motion:no-preference){dialog[open],main{animation:enter .24s ease-out}@keyframes enter{from{opacity:.3;transform:translateY(7px)}}}
 
 .video canvas{max-width:100%;border-radius:12px}#notice{color:#813911}
+
+.brand img{flex-shrink:0} @media(max-width:1050px){aside .brand img{width:30px;height:30px}}

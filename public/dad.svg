@@ -1,0 +1,19 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512">
+<title>بيان • ض</title>
+<defs>
+<linearGradient id="jade" x2="0.85" y2="1"><stop stop-color="#166458"/><stop offset="1" stop-color="#052f31"/></linearGradient>
+<linearGradient id="gold" x2=".4" y2="1"><stop stop-color="#ffeab2"/><stop offset="1" stop-color="#df9e46"/></linearGradient>
+<path id="vine" d="M17 39Q15 25 25 24Q30 25 28 29Q24 32 22 28M21 22Q31 12 46 17M22 22Q13 20 18 14Q24 13 22 22Z"/>
+<path id="flower" d="M64 9Q65 16 73 18Q65 19 64 27Q62 19 55 18Q62 16 64 9Z"/>
+</defs>
+<rect width="128" height="128" rx="30" fill="url(#jade)"/>
+<g fill="none" stroke="url(#gold)" stroke-width="2.2">
+<rect x="5" y="5" width="118" height="118" rx="25"/>
+<use href="#vine"/><use href="#vine" transform="translate(128 0) scale(-1 1)"/>
+<use href="#vine" transform="translate(128 128) rotate(180)"/><use href="#vine" transform="translate(0 128) scale(1 -1)"/>
+</g>
+<g fill="url(#gold)"><use href="#flower"/><use href="#flower" transform="translate(0 128) scale(1 -1)"/>
+<path d="M81 20L92 28L84 39L73 31Z"/></g>
+<path fill="#fff3cf" fill-rule="evenodd" d="M56 69C69 51 79 42 91 42C101 42 110 50 110 62C110 79 99 85 78 85C67 85 60 84 54 81C50 94 40 100 29 95C15 89 15 74 24 59L29 56C24 72 27 82 37 82C44 82 49 77 47 68L43 55L54 44C54 56 59 62 56 69ZM66 71C72 72 92 72 97 67C101 63 95 56 89 56C81 56 72 63 66 71Z"/>
+</svg>
+
