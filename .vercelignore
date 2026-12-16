@@ -10,3 +10,9 @@ tests/
 .git/
 supabase/.temp/
 Bayan-AI-Guide.pdf
+
+.stage/
+*.pgp
+*.dpapi
+scripts/
+.github/

@@ -1,1 +1,23 @@
-{"type":"module","private":true,"scripts":{"start":"node server.js","test":"node --test tests/*.js"},"dependencies":{"@vercel/functions":"^4.0.1","web-push":"^4.0.0"}}
+{
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/*.js",
+    "stage": "node server.js --staging",
+    "test:db": "node tests/postgres.mjs",
+    "test:load": "node tests/load600.mjs"
+  },
+  "dependencies": {
+    "@vercel/functions": "^4.0.1",
+    "otpauth": "^9.6.0",
+    "qrcode": "^1.5.4",
+    "web-push": "^4.0.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "jsqr": "^1.4.0",
+    "openpgp": "^6.3.3",
+    "pngjs": "^7.0.0"
+  }
+}

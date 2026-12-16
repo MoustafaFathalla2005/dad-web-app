@@ -7,3 +7,7 @@ node_modules
 *.log
 supabase/.temp/
 Bayan-AI-Guide.pdf
+
+.stage/
+*.pgp
+*.dpapi

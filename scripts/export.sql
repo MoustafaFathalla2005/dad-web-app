@@ -1,0 +1,3 @@
+with src as (select public.bayan_read() s), pack as (
+select jsonb_build_object('v',s->'v','body',s->>'body','digest',encode(sha256(convert_to(s->>'body','UTF8')),'hex'),'files',coalesce((select jsonb_agg(jsonb_build_object('id',f.id,'data',f.data,'digest',encode(sha256(convert_to(f.data,'UTF8')),'hex'))) from bayan_private.files f),'[]'::jsonb)) as payload from src)
+select replace(encode(extensions.pgp_pub_encrypt(payload::text,decode('PUBLIC_KEY_BASE64','base64'),'cipher-algo=aes256,compress-algo=1'),'base64'),chr(10),'') as encrypted from pack;

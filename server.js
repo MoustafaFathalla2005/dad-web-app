@@ -3,15 +3,22 @@ import fs from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
 import {randomBytes,createHash} from 'node:crypto'
 import handler,{useLocal} from './api/school.js'
-if(fs.existsSync('.env.local'))process.loadEnvFile('.env.local')
+const staging=process.argv.includes('--staging')
+if(staging){
+ for(const k of Object.keys(process.env))if(k.startsWith('BAYAN_'))delete process.env[k]
+ process.env.PORT='32777'
+ fs.mkdirSync('.stage',{recursive:true})
+}
+const dataPath=name=>staging?'.stage/'+name:name
+if(!staging&&fs.existsSync('.env.local'))process.loadEnvFile('.env.local')
 if(!process.env.BAYAN_KEY){
- if(!fs.existsSync('vault.local'))fs.writeFileSync('vault.local',randomBytes(32).toString('hex'),{mode:0o600})
- process.env.BAYAN_VAULT_KEY=fs.readFileSync('vault.local','utf8').trim()
- const file='teacher.local'
+ if(!fs.existsSync(dataPath('vault.local')))fs.writeFileSync(dataPath('vault.local'),randomBytes(32).toString('hex'),{mode:0o600})
+ process.env.BAYAN_VAULT_KEY=fs.readFileSync(dataPath('vault.local'),'utf8').trim()
+ const file=dataPath('teacher.local')
  if(!fs.existsSync(file))fs.writeFileSync(file,randomBytes(18).toString('base64url'),{mode:0o600})
  process.env.BAYAN_TEACHER_HASH=createHash('sha256').update(fs.readFileSync(file,'utf8').trim()).digest('hex')
  process.env.BAYAN_SECRET=randomBytes(32).toString('hex')
- let sql=new DatabaseSync('bayan.sqlite')
+ let sql=new DatabaseSync(dataPath('bayan.sqlite'))
  sql.exec("PRAGMA journal_mode=WAL;CREATE TABLE IF NOT EXISTS school(id INTEGER PRIMARY KEY,v INTEGER,body TEXT);INSERT OR IGNORE INTO school VALUES(1,0,'')")
  useLocal(sql)
 }else if(!process.env.BAYAN_SECRET||!process.env.BAYAN_TEACHER_HASH)throw Error('Missing cloud configuration')
@@ -20,7 +27,7 @@ http.createServer(async(req,res)=>{
  let path=req.url.split('?')[0]
  res.setHeader('Cache-Control','private, no-store, max-age=0')
  res.setHeader('X-Content-Type-Options','nosniff')
- res.setHeader('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+ res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
  if(path==='/api/school'){
  let body='';req.setEncoding('utf8');for await(let part of req){body+=part;if(body.length>4200000){res.writeHead(413).end();return}}
  req.body=JSON.parse(body||'{}');return handler(req,res)

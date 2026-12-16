@@ -33,7 +33,7 @@ function changeLoginRole(role){
  const box=$('#credentials')
  box.replaceChildren()
  if(!role)return
- box.innerHTML='<label>اسم المستخدم<input name="username" required autocomplete="username" maxlength="48"></label><label>كلمة المرور<input type="password" required name="code" dir="ltr" autocomplete="current-password"></label>'+submit('تسجيل الدخول')+'<p role="alert" class="error" id="loginError"></p>'
+ box.innerHTML='<label>اسم المستخدم<input name="username" required autocomplete="username" maxlength="48"></label><label>كلمة المرور<input type="password" required name="code" dir="ltr" autocomplete="current-password"></label>'+(role==='T'?'<label>رمز التحقق إذا فعّلته<input name="otp" autocomplete="one-time-code" dir="ltr" maxlength="24" placeholder="اتركه فارغًا إن لم تفعّل التحقق"></label>':'')+submit('تسجيل الدخول')+'<p role="alert" class="error" id="loginError"></p>'
 }
 async function call(b){
  if(demo){
@@ -61,7 +61,7 @@ const staff=()=>db.teacher||db.assistant
 const can=op=>(db.teacher&&(op!=='pay'||db.billing))||db.assistant&&allowed(db,op)
 const visible=i=>i===16?db.isAdmin:i===17?!db.assistant||can('grade'):i===18?db.teacher:i===19?true:db.isAdmin?![6,10,15].includes(i):db.faculty?(i===5?db.billing:i===15?true:![6,9,10,13,14].includes(i)):db.assistant?[0,1,2,4,7,8,11].includes(i)||i===3&&can('monitor')||[3,12].includes(i)&&can('grade')||i===5&&can('pay'):[0,3,4,7,8,10,12].includes(i)
 function render(){
- const banner=demo?'<div class="demo">نسخة تجريبية ببيانات وهمية · التحديث يمسح التغييرات · لا تدخل بيانات حقيقية</div>':''
+ const banner=location.port==='32777'?'<div class="demo">بيئة تدريب محلية معزولة · لا تستخدم بيانات حقيقية</div>':demo?'<div class="demo">نسخة تجريبية ببيانات وهمية · التحديث يمسح التغييرات · لا تدخل بيانات حقيقية</div>':''
  if(db.login){app.innerHTML=banner+`<main><div class="login"><div class="hero">${art}<div>${brand}<h1>مساحتك للغة العربية</h1><p>من أول حرف إلى آخر امتحان</p></div></div><form id="login" autocomplete="off"><h1>أهلًا بك</h1><p class="muted">منصة المعلم والطلاب</p>${demo?btn('جرّب لوحة الأدمن','demo','admin')+primary('جرّب لوحة المعلم','demo','teacher')+btn('جرّب لوحة المساعد','demo','assistant')+btn('جرّب حساب الطالب','demo','student'):'<label>تسجيل الدخول بصفة<select name="role" autocomplete="off" required><option value="" selected disabled>اختر نوع الحساب</option><option value="T">الأدمن</option><option value="F">المعلم</option><option value="A">المساعد</option><option value="S">الطالب</option><option value="P">ولي الأمر</option></select></label><div id="credentials"></div><p><small>'+(location.hostname==='127.0.0.1'||location.hostname==='localhost'?'نسخة محلية · الحسابات والبيانات منفصلة عن الموقع العام.':'الطلاب يحصلون على بيانات الدخول من المعلم.')+'</small></p>'}</form></div></main>`;return}
  if(db.guardian){familyHome();return}
  if(staff()&&!db.levels.length){app.innerHTML='<main>'+bell()+contextPicker()+card('لا توجد صفوف مسندة حاليًا','<p>راجع المسؤول لتحديد الصفوف المسموحة.</p>'+btn('تحديث','refresh')+btn('خروج','logout'))+'</main>';return}
@@ -87,7 +87,7 @@ function render(){
  if(page===4||page===7)content=card('مذاكرة '+grades[g],btn('عرض ملخص المذاكرة','summary'))+library(page===7)
  if(page===8)content=calendar()
  if(page===9)content=assistantSettings()
- if(page===11)content=overview();if(page===12)content=taskList();if(page===13)content=settings();if(page===14)content=teacherList();if(page===15)content=assignList()
+ if(page===11)content=overview();if(page===12)content=taskList();if(page===13)content=securityPanel()+settings();if(page===14)content=teacherList();if(page===15)content=assignList()
  if(page===5)content=ledger()
  app.innerHTML='<aside>'+brand+names.map((n,i)=>!visible(i)?'':btn(icon(i)+n,'nav',i,page===i?'active':'')).join('')+btn(icon(6)+'خروج','logout')+'</aside><section>'+banner+'<main>'+bell()+contextPicker()+'<header><div>'+tag(db.isAdmin?'الأدمن':db.teacher?'المعلم':db.assistant?'المساعد':'الطالب')+'<h1>'+names[page]+'</h1></div>'+(t?'<select id="grade" aria-label="الصف">'+db.levels.map(i=>'<option value="'+i+'" '+(g===i?'selected':'')+'>'+grades[i]+'</option>').join('')+'</select>':tag(grades[g]))+'</header>'+batchPicker()+content+'</main></section>'
 }
@@ -176,6 +176,7 @@ document.onclick=async ev=>{
  let b=ev.target.closest('[data-op]');if(!b)return
  let {op,id}=b.dataset;b.disabled=true
  try{switch(op){
+ case 'mfaSetup':case 'mfaOff':case 'revokeAdmin':adminConfirm(op);break
  case 'child':chosenChild=id;await update({op:'state'});break
  case 'progress':progressReport(id);break
  case 'guardian':guardianForm(id);break
@@ -273,6 +274,7 @@ document.onsubmit=async ev=>{
  let button=ev.submitter,label=button?.textContent;if(button)button.disabled=true
  if(op==='login'&&button){button.textContent='جارٍ تسجيل الدخول…';if($('#loginError'))$('#loginError').textContent=''}
  try{
+ if(['mfaSetup','mfaOff','revokeAdmin','mfaConfirm'].includes(op)){await configureAdmin(op,b);return}
  if(op==='pick'){buildFromBank(data);return}
  if(op==='linkFamily'&&db.faculty&&!confirm('تأكيد الربط بحساب '+b.parentLogin+'؟'))return
  if(op==='guardian')b.children=data.getAll('children')
@@ -977,3 +979,27 @@ function booksPage(){
 }
 
 function examForm(id){if(id){batchId=db.lessons.find(x=>x.id===id)?.batch||'';render()}modal('إنشاء امتحان','<form id="exam"><label>نوع الامتحان<select name="lesson"><option value="">امتحان نهائي</option>'+lessons().map(l=>'<option value="'+l.id+'" '+(l.id===id?'selected':'')+'>'+esc(l.title)+'</option>').join('')+'</select></label><label>العنوان<input required name="title"></label><label>المدة بالدقائق<input type="number" name="minutes" required min="1" max="240" value="30"></label><div id="questions"></div><div class="actions">'+btn('＋ اختيار','choice')+btn('＋ مقالي','written')+submit('نشر الامتحان')+'</div></form>');question(false)}
+
+function securityPanel(){
+ if(!db.isAdmin||demo||!db.security)return ''
+ const s=db.security
+ return card('حماية حساب الأدمن',row('التحقق بخطوتين',tag(s.enabled?'مفعّل':'غير مفعّل'))+
+ (s.enabled?'<p>أكواد الاسترداد المتبقية · '+s.remaining+'</p>'+btn('إيقاف التحقق','mfaOff'):primary('ربط تطبيق المصادقة','mfaSetup'))+
+ btn('إنهاء كل جلسات الأدمن','revokeAdmin')+'<p>تحديث الصفحة يتطلب تسجيل الدخول من جديد. لا تشارك رمز التطبيق أو أكواد الاسترداد.</p>')+
+ card('آخر عمليات حساب الأدمن',list(s.history,x=>row(esc(x.action)+' · '+esc(x.device),date(x.at))))
+}
+function adminConfirm(op){
+ modal(op==='mfaSetup'?'ربط تطبيق المصادقة':op==='mfaOff'?'إيقاف التحقق بخطوتين':'إنهاء كل جلسات الأدمن','<form id="'+op+'"><label>كلمة مرور الأدمن الحالية<input type="password" autocomplete="current-password" name="old" required maxlength="128"></label>'+
+ (db.security.enabled?'<label>رمز جديد من التطبيق أو كود استرداد<input name="otp" dir="ltr" autocomplete="one-time-code" required maxlength="24"></label>':'')+
+ '<p>بعد تأكيد التغيير سيتم تسجيل خروج الأدمن من كل الأجهزة.</p>'+submit('متابعة')+'</form>')
+}
+async function configureAdmin(op,b){
+ const result=await call({op,...b})
+ if(result.login){
+ db={login:true};dlg.close();dlg.replaceChildren();render()
+ if(result.recovery)modal('احفظ أكواد الاسترداد الآن','<p>تم تفعيل التحقق بخطوتين. كل كود يُستخدم مرة واحدة. احفظها في مكان خاص وآمن خارج الجهاز. لن تظهر مرة أخرى.</p><pre dir="ltr">'+result.recovery.map(esc).join('\n')+'</pre>')
+ else notify('سجّل الدخول من جديد')
+ return
+ }
+ modal('تأكيد ربط التطبيق','<form id="mfaConfirm"><p>امسح الرمز بتطبيق مصادقة على جهازك خلال ٥ دقائق. لا ترسل صورته لأي شخص.</p><img width="240" height="240" alt="رمز ربط تطبيق المصادقة" src="'+esc(result.image)+'"><input type="hidden" name="ticket" value="'+esc(result.ticket)+'"><label>رمز التطبيق<input name="otp" inputmode="numeric" dir="ltr" autocomplete="one-time-code" required pattern="[0-9]{6}"></label>'+submit('تفعيل وإصدار أكواد الاسترداد')+'</form>')
+}

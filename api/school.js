@@ -41,6 +41,7 @@ export default async function handler(req,res){
  function send(data,status=200){res.statusCode=status;res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data))}
  try{
  
+ if(!local&&env.VERCEL_ENV==='preview')return send({error:'المعاينة معزولة عن قاعدة البيانات الفعلية'},503)
  if(!local&&(!env.BAYAN_KEY||!env.BAYAN_DATABASE_SECRET||!env.BAYAN_SECRET||!env.BAYAN_TEACHER_HASH||!env.BAYAN_VAULT_KEY))return send({error:'إعدادات الخادم غير مكتملة'},503)
  if(req.method!=='POST'||req.headers['x-bayan']!=='1'||!req.headers['content-type']?.startsWith('application/json')||req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)return send({error:'طلب غير مسموح'},403)
  const b=req.body
@@ -52,7 +53,7 @@ export default async function handler(req,res){
  const signed=value=>mac(value+'.'+pageBinding)
  let [u,until,sig]=((req.headers.cookie||'').match(/(?:^|; *)bayan=([^;]+)/)?.[1]||'').split('.')
  const login=b.op==='login'
- if(login||b.op==='reveal'||b.op==='password'){
+ if(login||['reveal','password','mfaSetup','mfaConfirm','mfaOff','revokeAdmin'].includes(b.op)){
  const ip=(local?req.socket.remoteAddress:req.headers['x-vercel-forwarded-for']||'unknown')+':'+(login?cleanName(b.username).slice(0,48):'manager')
  const now=Date.now()
  let a=(attempts.get(ip)||[]).filter(x=>now-x<60000)
@@ -90,7 +91,10 @@ export default async function handler(req,res){
  if(!name||value.length>128)return send({error:'راجع بيانات الدخول'},400)
  let h=hash(value)
  if(b.role==='T'&&name===cleanName(db.admin||'Moustafa Fathalla')){
- if(db.loginSalt?(await strong(value,db.loginSalt))===db.adminPassword:h===env.BAYAN_TEACHER_HASH)u='T'
+ if(await verifyAdmin(db,value)){
+ if(db.mfa&&!await verifyFactor(db,b.otp))return send({error:'أدخل رمزًا جديدًا من تطبيق المصادقة أو كود استرداد'},401)
+ u='T'
+ }
  }else if(b.role==='F'&&name==='fathalla omar'&&db.facultyHash&&(db.facultySalt?await strong(value,db.facultySalt)===db.facultyHash:await matches(value,db.facultyHash)))u='F'
  else if(b.role==='F'){
  instructor=db.teachers?.find(x=>!x.disabled&&x.username===name)
@@ -156,6 +160,41 @@ export default async function handler(req,res){
  if(!await write(row.v,JSON.stringify(db)))continue
  }
  return send({inbox:inbox(db,u)})
+ }
+ if(['mfaSetup','mfaConfirm','mfaOff','revokeAdmin'].includes(b.op)){
+ if(u!=='T')return send({error:'للأدمن فقط'},403)
+ if(b.op==='mfaSetup'){
+ if(db.mfa||!await verifyAdmin(db,b.old))return send({error:'راجع كلمة المرور أو حالة التحقق'},400)
+ const {Secret,TOTP}=await import('otpauth')
+ const {default:qr}=await import('qrcode')
+ const secret=new Secret({size:20})
+ const uri=new TOTP({issuer:'Bayan',label:'Admin',secret}).toString()
+ const ticket=vault('setup:'+pageBinding,JSON.stringify({secret:secret.base32,expires:Date.now()+300000}))
+ return send({image:await qr.toDataURL(uri,{width:240,margin:2}),ticket})
+ }
+ let recovery
+ if(b.op==='mfaConfirm'){
+ if(db.mfa)return send({error:'التحقق مفعّل بالفعل'},400)
+ let pending
+ try{pending=JSON.parse(vault('setup:'+pageBinding,b.ticket,true))}catch{return send({error:'ابدأ التفعيل من جديد'},400)}
+ if(pending.expires<Date.now())return send({error:'انتهت مهلة التفعيل'},400)
+ const last=await otpClock(pending.secret,String(b.otp||'').trim())
+ if(last===null)return send({error:'راجع رمز التطبيق'},400)
+ recovery=Array.from({length:8},()=>randomBytes(10).toString('hex'))
+ db.mfa={secret:vault('admin-mfa',pending.secret),last,recovery:recovery.map(hash)}
+ }else{
+ if(!await verifyAdmin(db,b.old)||db.mfa&&!await verifyFactor(db,b.otp))return send({error:'راجع بيانات التأكيد أو استخدم رمزًا جديدًا'},400)
+ if(b.op==='mfaOff')delete db.mfa
+ }
+ db.adminRevoked=Date.now()+28800000
+ auditAdmin(db,({mfaConfirm:'تفعيل التحقق بخطوتين',mfaOff:'إيقاف التحقق بخطوتين',revokeAdmin:'إنهاء جلسات الإدارة'})[b.op],req)
+ if(!await write(row.v,JSON.stringify(db)))continue
+ cookie('',0)
+ return send({login:true,recovery})
+ }
+ if(login&&u==='T'){
+ auditAdmin(db,'تسجيل دخول',req)
+ if(!await write(row.v,JSON.stringify(db)))continue
  }
  if(login){const revoked=guardian?.revoked??instructor?.revoked??member?.revoked??(u==='T'?db.adminRevoked:u==='F'?db.facultyRevoked:u==='A'?db.assistantRevoked:student?.revoked);let x=(instructor?'F:'+instructor.id:member?'A:'+member.id:u)+'.'+Math.max(Date.now()+28800000,(revoked||0)+1);cookie(x+'.'+signed(x),28800)}
  if(guardian){
@@ -262,7 +301,7 @@ export default async function handler(req,res){
  if(u!=='T'||db.primary?.disabled)return send({error:'استخدم إدارة المعلمين'},403)
  code=token();db.facultyHash=hash(code);delete db.facultySalt;db.facultyRevoked=Date.now()+28800000
  if(!await write(row.v,JSON.stringify(db)))continue
- return send({...view(db,u),serverNow:Date.now(),localVideo:!!local,code})
+ return send({...view(db,u),security:u==='T'?securityState(db):undefined,serverNow:Date.now(),localVideo:!!local,code})
  }
  if(b.op==='password'){
  if(!manager||typeof b.password!=='string'||b.password.trim().length<12||b.password.length>128)return send({error:'اختر كلمة مرور من ١٢ حرفًا على الأقل'},400)
@@ -311,7 +350,7 @@ export default async function handler(req,res){
  if(!local)try{(await import('@vercel/functions')).waitUntil(task)}catch{}
  }
  }
- return send({...view(db,u),serverNow:Date.now(),localVideo:!!local,code})
+ return send({...view(db,u),security:u==='T'?securityState(db):undefined,serverNow:Date.now(),localVideo:!!local,code})
  }
  send({error:'تحديث متزامن، أعد المحاولة'},409)
  }catch{send({error:'تعذر الاتصال بقاعدة البيانات'},503)}
@@ -360,4 +399,36 @@ function validPush(sub){
    ['fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com','push.services.mozilla.com','wns2-par02p.notify.windows.com'].includes(url.hostname)&&
    sub.endpoint.length<2048&&/^[\w-]{87}$/.test(sub.keys.p256dh)&&/^[\w-]{22}$/.test(sub.keys.auth)
  }catch{return false}
+}
+
+async function verifyAdmin(db,value){
+ if(typeof value!=='string'||value.length>128)return false
+ return db.loginSalt?(await strong(value.trim(),db.loginSalt))===db.adminPassword:hash(value.trim())===env.BAYAN_TEACHER_HASH
+}
+async function otpClock(secret,code,last=-1){
+ if(!/^\d{6}$/.test(code))return null
+ const {TOTP}=await import('otpauth')
+ const clock=new TOTP({secret,label:'Admin',issuer:'Bayan',period:30,digits:6})
+ const timestamp=Date.now()
+ const delta=clock.validate({token:code,timestamp,window:1})
+ const counter=Math.floor(timestamp/30000)+delta
+ return delta===null||counter<=last?null:counter
+}
+async function verifyFactor(db,code){
+ if(!db.mfa||typeof code!=='string')return false
+ const value=code.trim()
+ const pos=db.mfa.recovery.indexOf(hash(value))
+ if(pos>=0){db.mfa.recovery.splice(pos,1);return true}
+ const counter=await otpClock(vault('admin-mfa',db.mfa.secret,true),value,db.mfa.last)
+ if(counter===null)return false
+ db.mfa.last=counter
+ return true
+}
+function auditAdmin(db,action,req){
+ const agent=req.headers['user-agent']||''
+ const device=/Android/i.test(agent)?'Android':/iPhone|iPad/i.test(agent)?'iOS':/Windows/i.test(agent)?'Windows':/Macintosh/i.test(agent)?'Mac':/Linux/i.test(agent)?'Linux':'جهاز آخر'
+ db.adminHistory=[{at:Date.now(),action,device},...(db.adminHistory||[])].slice(0,30)
+}
+function securityState(db){
+ return {enabled:!!db.mfa,remaining:db.mfa?.recovery?.length||0,history:db.adminHistory||[]}
 }
