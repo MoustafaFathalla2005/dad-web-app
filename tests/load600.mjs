@@ -43,7 +43,7 @@ try{
  await db.exec("reset role;update bayan_private.work set item=jsonb_set(item,'{start}','1')")
  const t=performance.now()
  assert.equal((await db.query('select bayan_private.finish_due() n')).rows[0].n,600)
- console.log('600 automatic submissions in ms',Math.round(performance.now()-t))
+ console.log('METRIC finalize600='+Math.round(performance.now()-t)+'ms peakServer='+Math.round(process.resourceUsage().maxRSS/1024)+'MiB')
  assert.equal((await db.query("select count(*)::int n from bayan_private.work w join bayan_private.students s on s.id=w.student where w.item->'answers'->>0=s.item->>'username' and w.item->>'auto'='true'")).rows[0].n,600)
 }finally{server.close();await db.close()}
 }else{
@@ -73,6 +73,7 @@ try{
  })))
  const ms=results.map(r=>r.ms).sort((a,b)=>a-b)
  console.log({op,errors,peak,ok:results.filter(r=>r.ok).length,ms:Math.round(performance.now()-start),p50:ms[299],p95:ms[569],over18s:ms.filter(n=>n>18000).length})
+ console.log('METRIC '+op+' '+results.filter(r=>r.ok).length+'/600 p50='+ms[299]+' p95='+ms[569]+' max='+ms.at(-1)+'ms')
  assert(results.every(r=>r.ok))
 }
  await burst('login')

@@ -1,0 +1,57 @@
+name: Isolated school measurements
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['tests/camera.py', 'tests/networks.sh', 'tests/load600.mjs', '.github/workflows/measure.yml']
+permissions:
+  contents: read
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    outputs:
+      result: ${{ steps.check.outputs.result }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - run: npm ci --ignore-scripts
+      - id: check
+        run: |
+          set -o pipefail
+          ulimit -Sn 4096
+          node tests/load600.mjs | tee "$RUNNER_TEMP/times"
+          echo "result=$(grep '^METRIC' "$RUNNER_TEMP/times" | cut -c 8- | paste -sd ';')" >> "$GITHUB_OUTPUT"
+  video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    outputs:
+      clean: ${{ steps.clean.outputs.m }}
+      degraded: ${{ steps.degraded.outputs.m }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - run: python -m pip install playwright && python -m playwright install --with-deps chromium
+      - id: clean
+        run: |
+          set -o pipefail
+          bash tests/networks.sh | tee "$RUNNER_TEMP/stream"
+          echo "m=$(grep '^VIDEO ' "$RUNNER_TEMP/stream")" >> "$GITHUB_OUTPUT"
+      - id: degraded
+        run: |
+          set -o pipefail
+          sudo ip netns exec bayan-router tc qdisc add dev r-teacher root netem delay 80ms 15ms loss 1%
+          sudo ip netns exec bayan-router tc qdisc add dev r-pupil root netem delay 80ms 15ms loss 1%
+          python tests/camera.py --netns | tee "$RUNNER_TEMP/degraded"
+          echo "m=$(grep '^VIDEO ' "$RUNNER_TEMP/degraded")" >> "$GITHUB_OUTPUT"
+  summary:
+    if: always()
+    needs: [load, video]
+    runs-on: ubuntu-latest
+    name: "Measurements • ${{ needs.load.outputs.result }} • ${{ needs.video.outputs.clean }} • ${{ needs.video.outputs.degraded }}"
+    steps:
+      - run: echo "See measurement jobs for test conditions"
