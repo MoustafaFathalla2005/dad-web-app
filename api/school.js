@@ -23,7 +23,7 @@ const streams=new Map()
 let local
 export function useLocal(sql){local=sql;sql.exec("CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, data TEXT NOT NULL)")}
 async function rpc(name,body){
- const r=await fetch('https://hwidjpkbzakjzbquavsd.supabase.co/rest/v1/rpc/bayan_'+name,{method:'POST',headers:{apikey:env.BAYAN_KEY,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)})
+ const r=await fetch('https://hwidjpkbzakjzbquavsd.supabase.co/rest/v1/rpc/bayan_'+name,{method:'POST',headers:{apikey:env.BAYAN_KEY,'x-bayan-db':env.BAYAN_DATABASE_SECRET,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)})
  if(!r.ok)throw Error('db')
  return r.json()
 }
@@ -34,8 +34,8 @@ export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store')
  function send(data,status=200){res.statusCode=status;res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data))}
  try{
- if(!local&&!env.BAYAN_KEY)return send({demo:true})
- if(!local&&(!env.BAYAN_SECRET||!env.BAYAN_TEACHER_HASH||!env.BAYAN_VAULT_KEY))return send({error:'إعدادات الخادم غير مكتملة'},503)
+ 
+ if(!local&&(!env.BAYAN_KEY||!env.BAYAN_DATABASE_SECRET||!env.BAYAN_SECRET||!env.BAYAN_TEACHER_HASH||!env.BAYAN_VAULT_KEY))return send({error:'إعدادات الخادم غير مكتملة'},503)
  if(req.method!=='POST'||req.headers['x-bayan']!=='1'||!req.headers['content-type']?.startsWith('application/json')||req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)return send({error:'طلب غير مسموح'},403)
  const b=req.body
  if(!b||JSON.stringify(b).length>4200000)return send({error:'حجم الطلب غير مناسب'},400)
