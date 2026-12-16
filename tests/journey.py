@@ -99,6 +99,7 @@ with tempfile.TemporaryDirectory() as td:
    nav(21)
    tab.click('[data-op=health]')
    tab.wait_for_selector('#healthStatus:text("نجحت")')
+   assert tab.input_value('#contacts [name=link]')=='https://ipn.eg/S/moustafafathalla_/instapay/1Boao2'
    tab.fill('#contacts [name=emails]','test@example.org')
    tab.click('#contacts button')
    tab.wait_for_selector('a[href="mailto:test@example.org"]')
@@ -106,6 +107,8 @@ with tempfile.TemporaryDirectory() as td:
    tab.wait_for_selector('a[href="mailto:test@example.org"]')
    tab.click('[data-op=transfer]')
    assert '01203647599' in tab.inner_text('dialog')
+   assert tab.get_attribute('dialog .payDirect','href')=='https://ipn.eg/S/moustafafathalla_/instapay/1Boao2'
+   assert 'moustafafathalla_@instapay' in tab.inner_text('dialog')
    assert not errors,errors
    print('Complaints, response, public directory, payment instructions OK')
    browser.close()

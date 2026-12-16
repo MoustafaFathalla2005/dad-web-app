@@ -14,8 +14,10 @@ export function contactStrip(c,login){
  <small>تصميم وتطوير الموقع · مصطفى فتح الله</small></footer>`
 }
 export function transferInfo(c){
+ const address=c.link?.match(/^https:\/\/ipn\.eg\/S\/([a-zA-Z0-9._-]+)\/instapay\//)?.[1]
  return '<p>اختر التحويل لرقم موبايل في تطبيق إنستا باي. تأكد من اسم المستلم والمبلغ مع الإدارة قبل التأكيد.</p><strong dir="ltr">'+esc(c.payment)+'</strong> <button type="button" data-op="copyPayment">نسخ الرقم</button>'+
- (c.link?'<p><a href="'+esc(c.link)+'" target="_blank" rel="noopener noreferrer">فتح رابط الاستلام الرسمي</a></p>':'')+
+ (address?'<p>عنوان الاستلام <bdi dir="ltr">'+esc(address)+'@instapay</bdi></p>':'')+
+ (c.link?'<p><a class="payDirect" href="'+esc(c.link)+'" target="_blank" rel="noopener noreferrer">فتح إنستا باي للتحويل</a></p>':'')+
  '<p>أرسل رقم مرجع العملية للإدارة للمراجعة. لن تتغير الشهرية تلقائيًا. لا ترسل الرقم السري أو رمز التحقق.</p>'
 }
 export function contactForm(c){

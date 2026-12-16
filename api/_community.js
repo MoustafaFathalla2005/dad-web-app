@@ -1,7 +1,7 @@
 import {roster,teachingScope,check} from '../public/core.js'
 import {randomUUID} from 'node:crypto'
 
-const initial={phones:['+201203647599'],emails:['moustafa05omar@gmail.com'],payment:'01203647599',link:'',headline:'من أول حرف إلى آخر امتحان'}
+const initial={phones:['+201203647599'],emails:['moustafa05omar@gmail.com'],payment:'01203647599',link:'https://ipn.eg/S/moustafafathalla_/instapay/1Boao2',headline:'من أول حرف إلى آخر امتحان'}
 export const directory=value=>value?.phones?value:initial
 function text(value,max){
  check(typeof value==='string'&&value.trim()&&value.length<=max,'راجع النص وطوله')
