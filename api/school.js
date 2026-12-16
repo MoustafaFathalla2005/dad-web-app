@@ -1,6 +1,6 @@
 import {promisify} from "node:util"
 import {createCipheriv,createDecipheriv,scrypt,randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto'
-import {act,view,empty,allowed,cleanName} from '../public/core.js'
+import {act,view,empty,allowed,cleanName,teachingScope} from '../public/core.js'
 const derive=promisify(scrypt)
 const env=process.env
 const strong=async (v,salt)=>Buffer.from(await derive(v,salt,32,{N:32768,maxmem:64*1024*1024})).toString('hex')
@@ -55,7 +55,12 @@ export default async function handler(req,res){
  for(let retry=0;retry<8;retry++){
  u=principal
  let row=await read(),db=row.body?JSON.parse(row.body):empty(),code
- let member
+ let member,instructor
+ if(!login&&u?.startsWith('F:')){
+ instructor=db.teachers?.find(x=>x.id===u.slice(2))
+ if(!instructor||instructor.disabled||!instructor.hash||Number(until)<=instructor.revoked)return send({login:true},401)
+ u='F'
+ }
  if(!login&&u?.startsWith('A:')){
  member=db.assistants?.find(x=>x.id===u.slice(2))
  if(!member||member.disabled||!member.hash||Number(until)<=member.revoked)return send({login:true},401)
@@ -69,6 +74,10 @@ export default async function handler(req,res){
  if(b.role==='T'&&name===cleanName(db.admin||'Moustafa Fathalla')){
  if(db.loginSalt?(await strong(value,db.loginSalt))===db.adminPassword:h===env.BAYAN_TEACHER_HASH)u='T'
  }else if(b.role==='F'&&name==='fathalla omar'&&db.facultyHash&&(db.facultySalt?await strong(value,db.facultySalt):h)===db.facultyHash)u='F'
+ else if(b.role==='F'){
+ instructor=db.teachers?.find(x=>!x.disabled&&x.username===name&&x.hash===h)
+ if(instructor)u='F'
+ }
  else if(b.role==='A'&&name===(db.assistantName||'assistant')&&h===db.assistantHash)u='A'
  else if(b.role==='A'){
  member=db.assistants?.find(x=>!x.disabled&&x.username===name&&x.hash===h)
@@ -78,17 +87,22 @@ export default async function handler(req,res){
  if(!u||b.role!==(['T','F','A'].includes(u)?u:'S'))return send({error:'رمز الدخول غير صحيح'},401)
  }
  if(u==='T'&&!login&&Number(until)<=db.adminRevoked)return send({login:true},401)
- if(u==='F'&&(!db.facultyHash||!login&&Number(until)<=db.facultyRevoked))return send({login:true},401)
+ if(u==='F'&&!instructor&&(db.primary?.disabled||!db.facultyHash||!login&&Number(until)<=db.facultyRevoked))return send({login:true},401)
  if(member)Object.defineProperty(db,'operator',{value:member,enumerable:false})
+ if(instructor)Object.defineProperty(db,'instructor',{value:instructor,enumerable:false})
  const manager=u==='T'||u==='F'
+ const scope=teachingScope(db,u)
+ if(u!=='T'&&['password','instructor','assistant','faculty'].includes(b.op))return send({error:'هذه العملية متاحة للأدمن فقط'},403)
+ if(u!=='T'&&u!=='F'&&b.op==='assign')return send({error:'غير متاح'},403)
  let student=db.students.find(s=>s.id===u)
  if(u==='A'&&!member&&(!db.assistantHash||!login&&Number(until)<=db.assistantRevoked))return send({login:true},401)
  if(!manager&&u!=='A'&&(!student||student.disabled||!login&&Number(until)<=student.revoked))return send({login:true},401)
- if(login){const revoked=member?.revoked??(u==='T'?db.adminRevoked:u==='F'?db.facultyRevoked:u==='A'?db.assistantRevoked:student?.revoked);let x=(member?'A:'+member.id:u)+'.'+Math.max(Date.now()+28800000,(revoked||0)+1);cookie(x+'.'+mac(x),28800)}
+ if(login){const revoked=instructor?.revoked??member?.revoked??(u==='T'?db.adminRevoked:u==='F'?db.facultyRevoked:u==='A'?db.assistantRevoked:student?.revoked);let x=(instructor?'F:'+instructor.id:member?'A:'+member.id:u)+'.'+Math.max(Date.now()+28800000,(revoked||0)+1);cookie(x+'.'+mac(x),28800)}
  if(['offer','answer','signal','endVideo','frame','watch','pulse'].includes(b.op)){
  const watcher=manager||u==='A'&&allowed(db,'monitor')
  const person=student||(watcher&&db.students.find(s=>s.id===b.id))
  const e=db.exams.find(x=>x.id===b.exam),attempt=person?.work?.[b.exam]
+ if(!student&&!scope.resource(e))return send({error:'غير متاح'},403)
  if(!person||person.disabled||!e||e.g!==person.g)return send({error:'غير متاح'},403)
  const channel=e.id+person.id,now=Date.now()
  const viewers={T:'Moustafa Fathalla',F:'Fathalla Omar',A:'المساعد'}
@@ -138,6 +152,7 @@ export default async function handler(req,res){
  let lesson=db.lessons.find(x=>x.id===b.lesson&&x.pdf)
  if(b.task){
  const task=db.tasks?.find(x=>x.id===b.task)
+ if(!student&&!scope.resource(task))return send({error:'غير متاح'},403)
  if(!task||u==='A'&&!allowed(db,'grade'))return send({error:'غير متاح'},403)
  if(b.id){
  const owner=db.students.find(s=>s.id===b.id&&s.g===task.g)
@@ -145,6 +160,7 @@ export default async function handler(req,res){
  lesson={g:task.g,pdf:owner.submissions?.[task.id]?.pdf}
  }else lesson=task
  }
+ if(!student&&!b.task&&!scope.resource(lesson))return send({error:'غير متاح'},403)
  if(!lesson?.pdf||!['T','F','A'].includes(u)&&lesson.g!==student.g)return send({error:'غير متاح'},403)
  const data=local?local.prepare('select data from files where id=?').get(lesson.pdf)?.data:await rpc('file_read',{file_id:lesson.pdf})
  if(!data)return send({error:'الملف غير موجود'},404)
@@ -153,36 +169,34 @@ export default async function handler(req,res){
  if(!login&&b.op!=='state'){
  delete b.hashServer;delete b.pdfServer
  if(b.op==='reveal'){
- if(!manager)return send({error:'غير مسموح'},403)
+ if(!manager||u==='F'&&!scope.lead.accounts)return send({error:'غير مسموح'},403)
  let pass=String(b.old||'').trim()
  if(!pass||pass.length>128)return send({error:'راجع كلمة المرور'},400)
- const verified=u==='T'?(db.loginSalt?await strong(pass,db.loginSalt)===db.adminPassword:hash(pass)===env.BAYAN_TEACHER_HASH):(db.facultySalt?await strong(pass,db.facultySalt):hash(pass))===db.facultyHash
+ const verified=instructor?hash(pass)===instructor.hash:u==='T'?(db.loginSalt?await strong(pass,db.loginSalt)===db.adminPassword:hash(pass)===env.BAYAN_TEACHER_HASH):(db.facultySalt?await strong(pass,db.facultySalt):hash(pass))===db.facultyHash
  if(!verified)return send({error:'كلمة المرور الحالية غير صحيحة'},403)
  const owner=db.students.find(x=>x.id===b.id)
+ if(!scope.grade(owner))return send({error:'غير متاح'},403)
  if(!owner?.encrypted)return send({error:'أصدر كلمة مرور جديدة أولًا'},400)
  let revealed
  try{revealed=vault(owner.id,owner.encrypted,true)}catch{return send({error:'مفتاح الاسترجاع غير متاح. أعد إصدار كلمة المرور.'},409)}
- db.events.unshift({s:owner.id,g:owner.g,at:Date.now(),label:'عرض كلمة المرور بواسطة '+(u==='T'?'Moustafa Fathalla':'Fathalla Omar'),kind:'reveal'})
+ db.events.unshift({s:owner.id,g:owner.g,at:Date.now(),label:'عرض كلمة المرور بواسطة '+(u==='T'?'Moustafa Fathalla':scope.lead.name),kind:'reveal'})
  if(!await write(row.v,JSON.stringify(db)))continue
  return send({revealed})
  }
  if(b.op==='faculty'){
- if(u!=='T')return send({error:'للأدمن فقط'},403)
+ if(u!=='T'||db.primary?.disabled)return send({error:'استخدم إدارة المعلمين'},403)
  code=token();db.facultyHash=hash(code);delete db.facultySalt;db.facultyRevoked=Date.now()+28800000
  if(!await write(row.v,JSON.stringify(db)))continue
  return send({...view(db,u),localVideo:!!local,code})
  }
  if(b.op==='password'){
  if(!manager||typeof b.password!=='string'||b.password.trim().length<12||b.password.length>128)return send({error:'اختر كلمة مرور من ١٢ حرفًا على الأقل'},400)
- if(u==='F'){
- if((db.facultySalt?await strong(String(b.old),db.facultySalt):hash(String(b.old)))!==db.facultyHash)return send({error:'كلمة المرور الحالية غير صحيحة'},400)
- db.facultySalt=token();db.facultyHash=await strong(b.password.trim(),db.facultySalt);db.facultyRevoked=Date.now()+28800000
- }else{
  if(db.loginSalt?(await strong(String(b.old),db.loginSalt))!==db.adminPassword:hash(String(b.old))!==env.BAYAN_TEACHER_HASH)return send({error:'كلمة المرور الحالية غير صحيحة'},400)
- db.loginSalt=token();db.adminPassword=await strong(b.password.trim(),db.loginSalt);db.adminRevoked=Date.now()+28800000}
+ db.loginSalt=token();db.adminPassword=await strong(b.password.trim(),db.loginSalt);db.adminRevoked=Date.now()+28800000
  if(!await write(row.v,JSON.stringify(db)))continue
  cookie('',0);return send({login:true})
  }
+ if(b.op==='instructor'&&u==='T'&&b.rotate&&!b.disable){code=token();b.hashServer=hash(code)}
  if(b.op==='account'&&manager){code=token();b.hashServer=hash(code)}
  if(b.op==='assistant'&&manager&&(b.rotate||b.disable)){
  if(b.member===undefined)db.assistantRevoked=Date.now()+28800000

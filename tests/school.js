@@ -50,12 +50,12 @@ test('only authorized staff can grant a camera exception',()=>{
  act(db,'F',{op:'exam',title:'لغة',g,minutes:20,q:[{text:'السؤال',options:[]}]})
  const exam=db.exams[0].id
  act(db,p.id,{op:'askPause',exam})
- const decision={op:'permit',exam,id:p.id,accept:true}
+ const decision={op:'permit',g,exam,id:p.id,accept:true}
  assert.throws(()=>act(db,'A',decision))
  assert.throws(()=>act(db,p.id,decision))
  assert.equal(view(db,'A').students[0].encrypted,undefined)
  assert.equal(view(db,'T').students[0].encrypted,undefined)
- act(db,'F',{op:'assistant',g,permissions:['monitor']})
+ act(db,'T',{op:'assistant',g,permissions:['monitor']})
  act(db,'A',decision)
  assert.equal(p.exceptions[exam],'yes')
  assert.equal(view(db,'A').exams[0].q.length,0)

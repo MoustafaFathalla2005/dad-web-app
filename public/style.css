@@ -15,3 +15,4 @@
 .video canvas{max-width:100%;border-radius:12px}#notice{color:#813911}
 
 .brand img{flex-shrink:0} @media(max-width:1050px){aside .brand img{width:30px;height:30px}}
+.levelBoxes{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:7px;margin:12px 0 20px}.levelBoxes label{background:#edf5ef;border-radius:10px;padding:6px;font-size:15px}.actions{margin-top:8px}

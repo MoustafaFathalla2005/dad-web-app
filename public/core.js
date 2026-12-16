@@ -4,13 +4,47 @@ export const empty=()=>({students:[],exams:[],lessons:[],events:[],slots:[],perm
 export function check(ok,msg='راجع البيانات المدخلة'){if(!ok)throw Error(msg)}
 const str=(s,n=150)=>{check(typeof s==='string'&&s.trim()&&s.length<=n);return s.trim()}
 export function cleanName(name){return String(name||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase()}
+export const allGrades=grades.map((_,i)=>i)
+export function roster(db){
+ return [{id:'F',name:'Fathalla Omar',username:'fathalla omar',subject:'اللغة العربية',levels:allGrades,billing:true,accounts:true,...db.primary,active:!!db.facultyHash&&!db.primary?.disabled},
+ ...(db.teachers||[]).map(({id,name,username,subject,levels,billing,accounts,disabled,hash})=>({id,name,username,subject,levels,billing,accounts,active:!!hash&&!disabled}))]
+}
+export function teachingScope(db,u){
+ const admin=u==='T', aide=u==='A', op=db.operator
+ const owner=aide?op?.lead||'F':db.instructor?.id||'F'
+ const lead=roster(db).find(x=>x.id===owner)
+ const base=lead&&!lead.disabled&&(owner==='F'?!db.primary?.disabled:lead.active)?lead.levels:[]
+ const levels=admin?allGrades:aide?base.filter(i=>(op?.limit||allGrades).includes(i)&&(op?.levels||allGrades).includes(i)):base
+ const grade=x=>!!x&&levels.includes(x.g)
+ const resource=x=>grade(x)&&(admin||(x.owner||'F')===owner)
+ return {owner,lead,levels,grade,resource}
+}
+function chooseLevels(list,valid=allGrades){
+ check(Array.isArray(list)&&list.every(i=>valid.includes(i)),'الصف خارج النطاق المحدد')
+ return [...new Set(list)].sort((a,b)=>a-b)
+}
 export function act(db,user,b){
  db.slots??=[];db.tasks??=[];
- const username=(v,except)=>{let key=cleanName(v);check(/^[\p{L}\p{N}_. -]{3,48}$/u.test(key),'اسم المستخدم من ٣ إلى ٤٨ حرفًا أو رقمًا');check(![cleanName(db.admin||'Moustafa Fathalla'),'admin','assistant','fathalla omar',db.assistantName].includes(key)&&!(db.assistants||[]).some(x=>x.username===key)&&!db.students.some(s=>s.id!==except&&s.username===key),'اسم المستخدم محجوز');return key}
+ const username=(v,except)=>{let key=cleanName(v);check(/^[\p{L}\p{N}_. -]{3,48}$/u.test(key),'اسم المستخدم من ٣ إلى ٤٨ حرفًا أو رقمًا');check(![cleanName(db.admin||'Moustafa Fathalla'),'admin','assistant','fathalla omar',db.assistantName].includes(key)&&!roster(db).some(x=>x.username===key)&&!(db.assistants||[]).some(x=>x.username===key)&&!db.students.some(s=>s.id!==except&&s.username===key),'اسم المستخدم محجوز');return key}
  db.permissions??=[]
  const assistant=user==='A',t=user==='T'||user==='F'||assistant,id=()=>crypto.randomUUID(),now=Date.now(),g=b.g
  const p=db.students.find(s=>s.id===(t?b.id:user)),e=db.exams.find(x=>x.id===b.exam)
- const log=(label,s=p)=>db.events.unshift({actor:user==='A'?'المساعد '+(db.operator?.username||''):user==='T'?'الأدمن':user==='F'?'المعلم':'الطالب',kind:b.op,at:now,label,s:s?.id,g:s?.g??g})
+ const scope=teachingScope(db,user), courseOwner=t?(user==='T'?(b.owner||'F'):scope.owner):e?.owner||db.tasks.find(x=>x.id===b.task)?.owner||'F'
+ const log=(label,s=p)=>db.events.unshift({owner:courseOwner,actor:user==='A'?'المساعد':user==='T'?'الأدمن':user==='F'?scope.lead.name:'الطالب',kind:b.op,at:now,label,s:s?.id,g:s?.g??g})
+ if(['F','A'].includes(user)){
+ check(!['assistant','instructor','faculty','password'].includes(b.op),'للأدمن فقط')
+ if(user==='F'){
+ if(['account','edit','code','add'].includes(b.op))check(scope.lead.accounts,'حسابات الطلاب للأدمن')
+ if(b.op==='pay')check(scope.lead.billing,'الحسابات المالية غير متاحة')
+ }
+ if(b.op!=='assign'){
+ check(scope.levels.includes(g),'الصف غير متاح')
+ if(b.id)check(scope.grade(p))
+ for(const [key,items] of [['exam',db.exams],['lesson',db.lessons],['task',db.tasks],['slot',db.slots]]){
+ if(b[key]){const item=items.find(x=>x.id===b[key]);check(scope.resource(item)&&item.g===g,'المحتوى خارج نطاقك')}
+ }
+ }
+ }
  if(assistant)check(allowed(db,b.op),'ليست لديك صلاحية لهذه العملية')
  check(t||p,'غير مصرح')
  if(b.op==='askPause'||b.op==='permit'){
@@ -44,10 +78,43 @@ export function act(db,user,b){
  }
  check(t,'للمعلم فقط')
  check(Number.isInteger(g)&&grades[g])
+ const owner=user==='T'?(b.owner||'F'):scope.owner
+ const course=roster(db).find(x=>x.id===owner)
+ const stamp={owner,subject:course?.subject}
+ if(['exam','lesson','task','slot'].includes(b.op)){
+ check(course?.levels.includes(g),'حدد مدرسًا لهذا الصف')
+ if(b.lesson)check(db.lessons.some(x=>x.id===b.lesson&&(x.owner||'F')===owner&&x.g===g),'اختر مدرس الدرس نفسه')
+ }
  switch(b.op){
+ case 'instructor':{
+ check(user==='T')
+ db.teachers??=[]
+ let h
+ if(b.member==='F')h=db.primary??={}
+ else{
+ h=db.teachers.find(x=>x.id===b.member)
+ if(!h){check(!b.member&&b.rotate&&b.hashServer);h={id:id(),username:username(b.username)};db.teachers.push(h)}
+ }
+ if(!b.disable){
+ h.name=b.member==='F'?'Fathalla Omar':str(b.name,70)
+ h.billing=b.billing===true;h.accounts=b.accounts===true;h.subject=str(b.subject,60);h.levels=chooseLevels(b.levels)
+ check(h.levels.length,'اختر صفًا واحدًا على الأقل')
+ }
+ if(b.disable||b.rotate){
+ h.disabled=!!b.disable;h.revoked=now+28800000
+ if(b.member==='F'){db.facultyHash=b.disable?null:b.hashServer;delete db.facultySalt;db.facultyRevoked=h.revoked}
+ else h.hash=b.disable?null:b.hashServer
+ }
+ log('تحديث حساب المعلم · '+h.name,null);break}
+ case 'assign':{
+ check(user==='F')
+ const m=db.assistants?.find(x=>x.id===b.member&&x.lead===scope.owner&&x.delegated&&!x.disabled)
+ check(m,'لم يفوضك الأدمن لهذا التكليف')
+ m.levels=chooseLevels(b.levels,scope.levels.filter(i=>m.limit.includes(i)))
+ log('توزيع مهام الصفوف',null);break}
  case 'task':{
  check(Number.isSafeInteger(b.deadline)&&b.deadline>now,'اختر موعدًا مستقبليًا')
- db.tasks.unshift({id:id(),g,title:str(b.title),text:str(b.text,4000),pdf:b.pdfServer||'',deadline:b.deadline})
+ db.tasks.unshift({...stamp,id:id(),g,title:str(b.title),text:str(b.text,4000),pdf:b.pdfServer||'',deadline:b.deadline})
  log('نشر واجب '+b.title,null);break}
  case 'account':{
  const key=username(b.username)
@@ -56,7 +123,7 @@ export function act(db,user,b){
  check(db.students.filter(x=>x.g===g).length<50,'الصف مكتمل')
  db.students.push(s);log('إنشاء حساب',s);break}
  case 'assistant':
- check(['T','F'].includes(user)&&Array.isArray(b.permissions)&&b.permissions.every(x=>Object.hasOwn(permissions,x)))
+ check(user==='T'&&Array.isArray(b.permissions)&&b.permissions.every(x=>Object.hasOwn(permissions,x)))
  if(b.member!==undefined){
  db.assistants??=[]
  let member=db.assistants.find(x=>x.id===b.member)
@@ -64,6 +131,14 @@ export function act(db,user,b){
  check(!b.member&&b.rotate&&b.hashServer,'اختر حسابًا أو أنشئ حسابًا جديدًا')
  let key=username(b.username)
  member={id:id(),username:key};db.assistants.push(member)
+ }
+ if(!b.disable){
+ const lead=roster(db).find(x=>x.id===(b.lead||'F'))
+ check(lead)
+ const keep=member.lead===lead.id&&member.delegated
+ member.lead=lead.id;member.delegated=!!b.delegated
+ member.limit=chooseLevels(b.levels??lead.levels,lead.levels)
+ member.levels=member.delegated?(keep?member.levels||[]:[]).filter(i=>member.limit.includes(i)):[...member.limit]
  }
  member.permissions=[...new Set(b.permissions)]
  if(b.disable||b.rotate){member.revoked=now+28800000;member.disabled=!!b.disable;member.hash=b.disable?null:b.hashServer}
@@ -82,8 +157,8 @@ export function act(db,user,b){
  check(Number.isInteger(repeat)&&repeat>=1&&repeat<=40)
  for(let k=0;k<repeat;k++){
  const n=Date.parse(when+'Z')+604800000*k
- check(!db.slots.some(x=>Date.parse(x.when+'Z')<n+b.duration*60000&&Date.parse(x.when+'Z')+x.duration*60000>n),'يوجد موعد آخر للمعلم في هذا الوقت')
- db.slots.push({id:id(),title:str(b.title),g,when:new Date(n).toISOString().slice(0,16),duration:b.duration,target:b.target||'',place:b.place?str(b.place):''})
+ check(!db.slots.some(x=>(x.owner||'F')===owner&&Date.parse(x.when+'Z')<n+b.duration*60000&&Date.parse(x.when+'Z')+x.duration*60000>n),'يوجد موعد آخر للمعلم في هذا الوقت')
+ db.slots.push({...stamp,id:id(),title:str(b.title),g,when:new Date(n).toISOString().slice(0,16),duration:b.duration,target:b.target||'',place:b.place?str(b.place):''})
  }
  log('إضافة موعد '+b.title,b.target?db.students.find(s=>s.id===b.target):null);break}
  case 'cancel':{
@@ -91,10 +166,10 @@ export function act(db,user,b){
  let [slot]=db.slots.splice(i,1);log('إلغاء موعد '+slot.title,null);break}
  case 'add':check(Array.isArray(b.names)&&b.names.length&&db.students.filter(x=>x.g===g).length+b.names.length<=50,'الحد الأقصى ٥٠ طالبًا في الصف')
  for(let name of b.names){let s={name:str(name,70),id:id(),g,fee:b.fee,days:{},fees:{},work:{},note:''};check(Number.isInteger(s.fee)&&s.fee>=0&&s.fee<=100000);db.students.push(s);log('انضم للصف',s)}break
- case 'lesson':check(!b.url||/^https:\/\/[^\s]+$/i.test(str(b.url,1200)));db.lessons.unshift({review:!!b.review,url:b.url||'',pdf:b.pdfServer||'',id:id(),g,title:str(b.title),text:str(b.text,6000),at:now});log('نشر درس '+b.title,null);break
+ case 'lesson':check(!b.url||/^https:\/\/[^\s]+$/i.test(str(b.url,1200)));db.lessons.unshift({...stamp,review:!!b.review,url:b.url||'',pdf:b.pdfServer||'',id:id(),g,title:str(b.title),text:str(b.text,6000),at:now});log('نشر درس '+b.title,null);break
  case 'exam':check(Array.isArray(b.q)&&b.q.length&&b.q.length<=50&&Number.isInteger(b.minutes)&&b.minutes>0&&b.minutes<=240)
  let q=b.q.map(x=>{check(Array.isArray(x.options)&&[0,4].includes(x.options.length));if(x.options.length)check(Number.isInteger(x.key)&&x.options[x.key]);return {text:str(x.text,600),options:x.options.map(v=>str(v,250)),key:x.key}})
- check(!b.lesson||db.lessons.some(l=>l.id===b.lesson&&l.g===g));db.exams.unshift({lesson:b.lesson||'',final:!b.lesson,g,q,title:str(b.title),id:id(),minutes:b.minutes,at:now});log('نشر امتحان '+b.title,null);break
+ check(!b.lesson||db.lessons.some(l=>l.id===b.lesson&&l.g===g));db.exams.unshift({...stamp,lesson:b.lesson||'',final:!b.lesson,g,q,title:str(b.title),id:id(),minutes:b.minutes,at:now});log('نشر امتحان '+b.title,null);break
  case 'close':check(e&&e.g===g);e.closed=!e.closed;log((e.closed?'أغلق ':'فتح ')+e.title,null);break
  case 'roll':check(/^20\d\d-\d\d-\d\d$/.test(b.date)&&b.date<=day()&&new Date(b.date).toISOString().startsWith(b.date))
  for(let s of db.students.filter(x=>x.g===g)){let v=b.values[s.id];if(v===undefined||s.days[b.date]===v)continue;check(['حاضر','غائب','بعذر',''].includes(v));s.days[b.date]=v;log((v||'إلغاء التسجيل')+' · '+b.date,s)}break
@@ -110,8 +185,8 @@ export function act(db,user,b){
  sub.score=b.score;sub.comment=str(b.comment,1000);log('تقييم واجب '+task.title)
  }
  else if(b.op==='pay'){check(/^20\d\d-(0[1-9]|1[012])$/.test(b.month)&&Number.isInteger(b.amount)&&b.amount>=0&&b.amount<=p.fee);p.fees[b.month]=b.amount;log('المدفوع '+b.amount+' ج.م · '+b.month)}
- else if(b.op==='note'){p.note=str(b.note,1500);log('تحديث الملاحظات')}
- else if(b.op==='grade'){let a=p.work[e.id];check(a?.end&&typeof b.feedback==='string'&&b.feedback.length<=800);a.score=e.q.reduce((n,q,i)=>n+Number(q.options.length?q.key===a.answers[i]:b.correct.includes(i)),0);a.correct=b.correct;a.pending=false;a.feedback=b.feedback;log('تصحيح '+e.title)}
+ else if(b.op==='note'){if(scope.owner==='F')p.note=str(b.note,1500);else{p.notes??={};p.notes[scope.owner]=str(b.note,1500)};log('تحديث الملاحظات')}
+ else if(b.op==='grade'){check(e&&e.g===p.g);let a=p.work[e.id];check(a?.end&&typeof b.feedback==='string'&&b.feedback.length<=800);a.score=e.q.reduce((n,q,i)=>n+Number(q.options.length?q.key===a.answers[i]:b.correct.includes(i)),0);a.correct=b.correct;a.pending=false;a.feedback=b.feedback;log('تصحيح '+e.title)}
  else if(b.op==='code'){p.username=username(b.username||p.username||'student-'+p.id.slice(0,8),p.id);p.hash=b.hash;log('إصدار رمز دخول')}
  else check(false)
  }
@@ -121,16 +196,27 @@ export function allowed(db,op){return (db.operator?.permissions??db.permissions)
 export function view(db,u){
  const teacher=u==='T'||u==='F',assistant=u==='A',staff=teacher||assistant
  const can=op=>teacher||assistant&&allowed(db,op)
- let students=db.students.filter(s=>staff||s.id===u).map(({hash,revoked,encrypted,...s})=>{
+ const scope=teachingScope(db,u),admin=u==='T'
+ const filtered=(data,items)=>Object.fromEntries(Object.entries(data||{}).filter(([key])=>items.some(item=>item.id===key&&scope.resource(item))))
+ let students=db.students.filter(s=>staff?scope.grade(s):s.id===u).map(({hash,revoked,encrypted,...s})=>{
+ if(staff&&!admin){
+ s.work=filtered(s.work,db.exams);s.exceptions=filtered(s.exceptions,db.exams)
+ s.submissions=filtered(s.submissions,db.tasks||[])
+ }
+ if(scope.owner!=='F')s.note=s.notes?.[scope.owner]||''
+ delete s.notes
  if(!can('note'))delete s.note
- if(!can('pay')){delete s.fees;delete s.fee}
+ if(!can('pay')||u==='F'&&!scope.lead.billing){delete s.fees;delete s.fee}
  if(assistant&&!can('grade')){s.work=can('monitor')?Object.fromEntries(Object.entries(s.work).map(([k,v])=>[k,{start:v.start,end:v.end}])):{};delete s.submissions}
  if(!staff)delete s.days
+ if(u==='F'&&!scope.lead.accounts)delete s.username
  return s})
  check(staff||students.length,'انتهت الجلسة')
- let match=x=>staff||x.g===students[0].g
- let events=staff?db.events.filter(x=>teacher||x.kind&&allowed(db,x.kind)).slice(0,2000):[]
- return {members:teacher?(db.assistants||[]).map(({id,username,permissions,disabled})=>({id,username,permissions,disabled})):[],facultyActive:teacher&&!!db.facultyHash,hasMonitor:(db.assistants||[]).some(x=>!x.disabled&&x.permissions.includes('monitor'))||!!db.assistantHash&&canMonitor(db),isAdmin:u==='T',faculty:u==='F',teacher,assistant,admin:db.admin||'Moustafa Fathalla',assistantName:teacher||assistant?db.operator?.username||db.assistantName||'assistant':undefined,tasks:assistant&&!can('grade')?[]:(db.tasks||[]).filter(match),permissions:staff?db.operator?.permissions||db.permissions||[]:[],assistantActive:teacher&&!!db.assistantHash,students,events,
+ let match=x=>staff?scope.resource(x):x.g===students[0].g
+ let events=staff?db.events.filter(x=>admin||scope.resource(x)&&(x.kind!=='pay'||admin||u==='A'||scope.lead.billing)&&!['assistant','assign','instructor'].includes(x.kind)&&(teacher||x.kind&&allowed(db,x.kind))).slice(0,2000):[]
+ const delegated=u==='F'?(db.assistants||[]).filter(x=>x.lead===scope.owner&&x.delegated&&!x.disabled).map(x=>({id:x.id,name:x.username,limit:x.limit.filter(i=>scope.levels.includes(i)),levels:x.levels.filter(i=>scope.levels.includes(i))})):[]
+ return {billing:admin||u==='F'&&!!scope.lead.billing,accounts:admin||u==='F'&&!!scope.lead.accounts,delegated,teachers:admin?roster(db):[],levels:staff?scope.levels:[students[0].g],instructor:u==='F'?scope.lead.name:undefined,subject:staff&&!admin?scope.lead?.subject:undefined,
+ members:admin?(db.assistants||[]).map(({id,username,permissions,disabled,lead,limit,levels,delegated})=>({id,username,permissions,disabled,lead,limit,levels,delegated})):[],facultyActive:admin&&!!db.facultyHash,hasMonitor:!staff&&((db.assistants||[]).some(x=>!x.disabled&&x.permissions.includes('monitor'))||!!db.assistantHash&&canMonitor(db)),isAdmin:u==='T',faculty:u==='F',teacher,assistant,admin:admin?db.admin||'Moustafa Fathalla':undefined,assistantName:assistant?db.operator?.username||db.assistantName||'assistant':undefined,tasks:assistant&&!can('grade')?[]:(db.tasks||[]).filter(match),permissions:assistant?db.operator?.permissions||db.permissions||[]:[],assistantActive:admin&&!!db.assistantHash,students,events,
  slots:(db.slots||[]).filter(x=>match(x)&&(staff||!x.target||x.target===u)),
  lessons:db.lessons.filter(match),exams:assistant&&!can('grade')&&!can('monitor')?[]:db.exams.filter(match).map(e=>assistant&&!can('grade')?{...e,q:[],count:e.q.length}:staff?e:{...e,q:students[0].work[e.id]?e.q.map(({key,...q})=>q):[],count:e.q.length})}
 }
