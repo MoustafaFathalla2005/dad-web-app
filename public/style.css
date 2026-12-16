@@ -45,3 +45,5 @@
 @keyframes ring{25%{transform:rotate(21deg)}75%{transform:rotate(-21deg)}}
 @media(max-width:600px){.family{padding:14px}.familybar{gap:6px}.familybar .brand{width:100%}.bellBtn{width:40px;height:40px}.bellBtn svg{width:22px;height:22px}.familybar #bell{margin-inline-start:0;margin-inline-end:auto}}
 @media print{.familybar,.siblings,#bell,.bankFilters{display:none!important}.family header{display:block}dialog{overflow:visible}}
+
+@media print{.answerKey,.bankArchive{display:none!important}.bankLine{break-inside:avoid}}
