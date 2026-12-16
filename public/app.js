@@ -75,7 +75,7 @@ function examList(arr){return list(arr,e=>{let p=pupils()[0],t=staff(),a=p?.work
 
 function showProfile(id){
  profile=id;let s=student(id);if(db.assistant){modal(s.name,(can('note')?'<form id="note"><textarea required name="note">'+esc(s.note)+'</textarea>'+submit('حفظ الملاحظة')+'</form>':'')+(can('grade')?examList(exams()):'')+history(s));return}
- modal(s.name,(db.accounts?btn('تعديل الحساب','edit',id)+btn('توليد كلمة مرور','code',id)+btn('إظهار كلمة المرور','reveal',id):'')+btn('طباعة','print')+'<form id="note"><label>ملاحظة خاصة بالمعلم<textarea required name="note">'+esc(s.note)+'</textarea></label>'+submit('حفظ الملاحظة')+'</form><h3>النتائج</h3>'+list(exams(),e=>row(esc(e.title),tag(status(e,s))+(s.work[e.id]?.end?btn('الإجابات','review',e.id):'')))+'<h3>الحضور</h3>'+history(s)+(db.billing?'<h3>المدفوعات</h3>'+list(Object.entries(s.fees),x=>row(x[0],x[1]+' ج.م')):'')+'<h3>النشاط</h3>'+list(db.events.filter(x=>x.s===id),x=>row(esc(x.label),date(x.at))))
+ modal(s.name,(db.accounts?btn('تعديل الحساب','edit',id)+btn(db.isAdmin?'تعيين كلمة مرور':'توليد كلمة مرور','code',id)+btn('إظهار كلمة المرور','reveal',id):'')+btn('طباعة','print')+'<form id="note"><label>ملاحظة خاصة بالمعلم<textarea required name="note">'+esc(s.note)+'</textarea></label>'+submit('حفظ الملاحظة')+'</form><h3>النتائج</h3>'+list(exams(),e=>row(esc(e.title),tag(status(e,s))+(s.work[e.id]?.end?btn('الإجابات','review',e.id):'')))+'<h3>الحضور</h3>'+history(s)+(db.billing?'<h3>المدفوعات</h3>'+list(Object.entries(s.fees),x=>row(x[0],x[1]+' ج.م')):'')+'<h3>النشاط</h3>'+list(db.events.filter(x=>x.s===id),x=>row(esc(x.label),date(x.at))))
 }
 function monitor(id){
  exam=id;let e=test(id)
@@ -130,7 +130,7 @@ document.onclick=async ev=>{
  case 'member':memberForm(id);break
  case 'summary':modal('ملخص المذاكرة · '+grades[g],study());break
 
- case 'account':modal('حساب طالب جديد · '+grades[g],'<form id="account"><label>اسم الطالب<input required name="name"></label><label>اسم المستخدم الذي اختاره الطالب<input name="username" required minlength="3" maxlength="48" autocomplete="off"></label><label>الشهرية بالجنيه<input type="number" name="fee" min="0" max="100000" required></label>'+submit('إنشاء وتوليد كلمة مرور')+'</form>');break
+ case 'account':modal('حساب طالب جديد · '+grades[g],'<form id="account"><label>اسم الطالب<input required name="name"></label><label>اسم المستخدم الذي اختاره الطالب<input name="username" required minlength="3" maxlength="48" autocomplete="off"></label><label>الشهرية بالجنيه<input type="number" name="fee" min="0" max="100000" required></label>'+customField()+submit('إنشاء حساب الطالب')+'</form>');break
  case 'reveal':if(demo)throw Error('متاح في النسخة المتصلة فقط');modal('تأكيد هوية '+(db.isAdmin?'الأدمن':'المعلم'),'<form id="reveal"><p>'+esc(student(id).name)+' · '+esc(student(id).username)+'</p><label>أدخل كلمة مرور حسابك أنت<input type="password" name="old" required autocomplete="current-password"></label>'+submit('عرض لمدة ٢٠ ثانية')+'</form>');break
  case 'edit':{let p=student(id);modal('تعديل الحساب','<form id="edit"><label>اسم الطالب<input name="name" value="'+esc(p.name)+'" required></label><label>اسم المستخدم<input name="username" required minlength="3" value="'+esc(p.username)+'"></label><label><input type="checkbox" name="disabled" '+(p.disabled?'checked':'')+'>إيقاف الدخول مع الاحتفاظ بالسجل</label>'+submit('حفظ')+'</form>');break}
  case 'add':modal('إضافة طلاب','<form id="add"><label>كل اسم في سطر مستقل<textarea required name="names"></textarea></label><label>الشهرية بالجنيه لكل طالب<input name="fee" required min="0" max="100000" type="number"></label>'+submit('إضافة للصف')+'</form>');break
@@ -147,7 +147,7 @@ document.onclick=async ev=>{
  case 'all':document.querySelectorAll('#roll select').forEach(x=>x.value='حاضر');break
  case 'profile':showProfile(id);break
  case 'print':window.print();break
- case 'code':if(confirm('إلغاء رمز الدخول السابق وإصدار رمز جديد؟'))await update({op,id});break
+ case 'code':if(db.isAdmin){modal('تعيين كلمة مرور الطالب','<form id="code"><input type="hidden" name="id" value="'+esc(id)+'"><p>'+esc(student(id).name)+' · سيتم إنهاء الجلسات السابقة</p>'+customField()+submit('تعيين كلمة المرور')+'</form>');break}if(confirm('إلغاء رمز الدخول السابق وإصدار رمز جديد؟'))await update({op,id});break
  case 'exam':modal('إنشاء امتحان','<form id="exam"><label>نوع الامتحان<select name="lesson"><option value="">امتحان نهائي</option>'+lessons().map(l=>'<option value="'+l.id+'" '+(l.id===id?'selected':'')+'>'+esc(l.title)+'</option>').join('')+'</select></label><label>العنوان<input required name="title"></label><label>المدة بالدقائق<input type="number" name="minutes" required min="1" max="240" value="30"></label><div id="questions"></div><div class="actions">'+btn('＋ اختيار','choice')+btn('＋ مقالي','written')+submit('نشر الامتحان')+'</div></form>');question(false);break
  case 'choice':case 'written':question(op==='written');break
  case 'remove':b.closest('fieldset').remove();break
@@ -183,7 +183,7 @@ document.onsubmit=async ev=>{
  }))
  }
  if(op==='assign')b.permissions=data.getAll('permissions')
- if(['instructor','assistant'].includes(op)){b.member=b.member||'';b.permissions=data.getAll('permissions');b.rotate=button.value==='rotate';b.disable=button.value==='disable';if(b.member&&(b.rotate||b.disable)&&!confirm('سيتم إنهاء جلسات هذا الحساب وإلغاء كلمة مروره السابقة. متابعة؟'))return}
+ if(['instructor','assistant'].includes(op)){b.member=b.member||'';b.permissions=data.getAll('permissions');b.disable=button.value==='disable';b.rotate=!b.disable&&(button.value==='rotate'||!!b.custom);if(b.disable)delete b.custom;if(b.member&&(b.rotate||b.disable)&&!confirm('سيتم إنهاء جلسات هذا الحساب وإلغاء كلمة مروره السابقة. متابعة؟'))return}
  if(op==='slot'){b.duration=Number(b.duration);b.repeat=Number(b.repeat);weekOffset=Math.floor((Date.parse(b.when.slice(0,10))-weekStart(0))/604800000)}
  if(op==='task')b.deadline=Date.parse(b.deadline);if(op==='account')b.fee=+b.fee;if(op==='edit'){b.id=profile;b.disabled=!!b.disabled}if(op==='markTask')b.score=+b.score;if(['lesson','task','upload'].includes(op)){let f=b.file;delete b.file;b.review=page===7;if(f?.size){if(f.size>3000000)throw Error('الحد الأقصى ٣ ميجابايت');b.data=await new Promise((resolve,reject)=>{let r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=reject;r.readAsDataURL(f)})}}
  if(op==='add'){b.names=b.names.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);b.fee=+b.fee}
@@ -217,8 +217,11 @@ function teacherForm(id){
  const x=db.teachers.find(t=>t.id===id)
  modal(x?'إدارة المعلم':'معلم جديد','<form id="instructor"><input type="hidden" name="member" value="'+id+'"><label>اسم المعلم<input name="name" required maxlength="70" value="'+esc(x?.name)+'" '+(id==='F'?'readonly':'')+'></label><label>اسم الدخول<input name="username" minlength="3" maxlength="48" required value="'+esc(id==='F'?'Fathalla Omar':x?.username)+'" '+(x?'readonly':'')+'></label><label>المادة<input name="subject" required maxlength="60" value="'+esc(x?.subject)+'"></label><h3>الصفوف المسندة</h3>'+levelBoxes(grades.map((_,i)=>i),x?.levels||[])+'<h3>صلاحيات إضافية</h3><label><input type="checkbox" name="billing" '+(x?.billing?'checked':'')+'>الشهرية وتسجيل المدفوعات للصفوف المحددة</label><label><input type="checkbox" name="accounts" '+(x?.accounts?'checked':'')+'>إدارة حسابات الطلاب وكلمات مرورهم في الصفوف المحددة</label><small>كل معلم يقدر ينشئ طلابًا في صفوفه. إدارة الحسابات تتيح أيضًا تعديلها والوصول لكلمات المرور.</small>'+actions(x?.active)+'</form>')
 }
+function customField(){
+ return db.isAdmin?'<label>كلمة مرور من اختيارك (اختياري)<input type="password" name="custom" autocomplete="new-password" minlength="12" maxlength="128" placeholder="اتركها فارغة للتوليد العشوائي"></label><small>١٢ حرفًا على الأقل. عند إصدار كلمة مرور، تُولّد تلقائيًا إذا تركت الحقل فارغًا.</small>':''
+}
 function actions(active){
- return '<div class="actions">'+(active?'<button class="primary" value="save">حفظ التعديلات</button><button value="disable">إيقاف الحساب</button>':'')+'<button value="rotate">'+(active?'إعادة تعيين كلمة المرور':'تفعيل الحساب وإصدار كلمة المرور')+'</button></div>'
+ return customField()+'<div class="actions">'+(active?'<button class="primary" value="save">حفظ التعديلات</button><button value="disable">إيقاف الحساب</button>':'')+'<button value="rotate">'+(active?'إعادة تعيين كلمة المرور':'تفعيل الحساب وإصدار كلمة المرور')+'</button></div>'
 }
 function ownerSelect(){
  return '<label>المدرس والمادة<select name="owner" required>'+db.teachers.filter(t=>t.active&&t.levels.includes(g)).map(t=>'<option value="'+t.id+'">'+esc(t.name)+' · '+esc(t.subject)+'</option>').join('')+'</select></label>'

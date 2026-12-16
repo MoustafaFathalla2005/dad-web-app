@@ -6,6 +6,12 @@ const env=process.env
 const strong=async (v,salt)=>Buffer.from(await derive(v,salt,32,{N:32768,maxmem:64*1024*1024})).toString('hex')
 const hash=x=>createHash('sha256').update(x).digest('hex')
 const token=()=>randomBytes(18).toString('base64url')
+async function matches(value,stored){
+ if(!stored)return false
+ if(!stored.startsWith('scrypt:'))return hash(value)===stored
+ const [,salt,digest]=stored.split(':')
+ return timingSafeEqual(Buffer.from(await strong(value,salt)),Buffer.from(digest))
+}
 const mac=x=>createHmac('sha256',env.BAYAN_SECRET).update(x).digest('hex')
 function vault(id,value,decode=false){
  const key=Buffer.from(env.BAYAN_VAULT_KEY||'','hex')
@@ -73,17 +79,17 @@ export default async function handler(req,res){
  let h=hash(value)
  if(b.role==='T'&&name===cleanName(db.admin||'Moustafa Fathalla')){
  if(db.loginSalt?(await strong(value,db.loginSalt))===db.adminPassword:h===env.BAYAN_TEACHER_HASH)u='T'
- }else if(b.role==='F'&&name==='fathalla omar'&&db.facultyHash&&(db.facultySalt?await strong(value,db.facultySalt):h)===db.facultyHash)u='F'
+ }else if(b.role==='F'&&name==='fathalla omar'&&db.facultyHash&&(db.facultySalt?await strong(value,db.facultySalt)===db.facultyHash:await matches(value,db.facultyHash)))u='F'
  else if(b.role==='F'){
- instructor=db.teachers?.find(x=>!x.disabled&&x.username===name&&x.hash===h)
- if(instructor)u='F'
+ instructor=db.teachers?.find(x=>!x.disabled&&x.username===name)
+ if(instructor&&await matches(value,instructor.hash))u='F'
  }
  else if(b.role==='A'&&name===(db.assistantName||'assistant')&&h===db.assistantHash)u='A'
  else if(b.role==='A'){
- member=db.assistants?.find(x=>!x.disabled&&x.username===name&&x.hash===h)
- if(member)u='A'
+ member=db.assistants?.find(x=>!x.disabled&&x.username===name)
+ if(member&&await matches(value,member.hash))u='A'
  }
- else if(b.role==='S')u=db.students.find(s=>!s.disabled&&s.username===name&&s.hash===h)?.id
+ else if(b.role==='S'){const learner=db.students.find(s=>!s.disabled&&s.username===name);if(learner&&await matches(value,learner.hash))u=learner.id}
  if(!u||b.role!==(['T','F','A'].includes(u)?u:'S'))return send({error:'رمز الدخول غير صحيح'},401)
  }
  if(u==='T'&&!login&&Number(until)<=db.adminRevoked)return send({login:true},401)
@@ -183,11 +189,22 @@ export default async function handler(req,res){
  }
  if(!login&&b.op!=='state'){
  delete b.hashServer;delete b.pdfServer
+ const custom=typeof b.custom==='string'?b.custom.trim():''
+ if(b.custom){
+ if(u!=='T'||!(['account','code'].includes(b.op)||['instructor','assistant'].includes(b.op)&&b.member!==undefined&&b.rotate&&!b.disable))return send({error:'تعيين كلمة المرور متاح للأدمن عند الإصدار فقط'},403)
+ if(custom.length<12||custom.length>128)return send({error:'اختر كلمة مرور من ١٢ إلى ١٢٨ حرفًا'},400)
+ }
+ const issue=async()=>{
+ code=custom||token()
+ if(!custom)return hash(code)
+ const salt=token()
+ return 'scrypt:'+salt+':'+await strong(code,salt)
+ }
  if(b.op==='reveal'){
  if(!manager||u==='F'&&!scope.lead.accounts)return send({error:'غير مسموح'},403)
  let pass=String(b.old||'').trim()
  if(!pass||pass.length>128)return send({error:'راجع كلمة المرور'},400)
- const verified=instructor?hash(pass)===instructor.hash:u==='T'?(db.loginSalt?await strong(pass,db.loginSalt)===db.adminPassword:hash(pass)===env.BAYAN_TEACHER_HASH):(db.facultySalt?await strong(pass,db.facultySalt):hash(pass))===db.facultyHash
+ const verified=instructor?await matches(pass,instructor.hash):u==='T'?(db.loginSalt?await strong(pass,db.loginSalt)===db.adminPassword:hash(pass)===env.BAYAN_TEACHER_HASH):(db.facultySalt?await strong(pass,db.facultySalt)===db.facultyHash:await matches(pass,db.facultyHash))
  if(!verified)return send({error:'كلمة المرور الحالية غير صحيحة'},403)
  const owner=db.students.find(x=>x.id===b.id)
  if(!scope.grade(owner))return send({error:'غير متاح'},403)
@@ -211,18 +228,18 @@ export default async function handler(req,res){
  if(!await write(row.v,JSON.stringify(db)))continue
  cookie('',0);return send({login:true})
  }
- if(b.op==='instructor'&&u==='T'&&b.rotate&&!b.disable){code=token();b.hashServer=hash(code)}
- if(b.op==='account'&&manager){code=token();b.hashServer=hash(code)}
+ if(b.op==='instructor'&&u==='T'&&b.rotate&&!b.disable){b.hashServer=await issue()}
+ if(b.op==='account'&&manager){b.hashServer=await issue()}
  if(b.op==='assistant'&&manager&&(b.rotate||b.disable)){
  if(b.member===undefined)db.assistantRevoked=Date.now()+28800000
- if(!b.disable){code=token();b.hashServer=hash(code)}
+ if(!b.disable){b.hashServer=await issue()}
  }
  if(['lesson','task','upload'].includes(b.op)&&b.data){
  if(!(manager||u==='A'&&allowed(db,b.op)||student&&b.op==='upload')||typeof b.data!=='string'||!/^JVBERi0[A-Za-z0-9+/=]+$/.test(b.data)||b.data.length>4000000)return send({error:'اختر ملف PDF صالحًا حتى ٣ ميجابايت'},400)
  b.pdfServer=crypto.randomUUID()
  }
  try{
- if(b.op==='code'){code=token();b.hash=hash(code)}
+ if(b.op==='code'){b.hash=await issue()}
  act(db,u,b)
  if(b.op==='account'||b.op==='code'){
  const owner=b.op==='account'?db.students.at(-1):db.students.find(s=>s.id===b.id)

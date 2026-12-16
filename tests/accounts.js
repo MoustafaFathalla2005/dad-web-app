@@ -105,5 +105,23 @@ test('admin creates teacher and two independent assistants; access persists and 
  assert.equal((await math('state')).lessons.length,0)
  await master('instructor',{member:id,disable:true})
  await math('state',{},401)
+
+
+ const custom=randomBytes(15).toString('hex')
+ await master('account',{username:'shortpw',name:'Test',fee:0,custom:'short'},400)
+ const learner=await master('account',{username:'manualtest',name:'Test',fee:0,custom})
+ const learnerId=learner.students.find(x=>x.username==='manualtest').id
+ const session=agent()
+ await session('login',{role:'S',username:'manualtest',code:custom})
+ await master('code',{id:learnerId,custom:custom+'x'})
+ await session('state',{},401)
+ await agent()('login',{role:'S',username:'manualtest',code:custom+'x'})
+ await master('instructor',{...setup,username:'manualteacher',custom})
+ const teacherSession=agent()
+ await teacherSession('login',{role:'F',username:'manualteacher',code:custom})
+ await teacherSession('account',{username:'manualno',name:'Test',fee:0,custom},403)
+ await master('assistant',{member:'',rotate:true,username:'manualaide',permissions:['roll'],levels:[6],custom})
+ await agent()('login',{role:'A',username:'manualaide',code:custom})
+ assert(!db.prepare('select body from school').get().body.includes(custom))
  db.close()
 })
