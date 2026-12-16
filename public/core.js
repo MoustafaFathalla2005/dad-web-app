@@ -75,7 +75,10 @@ export function act(db,user,b){
  if(['start','submit','draft'].includes(b.op)){
  check(!t&&audience(e,p)&&!e.closed,'الامتحان غير متاح')
  let a=p.work[e.id]
- if(b.op==='start'){if(!a){p.work[e.id]={start:now};log('بدأ '+e.title)}return}
+ if(b.op==='start'){if(!a){
+ check(!e.opens||now>=e.opens,'لم يبدأ موعد الدخول')
+ check(!e.lastEntry||now<e.lastEntry,'انتهت مهلة بدء الامتحان')
+ p.work[e.id]={start:now,...(e.shuffle?{variant:'ABC'[crypto.getRandomValues(new Uint32Array(1))[0]%3]}:{})};log('بدأ '+e.title)}return}
  check(a&&!a.end&&now<a.start+e.minutes*60000,'انتهى الوقت أو تم التسليم')
  check(Array.isArray(b.answers)&&b.answers.length===e.q.length)
  if(b.op==='draft'){
@@ -95,6 +98,8 @@ export function act(db,user,b){
  if(batch&&['exam','lesson','slot','task'].includes(b.op))check(batch.members.length,'أضف طلابًا للمجموعة أولًا')
  const kind=b.kind??(b.lesson?'lesson':'final')
  if(b.op==='exam'){
+  for(const n of [b.opens,b.lastEntry])check(n==null||Number.isSafeInteger(n)&&n>0&&n<8640000000000000,'راجع موعد الامتحان')
+  check(!b.lastEntry||b.lastEntry>Math.max(now,b.opens||0),'يجب أن يكون آخر دخول بعد فتح الامتحان وفي المستقبل')
   check(['lesson','comprehensive','final'].includes(kind),'اختر نوع الامتحان')
   check(course?.levels.includes(g),'المعلم غير متاح لهذا الصف')
   check((kind==='lesson')===!!b.lesson,'اختر الدرس المطلوب')
@@ -277,7 +282,7 @@ export function act(db,user,b){
  case 'lesson':check(!b.url||/^https:\/\/[^\s]+$/i.test(str(b.url,1200)));db.lessons.unshift({...stamp,review:!!b.review,url:b.url||'',pdf:b.pdfServer||'',id:id(),g,title:str(b.title),text:str(b.text,6000),at:now});log('نشر درس '+b.title,null);break
  case 'exam':check(Array.isArray(b.q)&&b.q.length&&b.q.length<=50&&Number.isInteger(b.minutes)&&b.minutes>0&&b.minutes<=240)
  let q=b.q.map(x=>{check(Array.isArray(x.options)&&[0,4].includes(x.options.length));if(x.options.length)check(Number.isInteger(x.key)&&x.options[x.key]);return {text:str(x.text,600),options:x.options.map(v=>str(v,250)),key:x.key}})
- check(!b.lesson||db.lessons.some(l=>l.id===b.lesson&&l.g===g));db.exams.unshift({...stamp,lesson:b.lesson||'',kind,coverage:b.coverage||[],final:kind==='final',g,q,title:str(b.title),id:id(),minutes:b.minutes,at:now});log('نشر امتحان '+b.title,null);break
+ check(!b.lesson||db.lessons.some(l=>l.id===b.lesson&&l.g===g));db.exams.unshift({...stamp,lesson:b.lesson||'',kind,opens:b.opens||null,lastEntry:b.lastEntry||null,shuffle:b.shuffle===true,coverage:b.coverage||[],final:kind==='final',g,q,title:str(b.title),id:id(),minutes:b.minutes,at:now});log('نشر امتحان '+b.title,null);break
  case 'close':check(e&&e.g===g);e.closed=!e.closed;log((e.closed?'أغلق ':'فتح ')+e.title,null);break
  case 'roll':check(/^20\d\d-\d\d-\d\d$/.test(b.date)&&b.date<=day()&&new Date(b.date).toISOString().startsWith(b.date))
  const attendanceKey=batch?batch.id+':'+b.date:b.date
@@ -383,7 +388,7 @@ export function inbox(db,u){
   if(!x.seq)continue
   const k=x.kind, student=students?.get(x.s)
   let show=false
-  if(u==='T')show=x.role!=='T'&&['guardian','linkFamily','approveFamily','denyFamily','account','add','edit','assign','askPause','close','lesson','task','exam'].includes(k)
+  if(u==='T')show=x.role!=='T'&&['complaint','guardian','linkFamily','approveFamily','denyFamily','account','add','edit','assign','askPause','close','lesson','task','exam'].includes(k)
   else if(u==='F'){
    show=k==='instructor'?x.member===scope.owner:
     scope.resource(x)&&x.role!=='F'&&!['guardian','assistant','assign','start','code'].includes(k)&&(!['pay','discount','installment','cancelPayment','expense','reverseExpense'].includes(k)||!['expense','reverseExpense'].includes(k)&&scope.lead.billing)

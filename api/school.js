@@ -1,3 +1,4 @@
+import {community,changeCommunity,directory} from './_community.js'
 import {promisify} from "node:util"
 import {createCipheriv,createDecipheriv,scrypt,randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto'
 import {guardianView,audience,nextDeadline,finishDue,inbox,markSeen,act,view,empty,allowed,cleanName,teachingScope,linksOf,roster} from '../public/core.js'
@@ -68,6 +69,10 @@ export default async function handler(req,res){
  if(req.method!=='POST'||req.headers['x-bayan']!=='1'||!req.headers['content-type']?.startsWith('application/json')||req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)return send({error:'طلب غير مسموح'},403)
  const b=req.body
  if(!b||JSON.stringify(b).length>4200000)return send({error:'حجم الطلب غير مناسب'},400)
+ if(b.op==='directory'){
+  const info=local?JSON.parse((await read())?.body||'{}').contacts:await rpc('contacts',{})
+  return send({contacts:directory(info)})
+ }
  const cookie=(value,age)=>res.setHeader('Set-Cookie','bayan='+value+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+age+(local?'':'; Secure'))
  // The page creates a new random binding on each sign-in and never persists it.
  const pageBinding=req.headers['x-bayan-page']
@@ -98,6 +103,14 @@ export default async function handler(req,res){
  u=principal
  const targeted=!local&&b.op==='draft'&&/^[a-f0-9-]{36}$/.test(u)&&typeof b.exam==='string'
  const batch=login&&b.role==='S'&&!local?await studentRead():null
+ if(!local&&b.op==='inbox'&&/^[a-f0-9-]{36}$/.test(u)){
+  const part=await rpc('student_inbox',{student_in:u}).catch(()=>null)
+  if(part){
+   const source=JSON.parse(part.body),s=source.students[0]
+   if(s?.id!==u||s.disabled||Number(until)<=s.revoked)return send({login:true},401)
+   return send({inbox:inbox(source,u)})
+  }
+ }
  let row=batch?{v:batch.v}:targeted?await rpc('attempt',{student_in:u,exam_in:b.exam}):await read()
  if(!row)return send({error:'المحاولة غير متاحة'},400)
  let db=batch?batch.db:row.body?JSON.parse(row.body):empty(),code
@@ -237,9 +250,18 @@ export default async function handler(req,res){
  if(!await write(row.v,JSON.stringify(db)))continue
  }
  if(login){const revoked=guardian?.revoked??instructor?.revoked??member?.revoked??(u==='T'?db.adminRevoked:u==='F'?db.facultyRevoked:u==='A'?db.assistantRevoked:student?.revoked);let x=(instructor?'F:'+instructor.id:member?'A:'+member.id:u)+'.'+Math.max(Date.now()+28800000,(revoked||0)+1);cookie(x+'.'+signed(x),28800)}
+ if(['contacts','complaint','resolve'].includes(b.op)){
+  try{changeCommunity(db,u,b)}catch(e){return send({error:e.message},400)}
+  if(!await write(row.v,JSON.stringify(db)))continue
+  if(db.devices?.length&&db.pushKeys&&db.sequence>initialSequence){
+   const push=dispatchPush(db,initialSequence).catch(()=>{})
+   if(!local)try{(await import('@vercel/functions')).waitUntil(push)}catch{}
+  }
+  return send({...community(db,u),...(guardian?guardianView(db,u):view(db,u)),serverNow:Date.now(),security:u==='T'?securityState(db):undefined,localVideo:!!local})
+ }
  if(guardian){
  if(!login&&b.op!=='state')return send({error:'حساب متابعة فقط'},403)
- return send(guardianView(db,u))
+ return send({...guardianView(db,u),...community(db,u)})
  }
  if(['offer','answer','signal','endVideo','frame','watch','pulse'].includes(b.op)){
  const watcher=manager||u==='A'&&allowed(db,'monitor')
@@ -313,7 +335,7 @@ export default async function handler(req,res){
  delete b.hashServer;delete b.pdfServer
  const custom=typeof b.custom==='string'?b.custom.trim():''
  if(b.custom){
- if(u!=='T'||!(['account','code'].includes(b.op)||['instructor','assistant','guardian'].includes(b.op)&&b.member!==undefined&&b.rotate&&!b.disable))return send({error:'تعيين كلمة المرور متاح للأدمن عند الإصدار فقط'},403)
+ if(!(u==='F'&&(b.op==='account'||b.op==='code'&&scope.lead.accounts))&&(u!=='T'||!(['account','code'].includes(b.op)||['instructor','assistant','guardian'].includes(b.op)&&b.member!==undefined&&b.rotate&&!b.disable)))return send({error:'تعيين كلمة المرور غير متاح لهذا الحساب'},403)
  if(custom.length<12||custom.length>128)return send({error:'اختر كلمة مرور من ١٢ إلى ١٢٨ حرفًا'},400)
  }
  const issue=async()=>{
@@ -341,7 +363,7 @@ export default async function handler(req,res){
  if(u!=='T'||db.primary?.disabled)return send({error:'استخدم إدارة المعلمين'},403)
  code=token();db.facultyHash=hash(code);delete db.facultySalt;db.facultyRevoked=Date.now()+28800000
  if(!await write(row.v,JSON.stringify(db)))continue
- return send({...view(db,u),security:u==='T'?securityState(db):undefined,serverNow:Date.now(),localVideo:!!local,code})
+ return send({...view(db,u),...community(db,u),security:u==='T'?securityState(db):undefined,serverNow:Date.now(),localVideo:!!local,code})
  }
  if(b.op==='password'){
  if(!manager||typeof b.password!=='string'||b.password.trim().length<12||b.password.length>128)return send({error:'اختر كلمة مرور من ١٢ حرفًا على الأقل'},400)
@@ -390,7 +412,7 @@ export default async function handler(req,res){
  if(!local)try{(await import('@vercel/functions')).waitUntil(task)}catch{}
  }
  }
- return send({...view(db,u),security:u==='T'?securityState(db):undefined,serverNow:Date.now(),localVideo:!!local,code})
+ return send({...view(db,u),...community(db,u),security:u==='T'?securityState(db):undefined,serverNow:Date.now(),localVideo:!!local,code})
  }
  send({error:'تحديث متزامن، أعد المحاولة'},409)
  }catch{send({error:'تعذر الاتصال بقاعدة البيانات'},503)}

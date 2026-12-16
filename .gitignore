@@ -11,3 +11,7 @@ Bayan-AI-Guide.pdf
 .stage/
 *.pgp
 *.dpapi
+
+/public/pdf.js
+/public/pdf.worker.js
+/public/pdf-license.txt

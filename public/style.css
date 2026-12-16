@@ -47,3 +47,11 @@
 @media print{.familybar,.siblings,#bell,.bankFilters{display:none!important}.family header{display:block}dialog{overflow:visible}}
 
 @media print{.answerKey,.bankArchive{display:none!important}.bankLine{break-inside:avoid}}
+
+.contactStrip{margin:30px auto 10px;padding:22px;border-top:1px solid #c7d9d3;text-align:center;max-width:1100px;overflow-wrap:anywhere}
+.contactLinks{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px;margin:12px auto}
+.contactLinks a{font-size:16px;color:#10574e;max-width:100%}
+.contactLinks .chatLink{background:#10574e;color:#fff;padding:9px 16px;border-radius:14px;text-decoration:none}
+.ticket{padding:16px 0;border-bottom:1px solid #d6e4dd;overflow-wrap:anywhere}
+.ticket .paper{white-space:pre-wrap}
+@media print{.contactStrip{display:none}}

@@ -1,0 +1,116 @@
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+import tempfile,sys,shutil,subprocess,os,sqlite3,hashlib,secrets,json
+src=Path(__file__).resolve().parents[1]
+with tempfile.TemporaryDirectory() as td:
+ root=Path(td)
+ for n in ('api','public'):shutil.copytree(src/n,root/n)
+ for n in ('server.js','package.json'):shutil.copyfile(src/n,root/n)
+ pw=secrets.token_urlsafe(24)
+ (root/'teacher.local').write_text(pw)
+ h=hashlib.sha256(pw.encode()).hexdigest()
+ sid='e1d07f52-2f4a-4815-8bb3-08b514a873c3'
+ data=dict(students=[dict(id=sid,name='Child',username='child',hash=h,g=0,days={},fees={},work={})],exams=[],lessons=[],events=[],facultyHash=h,guardians=[dict(id='family',username='family',hash=h,children=[sid],name='Parent')],assistants=[dict(id='assistant',username='helper',hash=h,links=[dict(lead='F',levels=[0],limit=[0],permissions=['roll'],cap=['roll'])])])
+ data['students'][0]['exceptions']={'e':'yes'}
+ data['exams']=[dict(id='e',title='Exam',g=0,minutes=10,shuffle=True,q=[dict(text='Q',options=list('abcd'),key=1),dict(text='essay',options=[])])]
+ db=sqlite3.connect(root/'bayan.sqlite')
+ db.execute('create table school(id integer primary key,v integer,body text)')
+ db.execute('insert into school values(1,0,?)',(json.dumps(data),));db.commit();db.close()
+ proc=subprocess.Popen(['node','server.js'],cwd=root,env={**os.environ,'PORT':'32784'},stdout=subprocess.PIPE)
+ proc.stdout.readline()
+ try:
+  with sync_playwright() as play:
+   browser=play.chromium.launch()
+   tab=browser.new_context(viewport={'width':390,'height':840}).new_page()
+   tab.set_default_timeout(5000)
+   errors=[]
+   tab.on('pageerror',lambda e:errors.append(str(e)))
+   url='http://127.0.0.1:32784/'
+   tab.goto(url)
+   def locked(t):
+    t.wait_for_selector('#login')
+    assert not t.locator('aside,#bell,[name=username],[name=code],dialog[open]').count()
+    assert t.input_value('[name=role]')==''
+   def login(role,user):
+    tab.select_option('[name=role]',role)
+    assert not tab.input_value('[name=username]') and not tab.input_value('[name=code]')
+    tab.click('[name=username]');tab.fill('[name=username]',user)
+    tab.click('[name=code]');tab.fill('[name=code]',pw)
+    tab.click('#login button')
+    tab.wait_for_selector('#bell')
+   tab.on('dialog',lambda d:d.accept())
+   def nav(n):
+    tab.click(f'aside [data-id="{n}"]')
+   def solve():
+    nav(3)
+    tab.click('main [data-op=start]')
+    tab.wait_for_selector('#solve')
+   tab.wait_for_selector('[data-op=transfer]')
+   login('S','child')
+   solve()
+   sequence=tab.locator('#solve label').all_text_contents()
+   tab.context.set_offline(True)
+   tab.check('#solve [name=a0][value="1"]')
+   tab.fill('#solve [name=a1]','إجابة لم تصل بعد')
+   tab.wait_for_selector("#saveState:text('تعذّر')")
+   assert tab.evaluate("Object.keys(sessionStorage).some(x=>x.startsWith('bayan.pending.'))")
+   tab.route('**/api/school',lambda route: route.abort() if route.request.post_data_json.get('op')=='draft' else route.continue_())
+   tab.context.set_offline(False)
+   tab.reload()
+   tab.unroute('**/api/school')
+   login('S','child')
+   solve()
+   assert sequence==tab.locator('#solve label').all_text_contents()
+   assert tab.is_checked('#solve [name=a0][value="1"]')
+   assert tab.input_value('#solve [name=a1]')=='إجابة لم تصل بعد'
+   tab.wait_for_selector("#saveState:text('أكّد')")
+   tab.click('#solve button.primary')
+   tab.wait_for_selector('#solve',state='detached')
+   assert tab.evaluate("Object.keys(sessionStorage).every(x=>!x.startsWith('bayan.pending.'))")
+   print('Recovery, stable order and final submission OK',flush=True)
+   tab.reload()
+   for role,user in [('S','child'),('P','family')]:
+    login(role,user)
+    if role=='P':tab.click('[data-op=familyTickets]')
+    else:nav(20)
+    tab.fill('#complaint textarea',role+' test ticket')
+    tab.click('#complaint button')
+    tab.wait_for_selector('.ticket')
+    assert tab.locator('.ticket').count()==1
+    tab.reload()
+   login('F','Fathalla Omar')
+   tab.select_option('#grade','0')
+   nav(20)
+   assert tab.locator('.ticket').count()==2
+   tab.locator('[data-op=replyTicket]').first.click()
+   tab.fill('#resolve textarea','reply')
+   tab.click('#resolve button')
+   tab.wait_for_selector('#resolve',state='detached')
+   assert not tab.locator('aside [data-id="21"]').count()
+   tab.reload()
+   login('P','family')
+   tab.click('[data-op=familyTickets]')
+   tab.wait_for_selector('.ticket :text("reply")')
+   tab.reload()
+   login('T','Moustafa Fathalla')
+   tab.select_option('#grade','0')
+   nav(20)
+   assert tab.locator('.ticket').count()==2
+   nav(21)
+   tab.click('[data-op=health]')
+   tab.wait_for_selector('#healthStatus:text("نجحت")')
+   tab.fill('#contacts [name=emails]','test@example.org')
+   tab.click('#contacts button')
+   tab.wait_for_selector('a[href="mailto:test@example.org"]')
+   tab.reload()
+   tab.wait_for_selector('a[href="mailto:test@example.org"]')
+   tab.click('[data-op=transfer]')
+   assert '01203647599' in tab.inner_text('dialog')
+   assert not errors,errors
+   print('Complaints, response, public directory, payment instructions OK')
+   browser.close()
+ except Exception:
+  print(errors)
+  raise
+ finally:
+  proc.terminate();proc.wait()
