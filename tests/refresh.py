@@ -32,12 +32,18 @@ with tempfile.TemporaryDirectory() as td:
    def login(role,user):
     tab.select_option('[name=role]',role)
     assert not tab.input_value('[name=username]') and not tab.input_value('[name=code]')
-    tab.fill('[name=username]',user);tab.fill('[name=code]',pw)
+    tab.click('[name=username]');tab.fill('[name=username]',user)
+    tab.click('[name=code]');tab.fill('[name=code]',pw)
     tab.click('#login button')
     tab.wait_for_selector('#bell')
    for role,user in [('T','Moustafa Fathalla'),('F','Fathalla Omar'),('S','child'),('P','family'),('A','helper')]:
     locked(tab);login(role,user)
     if role=='T':
+     tab.click('aside [data-id="14"]');tab.click('[data-op=instructor][data-id=F]')
+     tab.click('.passwordChange summary')
+     tab.fill('[name=custom]',secrets.token_urlsafe(22))
+     tab.click('button[value=save]')
+     tab.wait_for_selector('dialog[open]',state='detached')
      tab.click('aside [data-id="1"]');tab.click('[data-op=account]')
      tab.fill('dialog [name=name]','Transient')
      tab.fill('dialog [name=username]','temporary')

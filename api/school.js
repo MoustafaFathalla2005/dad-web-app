@@ -61,7 +61,16 @@ export default async function handler(req,res){
  attempts.set(ip,[...a,now])
  }
  if(!login&&!(Number(until)>Date.now()&&sig===signed(u+'.'+until)))return send({login:true},401)
- if(b.op==='logout'){cookie('',0);return send({login:true})}
+ if(b.op==='logout'){
+ cookie('',0)
+ for(let i=0;i<3;i++){
+ const saved=await read(),school=JSON.parse(saved.body)
+ if(!school.devices?.some(x=>x.binding===hash(pageBinding)))break
+ school.devices=school.devices.filter(x=>x.binding!==hash(pageBinding))
+ if(await write(saved.v,JSON.stringify(school)))break
+ }
+ return send({login:true})
+ }
  const principal=u
  for(let retry=0;retry<8;retry++){
  u=principal
@@ -149,7 +158,7 @@ export default async function handler(req,res){
  db.devices=(db.devices||[]).filter(x=>x.until>Date.now()&&x.subscription.endpoint!==sub.endpoint)
  if(b.op==='subscribe'){
  if(db.devices.filter(x=>x.principal===principal).length>=5)return send({error:'الحد الأقصى خمسة أجهزة للحساب'},400)
- db.devices.push({principal,context:scope.owner,until:Number(until),subscription:{endpoint:sub.endpoint,keys:{auth:sub.keys.auth,p256dh:sub.keys.p256dh}}})
+ db.devices.push({principal,binding:hash(pageBinding),context:scope.owner,until:Number(until),subscription:{endpoint:sub.endpoint,keys:{auth:sub.keys.auth,p256dh:sub.keys.p256dh}}})
  }
  if(!await write(row.v,JSON.stringify(db)))continue
  return send({ok:true})

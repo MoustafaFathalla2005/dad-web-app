@@ -47,6 +47,9 @@ test('admin creates teacher and two independent assistants; access persists and 
  assert.deepEqual(t.teachers,[])
  assert.equal(t.levels.length,12)
  assert(t.billing&&t.accounts)
+ const updated=await master('instructor',{member:'F',rotate:false,subject:'Arabic',billing:true,accounts:true,levels:t.levels})
+ assert.equal(updated.code,undefined)
+ assert.equal((await agent()('login',{role:'F',username:'Fathalla Omar',code})).faculty,true)
  const original=await faculty('lesson',{text:'arabic',title:'arabic'})
  const originalLesson=original.lessons[0].id
  const setup={name:'Teacher Two',username:'math-two',subject:'Math',levels:[6,7],member:'',rotate:true}
