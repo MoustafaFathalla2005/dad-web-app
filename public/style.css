@@ -17,3 +17,11 @@
 .brand img{flex-shrink:0} @media(max-width:1050px){aside .brand img{width:30px;height:30px}}
 .levelBoxes{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:7px;margin:12px 0 20px}.levelBoxes label{background:#edf5ef;border-radius:10px;padding:6px;font-size:15px}.actions{margin-top:8px}
 .teacherLink:not(:has([name=connect]:checked)) .linkBody{display:none}.teacherLink:has([name=connect]:checked){background:#f8fbf7;border-color:#3f786d}.linkBody label{font-weight:400}.teacherLink legend label{cursor:pointer}
+
+.batchbar{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin:0 0 18px;padding:14px 18px;background:#fff;border-radius:16px;border:1px solid #d9e6e3}
+.batchbar label{margin:0;flex:1;min-width:min(210px,100%)}
+.batchbar select{width:100%;min-width:0}
+.ledgerstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:16px 0}
+.ledgerstats div{background:#eaf4ef;padding:14px;border-radius:14px;color:#164c43}
+.ledgerstats strong{display:block;font-size:1.2rem}
+@media print{.batchbar,#bell{display:none}}

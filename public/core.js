@@ -27,6 +27,7 @@ function chooseLevels(list,valid=allGrades){
  check(Array.isArray(list)&&list.every(i=>valid.includes(i)),'الصف خارج النطاق المحدد')
  return [...new Set(list)].sort((a,b)=>a-b)
 }
+export const audience=(item,p)=>!!item&&!!p&&item.g===p.g&&(!item.recipients||item.recipients.includes(p.id))
 export function act(db,user,b){
  db.slots??=[];db.tasks??=[];
  const username=(v,except)=>{let key=cleanName(v);check(/^[\p{L}\p{N}_. -]{3,48}$/u.test(key),'اسم المستخدم من ٣ إلى ٤٨ حرفًا أو رقمًا');check(![cleanName(db.admin||'Moustafa Fathalla'),'admin','assistant','fathalla omar',db.assistantName].includes(key)&&!roster(db).some(x=>x.username===key)&&!(db.assistants||[]).some(x=>x.username===key)&&!db.students.some(s=>s.id!==except&&s.username===key),'اسم المستخدم محجوز');return key}
@@ -35,14 +36,17 @@ export function act(db,user,b){
  const p=db.students.find(s=>s.id===(t?b.id:user)),e=db.exams.find(x=>x.id===b.exam)
  const linked=(['upload','markTask'].includes(b.op)?db.tasks.find(x=>x.id===b.task):b.op==='cancel'?db.slots.find(x=>x.id===b.slot):['submit','grade','permit','askPause','start','close'].includes(b.op)?e:null)
  const scope=teachingScope(db,user), courseOwner=linked?(linked.owner||'F'):user==='T'?(b.owner||'F'):scope.owner
+ const batch=b.batch?db.groups?.find(x=>x.id===b.batch):null
+ if(b.batch)check(t&&batch&&scope.resource(batch)&&batch.g===g,'المجموعة غير متاحة')
+ const noticeBatch=linked?.batch||batch?.id
  const log=(label,s=p)=>db.events.unshift({seq:db.sequence=(db.sequence||0)+1,role:t?user:'S',
  member:['assign','assistant','instructor'].includes(b.op)?b.member:undefined,
- owner:courseOwner,actor:user==='A'?db.operator?.username||'المساعد':user==='T'?'الأدمن':user==='F'?scope.lead.name:'الطالب',kind:b.op,at:now,label,s:s?.id,g:s?.g??g})
+ batch:noticeBatch,recipients:['lesson','task','slot','exam','cancel','close'].includes(b.op)?linked?.recipients||batch?.members:undefined,owner:batch?.owner||courseOwner,actor:user==='A'?db.operator?.username||'المساعد':user==='T'?'الأدمن':user==='F'?scope.lead.name:'الطالب',kind:b.op,at:now,label,s:s?.id,g:s?.g??g})
  if(['F','A'].includes(user)){
  check(!['assistant','instructor','faculty','password'].includes(b.op),'للأدمن فقط')
  if(user==='F'){
  if(['edit','code'].includes(b.op))check(scope.lead.accounts,'حسابات الطلاب للأدمن')
- if(b.op==='pay')check(scope.lead.billing,'الحسابات المالية غير متاحة')
+ if(['pay','installment','discount','cancelPayment'].includes(b.op))check(scope.lead.billing,'الحسابات المالية غير متاحة')
  }
  if(b.op!=='assign'){
  check(scope.levels.includes(g),'الصف غير متاح')
@@ -55,7 +59,7 @@ export function act(db,user,b){
  if(assistant)check(allowed(db,b.op),'ليست لديك صلاحية لهذه العملية')
  check(t||p,'غير مصرح')
  if(b.op==='askPause'||b.op==='permit'){
- check(e&&p&&e.g===p.g&&!e.closed&&!p.work[e.id]?.end)
+ check(audience(e,p)&&!e.closed&&!p.work[e.id]?.end)
  p.exceptions??={}
  if(b.op==='askPause'){check(!t&&p.exceptions[e.id]!=='yes');p.exceptions[e.id]='waiting';log('طلب إعفاء من الكاميرا · '+e.title)}
  else{check(t&&p.exceptions[e.id]==='waiting');p.exceptions[e.id]=b.accept?'yes':'no';log((b.accept?'وافق على ':'رفض ')+'إعفاء الكاميرا · '+e.title)}
@@ -63,13 +67,13 @@ export function act(db,user,b){
  }
  if(b.op==='upload'){
  let task=db.tasks.find(x=>x.id===b.task)
- check(!t&&task?.g===p.g&&task.deadline>=now&&b.pdfServer,'انتهت المهلة أو الملف غير موجود')
+ check(!t&&audience(task,p)&&task.deadline>=now&&b.pdfServer,'انتهت المهلة أو الملف غير موجود')
  p.submissions??={}
  check(!p.submissions[task.id],'تم التسليم بالفعل')
  p.submissions[task.id]={pdf:b.pdfServer,at:now};log('سلّم واجب '+task.title);return
  }
  if(['start','submit','draft'].includes(b.op)){
- check(!t&&e&&e.g===p.g&&!e.closed,'الامتحان غير متاح')
+ check(!t&&audience(e,p)&&!e.closed,'الامتحان غير متاح')
  let a=p.work[e.id]
  if(b.op==='start'){if(!a){p.work[e.id]={start:now};log('بدأ '+e.title)}return}
  check(a&&!a.end&&now<a.start+e.minutes*60000,'انتهى الوقت أو تم التسليم')
@@ -85,9 +89,43 @@ export function act(db,user,b){
  }
  check(t,'للمعلم فقط')
  check(Number.isInteger(g)&&grades[g])
- const owner=user==='T'?(b.owner||'F'):scope.owner
+ const owner=batch?.owner||(user==='T'?(b.owner||'F'):scope.owner)
  const course=roster(db).find(x=>x.id===owner)
- const stamp={owner,subject:course?.subject}
+ const stamp={owner,subject:course?.subject,...(batch?{batch:batch.id,groupTitle:batch.name,recipients:[...batch.members]}:{})}
+ if(batch&&['exam','lesson','slot','task'].includes(b.op))check(batch.members.length,'أضف طلابًا للمجموعة أولًا')
+ if(b.op==='exam'&&b.lesson){
+ const lesson=db.lessons.find(x=>x.id===b.lesson)
+ check(!lesson?.batch||lesson.batch===batch?.id,'اختر مجموعة الدرس أولًا')
+ }
+ if(b.op==='cohort'){
+ check(user==='T'||user==='F')
+ check(course?.active&&course.levels.includes(g),'اختر معلمًا نشطًا لهذا الصف')
+ check(Array.isArray(b.members)&&b.members.every(id=>db.students.some(x=>x.id===id&&x.g===g)))
+ check(Number.isInteger(b.fee)&&b.fee>=0&&b.fee<=100000)
+ const name=str(b.name,70)
+ db.groups??=[]
+ check(!db.groups.some(x=>x.id!==batch?.id&&x.g===g&&x.owner===owner&&cleanName(x.name)===cleanName(name)),'اسم المجموعة مستخدم')
+ const record=batch||{id:id(),g,owner}
+ if(user==='F'&&!scope.lead.billing)b.fee=batch?.fee??0
+ if(!batch)db.groups.push(record)
+ Object.assign(record,{name,members:[...new Set(b.members)],fee:b.fee})
+ log((batch?'تعديل مجموعة · ':'إنشاء مجموعة · ')+name,null)
+ return
+ }
+ if(b.op==='reverseExpense'){
+ check(user==='T')
+ const source=db.expenses?.find(x=>x.id===b.original)
+ check(source&&!source.reversal&&!db.expenses.some(x=>x.reversal===source.id),'تم عكس المصروف سابقًا')
+ db.expenses.unshift({id:id(),reversal:source.id,at:now,amount:-source.amount,title:'عكس مصروف · '+source.title,month:source.month})
+ log('عكس مصروف',null);return
+ }
+ if(b.op==='expense'){
+ check(user==='T'&&Number.isSafeInteger(b.amount)&&b.amount>0&&b.amount<=10000000&&/^20\d\d-(0[1-9]|1[012])$/.test(b.month))
+ db.expenses??=[]
+ check(!db.expenses.some(x=>x.ref===b.ref),'تم التسجيل بالفعل')
+ db.expenses.unshift({ref:str(b.ref,50),id:id(),title:str(b.title),month:b.month,at:now,amount:b.amount})
+ log('تسجيل مصروف',null);return
+ }
  if(['exam','lesson','task','slot'].includes(b.op)){
  check(course?.levels.includes(g),'حدد مدرسًا لهذا الصف')
  if(b.lesson)check(db.lessons.some(x=>x.id===b.lesson&&(x.owner||'F')===owner&&x.g===g),'اختر مدرس الدرس نفسه')
@@ -171,7 +209,7 @@ export function act(db,user,b){
  case 'slot':{
  const when=str(b.when,16)
  check(/^20\d\d-\d\d-\d\dT\d\d:\d\d$/.test(when)&&Number.isFinite(Date.parse(when))&&Number.isInteger(b.duration)&&b.duration>=5&&b.duration<=360)
- check(!b.target||db.students.some(s=>s.g===g&&s.id===b.target))
+ check(!b.target||db.students.some(s=>s.g===g&&s.id===b.target&&(!batch||batch.members.includes(s.id))))
  const repeat=b.repeat??1
  check(Number.isInteger(repeat)&&repeat>=1&&repeat<=40)
  for(let k=0;k<repeat;k++){
@@ -191,7 +229,8 @@ export function act(db,user,b){
  check(!b.lesson||db.lessons.some(l=>l.id===b.lesson&&l.g===g));db.exams.unshift({...stamp,lesson:b.lesson||'',final:!b.lesson,g,q,title:str(b.title),id:id(),minutes:b.minutes,at:now});log('نشر امتحان '+b.title,null);break
  case 'close':check(e&&e.g===g);e.closed=!e.closed;log((e.closed?'أغلق ':'فتح ')+e.title,null);break
  case 'roll':check(/^20\d\d-\d\d-\d\d$/.test(b.date)&&b.date<=day()&&new Date(b.date).toISOString().startsWith(b.date))
- for(let s of db.students.filter(x=>x.g===g)){let v=b.values[s.id];if(v===undefined||s.days[b.date]===v)continue;check(['حاضر','غائب','بعذر',''].includes(v));s.days[b.date]=v;log((v||'إلغاء التسجيل')+' · '+b.date,s)}break
+ const attendanceKey=batch?batch.id+':'+b.date:b.date
+ for(let s of db.students.filter(x=>x.g===g&&(!batch||batch.members.includes(x.id)))){let v=b.values[s.id];if(v===undefined||s.days[attendanceKey]===v)continue;check(['حاضر','غائب','بعذر',''].includes(v));s.days[attendanceKey]=v;log((v||'إلغاء التسجيل')+' · '+b.date,s)}break
  default:check(p&&p.g===g)
  if(b.op==='edit'){
  p.name=str(b.name,70);p.username=username(b.username,p.id);p.disabled=!!b.disabled
@@ -203,7 +242,31 @@ export function act(db,user,b){
  check(sub&&Number.isInteger(b.score)&&b.score>=0&&b.score<=100)
  sub.score=b.score;sub.comment=str(b.comment,1000);log('تقييم واجب '+task.title)
  }
- else if(b.op==='pay'){check(/^20\d\d-(0[1-9]|1[012])$/.test(b.month)&&Number.isInteger(b.amount)&&b.amount>=0&&b.amount<=p.fee);p.fees[b.month]=b.amount;log('المدفوع '+b.amount+' ج.م · '+b.month)}
+ else if(['pay','installment','discount','cancelPayment'].includes(b.op)){
+ check(/^20\d\d-(0[1-9]|1[012])$/.test(b.month)&&(!batch||batch.members.includes(p.id)||b.op==='cancelPayment'))
+ const key=(batch?batch.id+':':'')+b.month, fees=p.fees
+ const paid=fees[key]||0,cut=fees['discount:'+key]||0,fee=fees['due:'+key]??batch?.fee??p.fee
+ const ref=b.op==='pay'?id():str(b.ref,50)
+ check(/^[a-zA-Z0-9-]+$/.test(ref)&&!fees['txn:'+ref],'تم تسجيل العملية من قبل')
+ let amount=b.amount,kind=b.op
+ if(kind==='cancelPayment'){
+ check(user==='T','إلغاء العمليات للأدمن فقط')
+ const original=fees['txn:'+b.original]
+ check(original&&original.key===key&&!original.reversal&&!Object.values(fees).some(x=>x?.reversal===b.original),'لا يمكن إلغاء هذه العملية')
+ amount=-original.amount;kind=original.kind
+ }else{
+ check(Number.isInteger(amount)&&amount>=0&&amount<=100000)
+ if(kind==='pay'){amount-=paid;kind='adjustment'}
+ else check(amount>0)
+ }
+ const reduced=kind==='discount',next=paid+(reduced?0:amount),discount=cut+(reduced?amount:0)
+ check(next>=0&&discount>=0&&next+discount<=fee,'راجع الرصيد والخصم قبل تسجيل العملية')
+ if(amount===0)return
+ fees[key]=next;fees['discount:'+key]=discount;fees['due:'+key]=fee
+ const actor=user==='T'?db.admin||'Moustafa Fathalla':user==='A'?db.operator?.username||'المساعد':scope.lead.name
+ fees['txn:'+ref]={ref,no:db.receiptNo=(db.receiptNo||0)+1,key,month:b.month,batch:batch?.id,group:batch?.name,actor,at:now,kind,amount,balance:fee-next-discount,reversal:b.op==='cancelPayment'?b.original:undefined}
+ log((reduced?'خصم ':'حركة مالية ')+amount+' ج.م · '+b.month)
+ }
  else if(b.op==='note'){if(scope.owner==='F')p.note=str(b.note,1500);else{p.notes??={};p.notes[scope.owner]=str(b.note,1500)};log('تحديث الملاحظات')}
  else if(b.op==='grade'){check(e&&e.g===p.g);let a=p.work[e.id];check(a?.end&&typeof b.feedback==='string'&&b.feedback.length<=800);a.score=e.q.reduce((n,q,i)=>n+Number(q.options.length?q.key===a.answers[i]:b.correct.includes(i)),0);a.correct=b.correct;a.pending=false;a.feedback=b.feedback;log('تصحيح '+e.title)}
  else if(b.op==='code'){p.username=username(b.username||p.username||'student-'+p.id.slice(0,8),p.id);p.hash=b.hash;log('إصدار رمز دخول')}
@@ -211,15 +274,23 @@ export function act(db,user,b){
  }
 }
 export const permissions={monitor:'مراقبة الامتحان والبت في طلبات الكاميرا',roll:'تسجيل الحضور',slot:'إدارة المواعيد',lesson:'نشر الدروس والمراجعات',grade:'إدارة الامتحانات والتصحيح',pay:'عرض وتسجيل الشهرية',note:'ملاحظات الطلاب'}
-export function allowed(db,op){return (db.operator?.permissions??db.permissions)?.includes(({task:'grade',markTask:'grade',permit:'monitor',cancel:'slot',exam:'grade',close:'grade'})[op]||op)}
+export function allowed(db,op){return (db.operator?.permissions??db.permissions)?.includes(({installment:'pay',discount:'pay',task:'grade',markTask:'grade',permit:'monitor',cancel:'slot',exam:'grade',close:'grade'})[op]||op)}
 export function view(db,u){
  const teacher=u==='T'||u==='F',assistant=u==='A',staff=teacher||assistant
  const can=op=>teacher||assistant&&allowed(db,op)
  const scope=teachingScope(db,u),admin=u==='T'
+ const groups=(db.groups||[]).filter(x=>staff?scope.resource(x):x.members.includes(u)).map(x=>{
+ const {members,fee,...meta}=x
+ return {...meta,...(staff?{members}:{}),...(admin||u==='F'&&scope.lead.billing||assistant&&can('pay')?{fee}:{})}
+ })
+ const visibleKeys=map=>Object.fromEntries(Object.entries(map||{}).filter(([key,v])=>{
+ const parts=(typeof v==='object'&&v?v.key:key).replace(/^(discount|due):/,'').split(':')
+ return parts.length===1||groups.some(x=>x.id===parts[0])
+ }))
  const filtered=(data,items)=>Object.fromEntries(Object.entries(data||{}).filter(([key])=>items.some(item=>item.id===key&&scope.resource(item))))
  let students=db.students.filter(s=>staff?scope.grade(s):s.id===u).map(({hash,revoked,encrypted,...s})=>{
  if(staff&&!admin){
- s.work=filtered(s.work,db.exams);s.exceptions=filtered(s.exceptions,db.exams)
+ s.days=visibleKeys(s.days);s.fees=visibleKeys(s.fees);s.work=filtered(s.work,db.exams);s.exceptions=filtered(s.exceptions,db.exams)
  s.submissions=filtered(s.submissions,db.tasks||[])
  }
  if(scope.owner!=='F')s.note=s.notes?.[scope.owner]||''
@@ -231,17 +302,18 @@ export function view(db,u){
  if(u==='F'&&!scope.lead.accounts)delete s.username
  return s})
  check(staff||students.length,'انتهت الجلسة')
- let match=x=>staff?scope.resource(x):x.g===students[0].g
- let events=staff?db.events.filter(x=>admin||scope.resource(x)&&(x.kind!=='pay'||admin||u==='A'||scope.lead.billing)&&!['assistant','assign','instructor'].includes(x.kind)&&(teacher||x.kind&&allowed(db,x.kind))).slice(0,2000):[]
+ let match=x=>staff?scope.resource(x):audience(x,students[0])
+ const safe=x=>{if(staff)return x;const {recipients,...rest}=x;return rest}
+ let events=staff?db.events.filter(x=>admin||scope.resource(x)&&(!['pay','discount','installment','cancelPayment','expense','reverseExpense'].includes(x.kind)||admin||!['expense','reverseExpense'].includes(x.kind)&&(u==='A'?can('pay'):scope.lead.billing))&&!['assistant','assign','instructor'].includes(x.kind)&&(teacher||x.kind&&allowed(db,x.kind))).slice(0,2000):[]
  const delegated=u==='F'?(db.assistants||[]).filter(x=>!x.disabled).flatMap(m=>{
  const link=linksOf(m).find(l=>l.lead===scope.owner)
  return !link?[]:[{id:m.id,name:m.username,limit:link.limit.filter(i=>scope.levels.includes(i)),levels:link.levels.filter(i=>scope.levels.includes(i)),cap:link.cap,permissions:link.permissions}]
  }):[]
  const contexts=assistant?roster(db).filter(t=>t.active&&linksOf(db.assistants?.find(m=>m.id===db.operator?.id)).some(link=>link.lead===t.id)).map(({id,name,subject})=>({id,name,subject})):[]
- return {inbox:inbox(db,u),contexts,context:assistant?scope.owner:undefined,billing:admin||u==='F'&&!!scope.lead.billing,accounts:admin||u==='F'&&!!scope.lead.accounts,delegated,teachers:admin?roster(db):[],levels:staff?scope.levels:[students[0].g],instructor:u==='F'?scope.lead.name:undefined,subject:staff&&!admin?scope.lead?.subject:undefined,
- members:admin?(db.assistants||[]).map(m=>({id:m.id,username:m.username,disabled:m.disabled,links:linksOf(m)})):[],facultyActive:admin&&!!db.facultyHash,hasMonitor:!staff&&((db.assistants||[]).some(x=>!x.disabled&&linksOf(x).some(l=>l.levels.includes(students[0]?.g)&&l.permissions.includes('monitor')))||!!db.assistantHash&&canMonitor(db)),isAdmin:u==='T',faculty:u==='F',teacher,assistant,admin:admin?db.admin||'Moustafa Fathalla':undefined,assistantName:assistant?db.operator?.username||db.assistantName||'assistant':undefined,tasks:assistant&&!can('grade')?[]:(db.tasks||[]).filter(match),permissions:assistant?db.operator?.permissions||db.permissions||[]:[],assistantActive:admin&&!!db.assistantHash,students,events,
- slots:(db.slots||[]).filter(x=>match(x)&&(staff||!x.target||x.target===u)),
- lessons:db.lessons.filter(match),exams:assistant&&!can('grade')&&!can('monitor')?[]:db.exams.filter(match).map(e=>assistant&&!can('grade')?{...e,q:[],count:e.q.length}:staff?e:{...e,q:students[0].work[e.id]?e.q.map(({key,...q})=>q):[],count:e.q.length})}
+ return {groups,expenses:admin?db.expenses||[]:[],inbox:inbox(db,u),contexts,context:assistant?scope.owner:undefined,billing:admin||u==='F'&&!!scope.lead.billing,accounts:admin||u==='F'&&!!scope.lead.accounts,delegated,teachers:admin?roster(db):[],levels:staff?scope.levels:[students[0].g],instructor:u==='F'?scope.lead.name:undefined,subject:staff&&!admin?scope.lead?.subject:undefined,
+ members:admin?(db.assistants||[]).map(m=>({id:m.id,username:m.username,disabled:m.disabled,links:linksOf(m)})):[],facultyActive:admin&&!!db.facultyHash,hasMonitor:!staff&&((db.assistants||[]).some(x=>!x.disabled&&linksOf(x).some(l=>l.levels.includes(students[0]?.g)&&l.permissions.includes('monitor')))||!!db.assistantHash&&canMonitor(db)),isAdmin:u==='T',faculty:u==='F',teacher,assistant,admin:admin?db.admin||'Moustafa Fathalla':undefined,assistantName:assistant?db.operator?.username||db.assistantName||'assistant':undefined,tasks:assistant&&!can('grade')?[]:(db.tasks||[]).filter(match).map(safe),permissions:assistant?db.operator?.permissions||db.permissions||[]:[],assistantActive:admin&&!!db.assistantHash,students,events,
+ slots:(db.slots||[]).filter(x=>match(x)&&(staff||!x.target||x.target===u)).map(safe),
+ lessons:db.lessons.filter(match).map(safe),exams:assistant&&!can('grade')&&!can('monitor')?[]:db.exams.filter(match).map(e=>assistant&&!can('grade')?{...e,q:[],count:e.q.length}:staff?e:{...safe(e),q:students[0].work[e.id]?e.q.map(({key,...q})=>q):[],count:e.q.length})}
 }
 function canMonitor(db){return allowed(db,'monitor')}
 
@@ -260,13 +332,13 @@ export function inbox(db,u){
   if(u==='T')show=x.role!=='T'&&['account','add','edit','assign','askPause','close','lesson','task','exam'].includes(k)
   else if(u==='F'){
    show=k==='instructor'?x.member===scope.owner:
-    scope.resource(x)&&x.role!=='F'&&!['assistant','assign','start','code'].includes(k)&&(k!=='pay'||scope.lead.billing)
+    scope.resource(x)&&x.role!=='F'&&!['assistant','assign','start','code'].includes(k)&&(!['pay','discount','installment','cancelPayment','expense','reverseExpense'].includes(k)||!['expense','reverseExpense'].includes(k)&&scope.lead.billing)
   }else if(u==='A'){
    const right=({submit:'grade',upload:'grade',askPause:'monitor'})[k]||k
    show=k==='assign'?x.member===db.operator?.id&&x.owner===scope.owner:
     k==='assistant'?x.member===db.operator?.id:
     scope.resource(x)&&x.role!=='A'&&allowed(db,right)
-  }else if(pupil&&x.g===pupil.g){
+  }else if(pupil&&x.g===pupil.g&&(!x.batch||x.s===u||x.recipients?.includes(u))){
    show=x.s?x.s===u&&['grade','markTask','permit','slot','cancel','submit','upload','edit'].includes(k):
     ['lesson','exam','task','close','slot','cancel'].includes(k)
   }

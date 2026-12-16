@@ -1,6 +1,6 @@
 import {promisify} from "node:util"
 import {createCipheriv,createDecipheriv,scrypt,randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto'
-import {finishDue,inbox,markSeen,act,view,empty,allowed,cleanName,teachingScope,linksOf,roster} from '../public/core.js'
+import {audience,finishDue,inbox,markSeen,act,view,empty,allowed,cleanName,teachingScope,linksOf,roster} from '../public/core.js'
 const derive=promisify(scrypt)
 const env=process.env
 const strong=async (v,salt)=>Buffer.from(await derive(v,salt,32,{N:32768,maxmem:64*1024*1024})).toString('hex')
@@ -131,7 +131,7 @@ export default async function handler(req,res){
  const person=student||(watcher&&db.students.find(s=>s.id===b.id))
  const e=db.exams.find(x=>x.id===b.exam),attempt=person?.work?.[b.exam]
  if(!student&&!scope.resource(e))return send({error:'غير متاح'},403)
- if(!person||person.disabled||!e||e.g!==person.g)return send({error:'غير متاح'},403)
+ if(!person||person.disabled||!audience(e,person))return send({error:'غير متاح'},403)
  const channel=e.id+person.id,now=Date.now()
  const viewers={T:'Moustafa Fathalla',F:'Fathalla Omar',A:'المساعد'}
  let channels=db.channels??={}
@@ -189,7 +189,7 @@ export default async function handler(req,res){
  }else lesson=task
  }
  if(!student&&!b.task&&!scope.resource(lesson))return send({error:'غير متاح'},403)
- if(!lesson?.pdf||!['T','F','A'].includes(u)&&lesson.g!==student.g)return send({error:'غير متاح'},403)
+ if(!lesson?.pdf||student&&!audience(b.task?db.tasks.find(t=>t.id===b.task):lesson,student))return send({error:'غير متاح'},403)
  const data=local?local.prepare('select data from files where id=?').get(lesson.pdf)?.data:await rpc('file_read',{file_id:lesson.pdf})
  if(!data)return send({error:'الملف غير موجود'},404)
  return send({data})

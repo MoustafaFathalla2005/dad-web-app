@@ -75,6 +75,28 @@ try{
   assert((await post({op:'draft',exam:'e0',answers:[0,v,null]})).saved)
   assert.equal((await post({op:'state'})).students[0].work.e0.draft[1],v)
  }
+ const {act,view}=await import(pathToFileURL(process.cwd()+'/public/core.js'))
+ const record=await read()
+ record.facultyHash='active'
+ const member=record.students[0]
+ member.fees={'2026-12':40}
+ member.days={}
+ const run=(op,fields)=>act(record,'T',{op,g:0,...fields})
+ run('cohort',{name:'Class A',fee:200,members:[id]})
+ const batch=record.groups[0].id
+ run('installment',{batch,id,month:'2026-12',amount:80,ref:'one'})
+ run('installment',{batch,id,month:'2026-12',amount:120,ref:'two'})
+ run('roll',{batch,date:'2025-01-01',values:{[id]:'حاضر'}})
+ run('expense',{month:'2026-12',title:'paper',amount:25,ref:'three'})
+ run('lesson',{batch,title:'Group lesson',text:'test'})
+ const ver=(await db.query('select v from bayan_private.school')).rows[0].v
+ assert((await db.query('select public.bayan_save($1,$2) ok',[ver,JSON.stringify(record)])).rows[0].ok)
+ const again=await read()
+ assert.deepEqual(again,JSON.parse(JSON.stringify(record)))
+ assert.equal(view(again,'T').students[0].fees[batch+':2026-12'],200)
+ assert.equal(view(again,'T').students[0].fees['2026-12'],40)
+ assert.equal(view(again,id).lessons[0].recipients,undefined)
+ console.log('Cohort, fees, ledger, receipt and attendance persisted in Postgres')
  console.log('API to Postgres draft path passed')
  console.log('Roundtrip, permissions, draft, stale version and file recovery passed')
 }catch(e){console.log(e.message,e.where,e.position);process.exitCode=1}
