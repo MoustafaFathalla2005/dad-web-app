@@ -47,6 +47,35 @@ try{
  const saved=await read()
  saved.students.forEach((s,i)=>assert.equal(s.work['e'+s.g].draft[1],'answer '+i))
  console.log('600 queued individual saves verified in ms',Date.now()-started)
+ const {randomUUID,createHash,randomBytes}=await import('node:crypto')
+ const {pathToFileURL}=await import('node:url')
+ const handler=(await import(pathToFileURL(process.cwd()+'/api/school.js'))).default
+ for(const k of ['KEY','SECRET','DATABASE_SECRET','TEACHER_HASH','VAULT_KEY'])process.env['BAYAN_'+k]=randomBytes(32).toString('hex')
+ const code=randomUUID(),id=randomUUID()
+ const sample={...obj,students:[{id,g:0,work:{e0:{start:Date.now()}},username:'example',hash:createHash('sha256').update(code).digest('hex')}]}
+ assert((await db.query('select public.bayan_save(607,$1) ok',[JSON.stringify(sample)])).rows[0].ok)
+ let cookie=''
+ globalThis.fetch=async(url,opts)=>{
+  const rpc=url.split('/').pop(),input=JSON.parse(opts.body)
+  assert(['bayan_read','bayan_attempt','bayan_save_answer'].includes(rpc))
+  const args=Object.keys(input).map((k,i)=>k+'=> $'+(i+1)).join(',')
+  const values=Object.values(input).map(x=>Array.isArray(x)?JSON.stringify(x):x)
+  const value=(await db.query('select public.'+rpc+'('+args+') value',values)).rows[0].value
+  return Response.json(value)
+ }
+ async function post(body){
+  let value
+  const res={setHeader(k,v){if(k==='Set-Cookie')cookie=v.split(';')[0]},end(x){value=JSON.parse(x)}}
+  await handler({method:'POST',headers:{'content-type':'application/json','x-bayan':'1',cookie},body},res)
+  assert.equal(res.statusCode,200)
+  return value
+ }
+ await post({op:'login',role:'S',username:'example',code})
+ for(const v of ['first','second']){
+  assert((await post({op:'draft',exam:'e0',answers:[0,v,null]})).saved)
+  assert.equal((await post({op:'state'})).students[0].work.e0.draft[1],v)
+ }
+ console.log('API to Postgres draft path passed')
  console.log('Roundtrip, permissions, draft, stale version and file recovery passed')
 }catch(e){console.log(e.message,e.where,e.position);process.exitCode=1}
 await db.close()

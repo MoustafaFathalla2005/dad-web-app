@@ -245,10 +245,10 @@ export default async function handler(req,res){
  if(!(manager||u==='A'&&allowed(db,b.op)||student&&b.op==='upload')||typeof b.data!=='string'||!/^JVBERi0[A-Za-z0-9+/=]+$/.test(b.data)||b.data.length>4000000)return send({error:'اختر ملف PDF صالحًا حتى ٣ ميجابايت'},400)
  b.pdfServer=crypto.randomUUID()
  }
- try{
- if(b.op==='code'){b.hash=await issue()}
  const attempt=targeted?student?.work?.[b.exam]:null
  const previous=attempt?.draft??null
+ try{
+ if(b.op==='code'){b.hash=await issue()}
  act(db,u,b)
  if(b.op==='account'||b.op==='code'){
  const owner=b.op==='account'?db.students.at(-1):db.students.find(s=>s.id===b.id)
