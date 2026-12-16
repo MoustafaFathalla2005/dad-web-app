@@ -1,0 +1,11 @@
+.env*
+*.local
+*.sqlite*
+*.cmd
+*.ps1
+*.exe
+supabase/
+tests/
+*.log
+.git/
+supabase/.temp/

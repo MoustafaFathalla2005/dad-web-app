@@ -1,0 +1,219 @@
+import {promisify} from "node:util"
+import {createCipheriv,createDecipheriv,scrypt,randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto'
+import {act,view,empty,allowed,cleanName} from '../public/core.js'
+const derive=promisify(scrypt)
+const env=process.env
+const strong=async (v,salt)=>Buffer.from(await derive(v,salt,32,{N:32768,maxmem:64*1024*1024})).toString('hex')
+const hash=x=>createHash('sha256').update(x).digest('hex')
+const token=()=>randomBytes(18).toString('base64url')
+const mac=x=>createHmac('sha256',env.BAYAN_SECRET).update(x).digest('hex')
+function vault(id,value,decode=false){
+ const key=Buffer.from(env.BAYAN_VAULT_KEY||'','hex')
+ if(key.length!==32)throw Error('vault')
+ if(!decode){
+ const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',key,iv)
+ cipher.setAAD(Buffer.from(id))
+ return Buffer.concat([iv,cipher.update(value,'utf8'),cipher.final(),cipher.getAuthTag()]).toString('base64')
+ }
+ const bytes=Buffer.from(value,'base64'),cipher=createDecipheriv('aes-256-gcm',key,bytes.subarray(0,12))
+ cipher.setAAD(Buffer.from(id));cipher.setAuthTag(bytes.subarray(-16))
+ return Buffer.concat([cipher.update(bytes.subarray(12,-16)),cipher.final()]).toString('utf8')
+}
+const streams=new Map()
+let local
+export function useLocal(sql){local=sql;sql.exec("CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, data TEXT NOT NULL)")}
+async function rpc(name,body){
+ const r=await fetch('https://hwidjpkbzakjzbquavsd.supabase.co/rest/v1/rpc/bayan_'+name,{method:'POST',headers:{apikey:env.BAYAN_KEY,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)})
+ if(!r.ok)throw Error('db')
+ return r.json()
+}
+async function read(){return local?local.prepare('select * from school where id=1').get():rpc('read',{})}
+async function write(v,data){return local?local.prepare('update school set body=?,v=v+1 where id=1 and v=?').run(data,v).changes:rpc('save',{version_in:v,data_in:data})}
+const attempts=new Map()
+export default async function handler(req,res){
+ res.setHeader('Cache-Control','no-store')
+ function send(data,status=200){res.statusCode=status;res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data))}
+ try{
+ if(!local&&!env.BAYAN_KEY)return send({demo:true})
+ if(!local&&(!env.BAYAN_SECRET||!env.BAYAN_TEACHER_HASH||!env.BAYAN_VAULT_KEY))return send({error:'إعدادات الخادم غير مكتملة'},503)
+ if(req.method!=='POST'||req.headers['x-bayan']!=='1'||!req.headers['content-type']?.startsWith('application/json')||req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)return send({error:'طلب غير مسموح'},403)
+ const b=req.body
+ if(!b||JSON.stringify(b).length>4200000)return send({error:'حجم الطلب غير مناسب'},400)
+ const cookie=(value,age)=>res.setHeader('Set-Cookie','bayan='+value+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+age+(local?'':'; Secure'))
+ if(b.op==='logout'){cookie('',0);return send({login:true})}
+ let [u,until,sig]=((req.headers.cookie||'').match(/(?:^|; *)bayan=([^;]+)/)?.[1]||'').split('.')
+ const login=b.op==='login'
+ if(login||b.op==='reveal'||b.op==='password'){
+ const ip=(local?req.socket.remoteAddress:req.headers['x-vercel-forwarded-for']||'unknown')+':'+(login?cleanName(b.username).slice(0,48):'manager')
+ const now=Date.now()
+ let a=(attempts.get(ip)||[]).filter(x=>now-x<60000)
+ if(a.length>=15)return send({error:'حاول بعد دقيقة'},429)
+ attempts.set(ip,[...a,now])
+ }
+ if(!login&&!(Number(until)>Date.now()&&sig===mac(u+'.'+until)))return send({login:true},401)
+ const principal=u
+ for(let retry=0;retry<8;retry++){
+ u=principal
+ let row=await read(),db=row.body?JSON.parse(row.body):empty(),code
+ let member
+ if(!login&&u?.startsWith('A:')){
+ member=db.assistants?.find(x=>x.id===u.slice(2))
+ if(!member||member.disabled||!member.hash||Number(until)<=member.revoked)return send({login:true},401)
+ u='A'
+ }
+ if(login){
+ u=undefined
+ const value=String(b.code).trim(),name=cleanName(b.username)
+ if(!name||value.length>128)return send({error:'راجع بيانات الدخول'},400)
+ let h=hash(value)
+ if(b.role==='T'&&name===cleanName(db.admin||'Moustafa Fathalla')){
+ if(db.loginSalt?(await strong(value,db.loginSalt))===db.adminPassword:h===env.BAYAN_TEACHER_HASH)u='T'
+ }else if(b.role==='F'&&name==='fathalla omar'&&db.facultyHash&&(db.facultySalt?await strong(value,db.facultySalt):h)===db.facultyHash)u='F'
+ else if(b.role==='A'&&name===(db.assistantName||'assistant')&&h===db.assistantHash)u='A'
+ else if(b.role==='A'){
+ member=db.assistants?.find(x=>!x.disabled&&x.username===name&&x.hash===h)
+ if(member)u='A'
+ }
+ else if(b.role==='S')u=db.students.find(s=>!s.disabled&&s.username===name&&s.hash===h)?.id
+ if(!u||b.role!==(['T','F','A'].includes(u)?u:'S'))return send({error:'رمز الدخول غير صحيح'},401)
+ }
+ if(u==='T'&&!login&&Number(until)<=db.adminRevoked)return send({login:true},401)
+ if(u==='F'&&(!db.facultyHash||!login&&Number(until)<=db.facultyRevoked))return send({login:true},401)
+ if(member)Object.defineProperty(db,'operator',{value:member,enumerable:false})
+ const manager=u==='T'||u==='F'
+ let student=db.students.find(s=>s.id===u)
+ if(u==='A'&&!member&&(!db.assistantHash||!login&&Number(until)<=db.assistantRevoked))return send({login:true},401)
+ if(!manager&&u!=='A'&&(!student||student.disabled||!login&&Number(until)<=student.revoked))return send({login:true},401)
+ if(login){const revoked=member?.revoked??(u==='T'?db.adminRevoked:u==='F'?db.facultyRevoked:u==='A'?db.assistantRevoked:student?.revoked);let x=(member?'A:'+member.id:u)+'.'+Math.max(Date.now()+28800000,(revoked||0)+1);cookie(x+'.'+mac(x),28800)}
+ if(['offer','answer','signal','endVideo','frame','watch','pulse'].includes(b.op)){
+ const watcher=manager||u==='A'&&allowed(db,'monitor')
+ const person=student||(watcher&&db.students.find(s=>s.id===b.id))
+ const e=db.exams.find(x=>x.id===b.exam),attempt=person?.work?.[b.exam]
+ if(!person||person.disabled||!e||e.g!==person.g)return send({error:'غير متاح'},403)
+ const channel=e.id+person.id,now=Date.now()
+ const viewers={T:'Moustafa Fathalla',F:'Fathalla Omar',A:'المساعد'}
+ let channels=db.channels??={}
+ if(b.op==='endVideo'){
+ if(student)streams.delete(channel)
+ else if(streams.has(channel))delete streams.get(channel).watchers[member?'A:'+member.id:u]
+ let dirty=false
+ for(const role of student?['T','F','A']:[u])if(channels[channel+role]){delete channels[channel+role];dirty=true}
+ if(dirty&&!await write(row.v,JSON.stringify(db)))continue
+ return send({ended:true})
+ }
+ if(e.closed||attempt?.end||attempt&&attempt.start+e.minutes*60000<now)return send({error:'انتهت المشاركة'},403)
+ const permission=person.exceptions?.[e.id]
+ if(b.op==='pulse')return send({permission})
+ if(local){
+ const current=streams.get(channel)
+ if(b.op==='frame'&&student&&typeof b.frame==='string'&&b.frame.length<100000&&b.frame.startsWith('data:image/jpeg;base64,/9j/')){
+ let item={frame:b.frame,at:now,watchers:current?.watchers||{}}
+ streams.set(channel,item)
+ setTimeout(()=>{if(streams.get(channel)===item)streams.delete(channel)},5500).unref()
+ return send({permission,viewers:Object.keys(item.watchers).filter(k=>now-item.watchers[k]<3500).map(k=>k.startsWith('A:')?'المساعد '+(db.assistants?.find(x=>x.id===k.slice(2))?.username||''):viewers[k])})
+ }
+ if(b.op==='watch'&&watcher&&current&&attempt){current.watchers[member?'A:'+member.id:u]=now;return send({frame:current.frame})}
+ return send({ended:true})
+ }
+ const role=student?b.viewer:u
+ if(!['T','F','A'].includes(role)||role==='A'&&!(student?view(db,u).hasMonitor:allowed(db,'monitor')))return send({ended:true})
+ const key=channel+role
+ let room=channels[key]
+ if(b.op==='signal'){
+ if(!room||room.expires<now)return send({ended:true})
+ return send(student?{answer:room.answer,nonce:room.nonce,permission}:{offer:room.offer,nonce:room.nonce})
+ }
+ if(typeof b.sdp!=='string'||b.sdp.length>24000||!b.sdp.includes('m=video')||b.sdp.includes('m=audio'))return send({error:'بث غير صالح'},400)
+ if(b.op==='offer'&&student)room=channels[key]={offer:b.sdp,nonce:token(),expires:now+e.minutes*60000+30000}
+ else if(b.op==='answer'&&watcher&&attempt&&room?.nonce===b.nonce&&room?.expires>now&&!room.answer)room.answer=b.sdp
+ else return send({error:'غير متاح'},403)
+ if(!await write(row.v,JSON.stringify(db)))continue
+ return send({nonce:room.nonce})
+ }
+ if(['start','submit'].includes(b.op)&&student&&student.exceptions?.[b.exam]!=='yes'){
+ const key=b.exam+u
+ if(local?!streams.has(key):!['T','F'].some(r=>db.channels?.[key+r]?.expires>Date.now()))return send({error:'شغّل الكاميرا أو اطلب إعفاءً أولًا'},403)
+ }
+ if(b.op==='pdf'){
+ let lesson=db.lessons.find(x=>x.id===b.lesson&&x.pdf)
+ if(b.task){
+ const task=db.tasks?.find(x=>x.id===b.task)
+ if(!task||u==='A'&&!allowed(db,'grade'))return send({error:'غير متاح'},403)
+ if(b.id){
+ const owner=db.students.find(s=>s.id===b.id&&s.g===task.g)
+ if(!owner||student&&owner.id!==student.id)return send({error:'غير متاح'},403)
+ lesson={g:task.g,pdf:owner.submissions?.[task.id]?.pdf}
+ }else lesson=task
+ }
+ if(!lesson?.pdf||!['T','F','A'].includes(u)&&lesson.g!==student.g)return send({error:'غير متاح'},403)
+ const data=local?local.prepare('select data from files where id=?').get(lesson.pdf)?.data:await rpc('file_read',{file_id:lesson.pdf})
+ if(!data)return send({error:'الملف غير موجود'},404)
+ return send({data})
+ }
+ if(!login&&b.op!=='state'){
+ delete b.hashServer;delete b.pdfServer
+ if(b.op==='reveal'){
+ if(!manager)return send({error:'غير مسموح'},403)
+ let pass=String(b.old||'').trim()
+ if(!pass||pass.length>128)return send({error:'راجع كلمة المرور'},400)
+ const verified=u==='T'?(db.loginSalt?await strong(pass,db.loginSalt)===db.adminPassword:hash(pass)===env.BAYAN_TEACHER_HASH):(db.facultySalt?await strong(pass,db.facultySalt):hash(pass))===db.facultyHash
+ if(!verified)return send({error:'كلمة المرور الحالية غير صحيحة'},403)
+ const owner=db.students.find(x=>x.id===b.id)
+ if(!owner?.encrypted)return send({error:'أصدر كلمة مرور جديدة أولًا'},400)
+ let revealed
+ try{revealed=vault(owner.id,owner.encrypted,true)}catch{return send({error:'مفتاح الاسترجاع غير متاح. أعد إصدار كلمة المرور.'},409)}
+ db.events.unshift({s:owner.id,g:owner.g,at:Date.now(),label:'عرض كلمة المرور بواسطة '+(u==='T'?'Moustafa Fathalla':'Fathalla Omar'),kind:'reveal'})
+ if(!await write(row.v,JSON.stringify(db)))continue
+ return send({revealed})
+ }
+ if(b.op==='faculty'){
+ if(u!=='T')return send({error:'للأدمن فقط'},403)
+ code=token();db.facultyHash=hash(code);delete db.facultySalt;db.facultyRevoked=Date.now()+28800000
+ if(!await write(row.v,JSON.stringify(db)))continue
+ return send({...view(db,u),localVideo:!!local,code})
+ }
+ if(b.op==='password'){
+ if(!manager||typeof b.password!=='string'||b.password.trim().length<12||b.password.length>128)return send({error:'اختر كلمة مرور من ١٢ حرفًا على الأقل'},400)
+ if(u==='F'){
+ if((db.facultySalt?await strong(String(b.old),db.facultySalt):hash(String(b.old)))!==db.facultyHash)return send({error:'كلمة المرور الحالية غير صحيحة'},400)
+ db.facultySalt=token();db.facultyHash=await strong(b.password.trim(),db.facultySalt);db.facultyRevoked=Date.now()+28800000
+ }else{
+ if(db.loginSalt?(await strong(String(b.old),db.loginSalt))!==db.adminPassword:hash(String(b.old))!==env.BAYAN_TEACHER_HASH)return send({error:'كلمة المرور الحالية غير صحيحة'},400)
+ db.loginSalt=token();db.adminPassword=await strong(b.password.trim(),db.loginSalt);db.adminRevoked=Date.now()+28800000}
+ if(!await write(row.v,JSON.stringify(db)))continue
+ cookie('',0);return send({login:true})
+ }
+ if(b.op==='account'&&manager){code=token();b.hashServer=hash(code)}
+ if(b.op==='assistant'&&manager&&(b.rotate||b.disable)){
+ if(b.member===undefined)db.assistantRevoked=Date.now()+28800000
+ if(!b.disable){code=token();b.hashServer=hash(code)}
+ }
+ if(['lesson','task','upload'].includes(b.op)&&b.data){
+ if(!(manager||u==='A'&&allowed(db,b.op)||student&&b.op==='upload')||typeof b.data!=='string'||!/^JVBERi0[A-Za-z0-9+/=]+$/.test(b.data)||b.data.length>4000000)return send({error:'اختر ملف PDF صالحًا حتى ٣ ميجابايت'},400)
+ b.pdfServer=crypto.randomUUID()
+ }
+ try{
+ if(b.op==='code'){code=token();b.hash=hash(code)}
+ act(db,u,b)
+ if(b.op==='account'||b.op==='code'){
+ const owner=b.op==='account'?db.students.at(-1):db.students.find(s=>s.id===b.id)
+ if(!/^[0-9a-f]{64}$/i.test(env.BAYAN_VAULT_KEY||''))return send({error:'يلزم إعداد مفتاح تشفير حسابات الطلاب على الخادم'},503)
+ owner.encrypted=vault(owner.id,code)
+ }
+ if(db.channels)for(let [key,room] of Object.entries(db.channels)){
+ if(room.expires<Date.now()||b.op==='submit'&&key.startsWith(b.exam+u)||b.op==='close'&&key.startsWith(b.exam))delete db.channels[key]
+ }
+ if(b.op==='code'&&code)db.students.find(s=>s.id===b.id).revoked=Date.now()+28800000
+ }catch(e){return send({error:/^[ء-ي]/.test(e.message)?e.message:'بيانات غير صالحة'},400)}
+ if(b.op==='draft'){if(!await write(row.v,JSON.stringify(db)))continue;return send({saved:true})}
+ if(b.pdfServer){
+ if(local)local.prepare('insert into files values(?,?)').run(b.pdfServer,b.data)
+ else await rpc('file_add',{file_id:b.pdfServer,file_data:b.data})
+ }
+ if(!await write(row.v,JSON.stringify(db)))continue
+ }
+ return send({...view(db,u),localVideo:!!local,code})
+ }
+ send({error:'تحديث متزامن، أعد المحاولة'},409)
+ }catch{send({error:'تعذر الاتصال بقاعدة البيانات'},503)}
+}

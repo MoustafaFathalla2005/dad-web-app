@@ -1,0 +1,8 @@
+.env*
+*.sqlite*
+.vercel
+node_modules
+*.exe
+*.local
+*.log
+supabase/.temp/

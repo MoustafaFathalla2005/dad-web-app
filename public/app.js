@@ -1,0 +1,364 @@
+import {permissions,allowed,act,view,day,empty,grades} from './core.js'
+const $=s=>document.querySelector(s),app=$('#app'),dlg=$('dialog')
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+const date=x=>new Date(x).toLocaleString('ar-EG',{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Cairo'})
+let db,g=6,page=0,month=day().slice(0,7),dt=day(),demo,user,profile,exam,timer
+const paths=['M3 10L12 3L21 10V21H14V14H10V21H3Z','M3 21Q3 13 10 13T17 21M10 3a4 4 0 1 0 .01 0M17 5Q24 9 17 12M19 15L22 20','M3 5H21V21H3ZM7 3V7M17 3V7M3 10H21M8 15L11 18L16 13','M5 3H19V21H5ZM9 8H15M9 12H15M9 16H12','M2 4Q7 2 12 6Q17 2 22 4V20Q17 18 12 21Q7 18 2 20ZM12 6V21','M2 5H22V19H2ZM2 10H22M6 15H10','M10 4H3V20H10M8 12H22L17 7M22 12L17 17']
+const icon=i=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" aria-hidden="true"><path d="'+(paths[i]||[null,null,null,null,null,null,null,paths[4],paths[2],paths[1],paths[3],paths[0],paths[3],paths[1]][i])+'"/></svg>'
+const brand='<div class="brand">'+icon(4)+'بيان</div>'
+const art=`<svg class="art" viewBox="0 0 340 220" aria-hidden="true"><circle cx="153" cy="126" r="98" fill="#216057"/><circle cx="145" cy="109" r="72" fill="#f0bb62"/><path fill="#fff2d3" d="M39 104Q99 86 155 141Q210 86 272 104L295 179Q215 169 155 201Q97 170 17 179Z"/><path fill="#deaa5c" d="M17 179Q90 169 155 201Q216 169 295 179L292 189Q214 180 155 208Q86 180 18 188Z"/><path fill="#fffaf0" d="M51 89Q113 88 155 141V201Q95 152 36 163ZM260 89Q192 91 155 141V201Q209 154 275 163Z"/><path d="M56 113Q104 112 137 146M54 126Q100 124 137 158M51 139Q93 136 136 170M248 114Q203 115 173 146M251 127Q204 127 173 158M255 139Q208 139 173 170" fill="none" stroke="#cda571" stroke-width="3"/><path d="M170 141Q174 49 288 13Q282 67 242 83L258 84Q215 116 178 125" fill="#80cbb2"/><path d="M166 161Q197 92 268 37" fill="none" stroke="#15463f" stroke-width="4"/><path fill="#ffe2a0" d="M43 26l5 14 13 4-13 4-5 14-4-14-13-4 13-4zM303 97l4 10 10 4-10 3-4 11-4-11-10-3 10-4z"/></svg>`
+const names=['الرئيسية','الطلاب','الحضور والغياب','الامتحانات','الدروس','الشهرية','خروج','المراجعات','جدول المواعيد','المساعد','صفحتي ودرجاتي','كل الصفوف','الواجبات','حساب الإدارة']
+const btn=(label,op,id='',cl='')=>`<button type="button" class="${cl}" data-op="${op}" data-id="${id}">${label}</button>`
+const primary=(l,o,i)=>btn(l,o,i,'primary'),submit=l=>'<button class="primary">'+l+'</button>'
+const row=(l,r='')=>'<div class="row line"><div>'+l+'</div><div class="actions">'+r+'</div></div>'
+const card=(title,body)=>'<article class="card"><h2>'+title+'</h2>'+body+'</article>'
+const list=(a,fn)=>a.map(fn).join('')||'<p class="muted">لا توجد سجلات حتى الآن</p>'
+const options=(a,v)=>a.map((x,i)=>'<option value="'+i+'" '+(v===i?'selected':'')+'>'+x+'</option>').join('')
+const tag=x=>'<span class="tag">'+esc(x)+'</span>'
+const pupils=()=>db.students.filter(s=>s.g===g), exams=()=>db.exams.filter(e=>e.g===g), lessons=()=>db.lessons.filter(l=>l.g===g)
+const student=id=>db.students.find(s=>s.id===id),test=id=>db.exams.find(e=>e.id===id)
+function notify(m){$('output').textContent=m;$('output').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('output').hidden=true,3500)}
+function modal(title,html){dlg.innerHTML='<div class="row"><h2>'+esc(title)+'</h2>'+btn('إغلاق','dismiss')+'</div>'+html+'<p class="error"></p>';dlg.showModal()}
+function example(){
+ demo=empty();demo.permissions=['roll','slot','lesson'];demo.assistantHash='demo'
+ act(demo,'T',{op:'add',g:6,fee:250,names:['سلمى حسن','عمر أحمد','نور علي','يوسف طارق','آية محمد','مريم شريف','كريم عادل','ملك خالد']})
+ demo.students.forEach((p,i)=>{p.days[day()]=i===3?'غائب':'حاضر';if(i<5)p.fees[month]=250})
+ act(demo,'T',{op:'lesson',g:6,title:'النحو · الجملة الاسمية',text:'تتكون الجملة الاسمية من مبتدأ وخبر. في «العلمُ نورٌ» المبتدأ هو العلم، والخبر هو نور. اكتب ثلاث جمل على النمط نفسه.'})
+ act(demo,'T',{op:'slot',g:6,title:'حصة النحو',when:day()+'T17:00',duration:60,place:'القاعة الأولى'});act(demo,'T',{op:'exam',lesson:demo.lessons[0].id,g:6,title:'تدريب على المبتدأ والخبر',minutes:15,q:[{text:'حدّد الخبر في «الشمس مشرقة»',options:['الشمس','مشرقة','السماء','اليوم'],key:1},{text:'اكتب جملة اسمية من إنشائك.',options:[]}]})
+}
+async function call(b){
+ if(demo){
+ if(b.op==='logout')user=null
+ else if(b.op==='login'){user=b.code==='teacher'?'F':b.code==='admin'?'T':b.code==='assistant'?'A':b.code==='student'?demo.students[0].id:null;if(!user)throw Error('اختر حساب التجربة')}
+ else if(['password','faculty'].includes(b.op))throw Error('متاح للحساب الفعلي فقط');else if(b.op==='code'||b.op==='assistant'&&b.rotate)throw Error('إصدار الرموز متاح في النسخة المتصلة فقط')
+ else if(b.op==='pdf')return {data:demoFiles[b.lesson||b.task+(b.id?':'+b.id:'')]};else if(b.op!=='state'){let temp=structuredClone(demo);act(temp,user,{...b,pdfServer:b.data?'demo':''});if(b.data)demoFiles[b.op==='lesson'?temp.lessons[0].id:b.op==='task'?temp.tasks[0].id:b.task+':'+user]=b.data;demo=temp;if(b.op==='draft')return {saved:true};if(b.op==='account')return {...view(demo,user),code:'DEMO-'+crypto.randomUUID().slice(0,8)}}
+ return user?view(demo,user):{login:true}
+ }
+ const r=await fetch('/api/school',{method:'POST',headers:{'Content-Type':'application/json','X-Bayan':'1'},body:JSON.stringify(b)})
+ const x=await r.json()
+ if(x.demo){example();return {login:true}}
+ if(x.error)throw Error(x.error)
+ return x
+}
+const demoFiles={}
+const staff=()=>db.teacher||db.assistant
+const can=op=>db.teacher||db.assistant&&allowed(db,op)
+const visible=i=>db.teacher?![6,10].includes(i):db.assistant?[0,1,2,4,7,8,11].includes(i)||i===3&&can('monitor')||[3,12].includes(i)&&can('grade')||i===5&&can('pay'):[0,3,4,7,8,10,12].includes(i)
+function render(){
+ const banner=demo?'<div class="demo">نسخة تجريبية ببيانات وهمية · التحديث يمسح التغييرات · لا تدخل بيانات حقيقية</div>':''
+ if(db.login){app.innerHTML=banner+`<main><div class="login"><div class="hero">${art}<div>${brand}<h1>مساحتك للغة العربية</h1><p>من أول حرف إلى آخر امتحان</p></div></div><form id="login"><h1>أهلًا بك</h1><p class="muted">منصة المعلم والطلاب</p>${demo?btn('جرّب لوحة الأدمن','demo','admin')+primary('جرّب لوحة المعلم','demo','teacher')+btn('جرّب لوحة المساعد','demo','assistant')+btn('جرّب حساب الطالب','demo','student'):'<label>تسجيل الدخول بصفة<select name="role"><option value="T">الأدمن</option><option value="F">المعلم</option><option value="A">المساعد</option><option value="S">الطالب</option></select></label><label>اسم المستخدم<input name="username" required autocomplete="username" maxlength="48"></label><label>كلمة المرور<input type="password" required name="code" dir="ltr" autocomplete="current-password"></label>'+submit('تسجيل الدخول')+'<p><small>استلم بيانات حسابك من المعلم. لا يوجد تسجيل ذاتي.</small></p>'}</form></div></main>`;return}
+ if(!visible(page))page=0;let t=staff(),a=pupils(),p=a[0],total=a.reduce((n,s)=>n+(s.fees?.[month]||0),0),due=a.reduce((n,s)=>n+(s.fee||0),0),present=a.filter(s=>s.days?.[day()]==='حاضر').length
+ let stat=(i,l,v)=>'<div class="stat">'+icon(i)+l+'<strong>'+v+'</strong></div>'
+ let events=db.events.filter(x=>x.g===g)
+ let content=''
+ if(!t&&(page===0||page===10))content=studentHome(p)
+ if(t&&page===0)content=`<div class="hero">${art}<div><p>${new Date().toLocaleDateString('ar-EG',{dateStyle:'full',timeZone:'Africa/Cairo'})}</p><h1>${db.teacher?'أهلًا، '+(db.isAdmin?esc(db.admin):'Fathalla Omar'):'لوحة المساعد'}</h1><p>${grades[g]} · اللغة العربية</p>${btn('جدول اليوم','nav',8)}</div></div>
+ <div class="grid">${stat(1,t?'طلاب الصف':'أيام الحضور',t?a.length:Object.values(p.days).filter(v=>v==='حاضر').length)}${stat(2,t?'حضور اليوم':'أيام الغياب',t?present+' / '+a.length:Object.values(p.days).filter(v=>v==='غائب').length)}${can('grade')?stat(3,'الامتحانات',exams().length):stat(2,'المواعيد',db.slots.filter(x=>x.g===g).length)}${can('pay')?stat(5,'المحصّل · '+month,total+' ج'):stat(4,'الدروس',lessons().length)}</div>
+ <div class="cols">${card('آخر النشاطات',list(events.slice(0,6),x=>row('<b>'+esc(student(x.s)?.name||x.actor||'المعلم')+'</b> · '+esc(x.label),'<small>'+date(x.at)+'</small>')))}<div>${can('grade')?card('الامتحانات الأخيرة',examList(exams().slice(0,3))):''}${card('آخر الدروس',list(lessons().slice(0,3),l=>row(esc(l.title),btn('قراءة','nav',l.review?7:4))))}</div></div>`
+ if(db.isAdmin&&page===0)content=card('إعداد المنصة',row('المعلم · Fathalla Omar',tag(db.facultyActive?'نشط':'بانتظار إنشاء الحساب')+btn(db.facultyActive?'إدارة المعلم':'إنشاء حساب المعلم','nav',13))+row('المساعدون · '+(db.members||[]).filter(m=>!m.disabled).length,btn('إدارة المساعدين','nav',9))+row('المحتوى الدراسي',btn('ملخص الصف','summary')))+content
+ if(page===1)content=card('طلاب الصف · '+a.length+' / 50',(db.teacher?primary('＋ إنشاء حساب طالب','account')+btn('إضافة أسماء دفعة واحدة','add'):'')+'<input aria-label="بحث" id="search" placeholder="ابحث باسم الطالب أو اسم المستخدم">'+list(a,s=>row(esc(s.name)+'<br><small>'+esc(s.username||'لم يصدر حساب')+(s.disabled?' · موقوف':'')+'</small>',tag(s.days?.[day()]||'لم يسجل')+btn('ملف الطالب','profile',s.id))))
+ if(page===2&&!can('roll'))content=card('سجل الحضور',list(a,s=>row(esc(s.name),tag(s.days[dt]||'غير مسجل'))));else if(page===2)content=card('سجل الحضور',t?`<form id="roll"><label>تاريخ الحصة<input type="date" id="dt" value="${dt}" max="${day()}"></label>${btn('تحديد الكل حاضر','all')}${list(a,s=>row(esc(s.name),'<select aria-label="حالة الحضور" name="'+s.id+'">'+['','حاضر','غائب','بعذر'].map(x=>'<option value="'+x+'" '+(s.days[dt]===x?'selected':'')+'>'+(x||'غير مسجل')+'</option>').join('')+'</select>'))}${submit('حفظ الحضور')}</form>`:history(p))
+ if(page===3)content=card('امتحانات الدروس',(can('grade')?primary('＋ إنشاء امتحان','exam'):'')+examList(exams().filter(e=>e.lesson)))+card('الامتحانات النهائية',examList(exams().filter(e=>!e.lesson)))
+ if(page===4||page===7)content=card('مذاكرة '+grades[g],btn('عرض ملخص المذاكرة','summary'))+library(page===7)
+ if(page===8)content=calendar()
+ if(page===9)content=assistantSettings()
+ if(page===11)content=overview();if(page===12)content=taskList();if(page===13)content=settings()
+ if(page===5)content=card('شهرية '+grades[g],`<label>الشهر<input id="month" type="month" value="${month}"></label><h3>المدفوع ${total} ج.م · المتبقي ${due-total} ج.م</h3><progress max="${due||1}" value="${total}"></progress>`+list(a,s=>row(esc(s.name)+' · '+(s.fees[month]||0)+' من '+s.fee+' ج.م',t?'<form class="pay" data-id="'+s.id+'"><input aria-label="إجمالي المدفوع" class="mini" name="amount" type="number" min="0" max="'+s.fee+'" value="'+(s.fees[month]||0)+'" required> '+submit('حفظ')+'</form>':'')))
+ app.innerHTML='<aside>'+brand+names.map((n,i)=>!visible(i)?'':btn(icon(i)+n,'nav',i,page===i?'active':'')).join('')+btn(icon(6)+'خروج','logout')+'</aside><section>'+banner+'<main><header><div>'+tag(db.isAdmin?'الأدمن':db.teacher?'المعلم':db.assistant?'المساعد':'الطالب')+'<h1>'+names[page]+'</h1></div>'+(t?'<select id="grade" aria-label="الصف">'+options(grades,g)+'</select>':tag(grades[g]))+'</header>'+content+'</main></section>'
+}
+function history(s){return list(Object.entries(s.days).filter(x=>x[1]).sort().reverse(),x=>row(x[0],tag(x[1])))}
+function status(e,s){let a=s.work[e.id];return a?.end?a.pending?'بانتظار التصحيح':a.score+' / '+e.q.length:a?Date.now()>a.start+60000*e.minutes?'انتهى الوقت':'بدأ الحل':'لم يبدأ'}
+function examList(arr){return list(arr,e=>{let p=pupils()[0],t=staff(),a=p?.work[e.id];return row('<b>'+esc(e.title)+'</b><br><small>'+e.minutes+' دقيقة · '+(e.count??e.q.length)+' سؤال · '+(e.closed?'مغلق':'مفتوح')+'</small>',t?btn('المتابعة','monitor',e.id)+(can('grade')?btn(e.closed?'فتح':'إغلاق','close',e.id):''):tag(status(e,p))+(a?.end?btn('مراجعة','review',e.id):e.closed?'':primary(a?'متابعة':'ابدأ','start',e.id)))})}
+
+function showProfile(id){
+ profile=id;let s=student(id);if(db.assistant){modal(s.name,(can('note')?'<form id="note"><textarea required name="note">'+esc(s.note)+'</textarea>'+submit('حفظ الملاحظة')+'</form>':'')+(can('grade')?examList(exams()):'')+history(s));return}
+ modal(s.name,btn('تعديل الحساب','edit',id)+btn('توليد كلمة مرور','code',id)+btn('إظهار كلمة المرور','reveal',id)+btn('طباعة','print')+'<form id="note"><label>ملاحظة خاصة بالمعلم<textarea required name="note">'+esc(s.note)+'</textarea></label>'+submit('حفظ الملاحظة')+'</form><h3>النتائج</h3>'+list(exams(),e=>row(esc(e.title),tag(status(e,s))+(s.work[e.id]?.end?btn('الإجابات','review',e.id):'')))+'<h3>الحضور</h3>'+history(s)+'<h3>المدفوعات</h3>'+list(Object.entries(s.fees),x=>row(x[0],x[1]+' ج.م'))+'<h3>النشاط</h3>'+list(db.events.filter(x=>x.s===id),x=>row(esc(x.label),date(x.at))))
+}
+function monitor(id){
+ exam=id;let e=test(id)
+ modal(e.title,btn('تحديث الحالات','monitor',id)+(can('monitor')?cameraPanel(false):'')+list(pupils(),s=>{let a=s.work[id];return row(esc(s.name)+(a?'<br><small>بدأ '+date(a.start)+(a.end?' · سلّم '+date(a.end):'')+'</small>':''),tag(status(e,s))+(a&&!a.end&&can('monitor')?btn('مشاهدة مباشرة','watch',s.id):'')+(can('monitor')&&s.exceptions?.[id]==='waiting'?btn('قبول الإعفاء','permit',s.id)+btn('رفض الطلب','deny',s.id):'')+(a?.end&&can('grade')?btn('مراجعة','mark',s.id):''))}))
+}
+function review(id){
+ exam=id;let e=test(id),s=staff()?student(profile):pupils()[0],a=s.work[id]
+ modal(e.title,'<form id="gradeForm">'+esc(s.name)+' · '+tag(status(e,s))+e.q.map((q,i)=>'<fieldset><legend>'+esc(q.text)+'</legend>'+esc(q.options.length?q.options[a.answers[i]]:a.answers[i])+(staff()?q.options.length?'<p>الصواب · '+esc(q.options[q.key])+'</p>':'<label><input type="checkbox" name="correct" value="'+i+'" '+(a.correct?.includes(i)?'checked':'')+'>إجابة صحيحة</label>':'')+'</fieldset>').join('')+(staff()?'<label>تعليق للطالب<textarea name="feedback" maxlength="800">'+esc(a.feedback)+'</textarea></label>'+submit('اعتماد التصحيح'):'<p>'+esc(a.feedback)+'</p>')+'</form>')
+}
+function question(written){
+ $('#questions').insertAdjacentHTML('beforeend','<fieldset><legend>'+(written?'مقالي':'اختيار من متعدد')+'</legend><textarea placeholder="نص السؤال" required maxlength="600"></textarea>'+(written?'':[1,2,3,4].map(i=>'<input required placeholder="الاختيار '+i+'">').join('')+'الإجابة الصحيحة <select>'+options([1,2,3,4],0)+'</select>')+btn('حذف السؤال','remove')+'</fieldset>')
+}
+function solve(id){
+ exam=id;let e=test(id),end=pupils()[0].work[id].start+60000*e.minutes
+ modal(e.title,'<form id="solve"><strong id="clock"></strong><div id="saveState" role="status"></div>'+(demo||pupils()[0].exceptions?.[id]==='yes'?'':cameraPanel(true))+''+e.q.map((q,i)=>'<fieldset><legend>'+esc(q.text)+'</legend>'+(q.options.length?q.options.map((v,j)=>'<label><input required type="radio" name="a'+i+'" value="'+j+'">'+esc(v)+'</label>').join(''):'<textarea required maxlength="1200" name="a'+i+'"></textarea>')+'</fieldset>').join('')+submit('تسليم نهائي')+'</form>')
+ let draft=pupils()[0].work[id].draft;draft?.forEach((v,i)=>{if(v!==null)$('#solve').elements.namedItem('a'+i).value=String(v)});let tick=()=>{let n=Math.ceil((end-Date.now())/1000);if(!dlg.open||!$('#clock'))return;$('#clock').textContent=n>0?'الوقت المتبقي '+Math.floor(n/60)+' د '+n%60+' ث':'انتهى الوقت';if(n>0)setTimeout(tick,1000);else {$('#solve button:not([type])').disabled=true;stopVideo()}};tick()
+}
+async function update(b){
+ let next=await call({g,...b})
+ if(live)stopVideo();db=next;dlg.close();dlg.innerHTML=''
+ if(db.login||b.op==='login'){page=db.isAdmin&&!db.facultyActive&&!demo?13:0;weekOffset=0;allGroups=true;month=day().slice(0,7);dt=day();g=staff()||db.login?6:db.students[0].g}
+ render()
+ if(db.code)modal(b.op==='faculty'?'كلمة مرور المعلم':b.op==='assistant'?'كلمة مرور المساعد':'كلمة مرور الطالب','اسم الدخول · '+esc(b.op==='faculty'?'Fathalla Omar':b.username||student(b.id)?.username||'')+'<br>انسخه الآن وسلمه لصاحب الحساب فقط. الرمز السابق لم يعد صالحًا.<input readonly dir="ltr" value="'+esc(db.code)+'">')
+ else if(!db.login&& !['login','state','start'].includes(b.op))notify('تم الحفظ')
+}
+function error(e){if(dlg.open)dlg.querySelector('.error').textContent=e.message;else notify(e.message)}
+document.onclick=async ev=>{
+ let b=ev.target.closest('[data-op]');if(!b)return
+ let {op,id}=b.dataset;b.disabled=true
+ try{switch(op){
+ case 'share':await beginCamera();break
+ case 'ask':await call({op:'askPause',exam});$('#notice').textContent='تم إرسال الطلب. اضغط تحقق لمراجعة الرد.';break
+ case 'check':await checkPermit();break
+ case 'permit':case 'deny':await update({op:'permit',accept:op==='permit',exam,id});monitor(exam);break
+ case 'watch':await watch(id);break
+ case 'stopVideo':pauseExam();break
+ case 'demo':await update({op:'login',code:id});break
+ case 'dismiss':if($('#solve'))persistDraft();stopVideo();dlg.close();dlg.innerHTML='';break
+ case 'logout':await update({op});break
+ case 'nav':page=+id;render();window.scrollTo(0,0);break
+ case 'member':memberForm(id);break
+ case 'summary':modal('ملخص المذاكرة · '+grades[g],study());break
+ case 'faculty':if(confirm('إصدار كلمة مرور جديدة للمعلم وإلغاء السابقة؟'))await update({op});break
+ case 'account':modal('حساب طالب جديد · '+grades[g],'<form id="account"><label>اسم الطالب<input required name="name"></label><label>اسم المستخدم الذي اختاره الطالب<input name="username" required minlength="3" maxlength="48" autocomplete="off"></label><label>الشهرية بالجنيه<input type="number" name="fee" min="0" max="100000" required></label>'+submit('إنشاء وتوليد كلمة مرور')+'</form>');break
+ case 'reveal':if(demo)throw Error('متاح في النسخة المتصلة فقط');modal('تأكيد هوية '+(db.isAdmin?'الأدمن':'المعلم'),'<form id="reveal"><p>'+esc(student(id).name)+' · '+esc(student(id).username)+'</p><label>أدخل كلمة مرور حسابك أنت<input type="password" name="old" required autocomplete="current-password"></label>'+submit('عرض لمدة ٢٠ ثانية')+'</form>');break
+ case 'edit':{let p=student(id);modal('تعديل الحساب','<form id="edit"><label>اسم الطالب<input name="name" value="'+esc(p.name)+'" required></label><label>اسم المستخدم<input name="username" required minlength="3" value="'+esc(p.username)+'"></label><label><input type="checkbox" name="disabled" '+(p.disabled?'checked':'')+'>إيقاف الدخول مع الاحتفاظ بالسجل</label>'+submit('حفظ')+'</form>');break}
+ case 'add':modal('إضافة طلاب','<form id="add"><label>كل اسم في سطر مستقل<textarea required name="names"></textarea></label><label>الشهرية بالجنيه لكل طالب<input name="fee" required min="0" max="100000" type="number"></label>'+submit('إضافة للصف')+'</form>');break
+ case 'lesson':modal(page===7?'مراجعة جديدة':'درس جديد','<form id="lesson"><label>الفرع وعنوان الدرس<input name="title" required></label><label>ملف PDF حتى ٣ ميجابايت<input type="file" name="file" accept="application/pdf"></label><label>رابط خارجي اختياري<input name="url" type="url" placeholder="https://"></label><label>التعليمات والشرح والتمارين<textarea name="text" maxlength="6000" required></textarea></label>'+submit('نشر للصف')+'</form>');break
+ case 'group':g=+id;page=0;render();break
+ case 'task':modal('واجب جديد','<form id="task"><label>العنوان<input name="title" required></label><label>المطلوب<textarea name="text" required></textarea></label><label>آخر موعد بتوقيت جهازك<input name="deadline" type="datetime-local" required></label><label>مرفق اختياري PDF<input type="file" accept="application/pdf" name="file"></label>'+submit('نشر الواجب')+'</form>');break
+ case 'upload':modal('رفع الواجب','<form id="upload"><input type="hidden" name="task" value="'+id+'"><label>ارفع ملف PDF حتى ٣ ميجابايت<input name="file" type="file" accept="application/pdf" required></label>'+submit('تسليم نهائي')+'</form>');break
+ case 'papers':await update({op:'state'});papers(id);break
+ case 'pdf':case 'paper':{let [task,owner]=id.split(':');let file=await call(op==='pdf'?{op:'pdf',lesson:id}:{op:'pdf',task,id:owner});if(!file.data)throw Error('تعذر تحميل الملف');let link=document.createElement('a');link.href=URL.createObjectURL(new Blob([Uint8Array.from(atob(file.data),c=>c.charCodeAt(0))],{type:'application/pdf'}));link.download='Bayan.pdf';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);break}
+ case 'slot':newSlot();break
+ case 'cancel':if(confirm('إلغاء هذا الموعد؟'))await update({op,slot:id,g:db.slots.find(x=>x.id===id).g});break
+ case 'week':weekOffset+=Number(id);render();break
+ case 'toggle':allGroups=!allGroups;render();break
+ case 'all':document.querySelectorAll('#roll select').forEach(x=>x.value='حاضر');break
+ case 'profile':showProfile(id);break
+ case 'print':window.print();break
+ case 'code':if(confirm('إلغاء رمز الدخول السابق وإصدار رمز جديد؟'))await update({op,id});break
+ case 'exam':modal('إنشاء امتحان','<form id="exam"><label>نوع الامتحان<select name="lesson"><option value="">امتحان نهائي</option>'+lessons().map(l=>'<option value="'+l.id+'" '+(l.id===id?'selected':'')+'>'+esc(l.title)+'</option>').join('')+'</select></label><label>العنوان<input required name="title"></label><label>المدة بالدقائق<input type="number" name="minutes" required min="1" max="240" value="30"></label><div id="questions"></div><div class="actions">'+btn('＋ اختيار','choice')+btn('＋ مقالي','written')+submit('نشر الامتحان')+'</div></form>');question(false);break
+ case 'choice':case 'written':question(op==='written');break
+ case 'remove':b.closest('fieldset').remove();break
+ case 'close':await update({op,exam:id});break
+ case 'monitor':await update({op:'state'});monitor(id);break
+ case 'mark':profile=id;review(exam);break
+ case 'review':review(id);break
+ case 'start':exam=id;if(demo||pupils()[0].exceptions?.[id]==='yes'||pupils()[0].work[id]?.end){await launchExam()}else gate();break
+ }}catch(e){error(e)}finally{b.disabled=false}
+}
+document.onchange=ev=>{let {id,value}=ev.target;if(!value)return;if(id==='grade')g=+value;else if(id==='month')month=value;else if(id==='dt')dt=value;else return;render()}
+document.oninput=ev=>{if(ev.target.closest('#solve'))queueSave();if(ev.target.id==='search')document.querySelectorAll('.line').forEach(x=>x.hidden=!x.textContent.toLowerCase().includes(ev.target.value.trim().toLowerCase()))}
+document.onsubmit=async ev=>{
+ ev.preventDefault();let f=ev.target,data=new FormData(f),b=Object.fromEntries(data),op=f.id||f.className
+ let button=ev.submitter;if(button)button.disabled=true
+ try{
+ if(op==='reveal'){
+ let r=await call({op,id:profile,old:b.old})
+ if(!r.revealed)throw Error('انتهت الجلسة')
+ modal('بيانات الطالب','<p>'+esc(student(profile).name)+' · '+esc(student(profile).username)+'</p><input readonly id="shown" dir="ltr" value="'+esc(r.revealed)+'"><p>سيختفي بعد ٢٠ ثانية. لا تشارك هذه البيانات إلا مع صاحبها.</p>')
+ const field=$('#shown')
+ setTimeout(()=>{field.value='';if(field.isConnected){dlg.close();dlg.innerHTML=''}},20000);return
+ }
+ if(op==='assistant'){b.member=b.member||'';b.permissions=data.getAll('permissions');b.rotate=button.value==='rotate';b.disable=button.value==='disable';if(b.member&&(b.rotate||b.disable)&&!confirm('إلغاء رمز المساعد السابق؟'))return}
+ if(op==='slot'){b.duration=Number(b.duration);b.repeat=Number(b.repeat);weekOffset=Math.floor((Date.parse(b.when.slice(0,10))-weekStart(0))/604800000)}
+ if(op==='task')b.deadline=Date.parse(b.deadline);if(op==='account')b.fee=+b.fee;if(op==='edit'){b.id=profile;b.disabled=!!b.disabled}if(op==='markTask')b.score=+b.score;if(['lesson','task','upload'].includes(op)){let f=b.file;delete b.file;b.review=page===7;if(f?.size){if(f.size>3000000)throw Error('الحد الأقصى ٣ ميجابايت');b.data=await new Promise((resolve,reject)=>{let r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=reject;r.readAsDataURL(f)})}}
+ if(op==='add'){b.names=b.names.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);b.fee=+b.fee}
+ if(op==='pay'){b.id=f.dataset.id;b.amount=+b.amount;b.month=month}
+ if(op==='roll')b={date:dt,values:b}
+ if(op==='note')b.id=profile
+ if(op==='exam'){b.minutes=+b.minutes;b.q=[...f.querySelectorAll('fieldset')].map(x=>({text:x.querySelector('textarea').value,options:[...x.querySelectorAll('input')].map(x=>x.value),key:Number(x.querySelector('select')?.value||0)}))}
+ if(op==='solve'){if(!demo&&!live&&pupils()[0].exceptions?.[exam]!=='yes')throw Error('الكاميرا متوقفة');if(!confirm('تأكيد التسليم؟ لن تستطيع تعديل الإجابات.'))return;clearTimeout(draftTimeout);await saving;op='submit';b={exam,answers:test(exam).q.map((q,i)=>q.options.length?+b['a'+i]:b['a'+i])}}
+ if(op==='gradeForm'){op='grade';b={exam,id:profile,feedback:b.feedback,correct:data.getAll('correct').map(Number)}}
+ await update({...b,op})
+ }catch(e){error(e)}finally{if(button)button.disabled=false}
+}
+update({op:'state'}).catch(e=>app.textContent=e.message)
+
+let weekOffset=0,allGroups=true
+function weekStart(offset){let today=Date.parse(day());return today+(offset*7-(new Date(today).getUTCDay()+1)%7)*86400000}
+function slotText(x){return '<b>'+esc(x.title)+'</b><br>'+grades[x.g]+' · '+(x.target?esc(student(x.target)?.name):'الصف كله')+'<br><time>'+x.when.slice(11)+'</time> · '+x.duration+' دقيقة<br>'+esc(x.place)}
+function calendar(){
+ let start=weekStart(weekOffset),slots=db.slots.filter(x=>allGroups||x.g===g).sort((a,b)=>a.when.localeCompare(b.when))
+ let days=Array.from({length:7},(_,i)=>new Date(start+i*86400000).toISOString().slice(0,10))
+ return card(staff()&&allGroups?'جدول المعلم لكل الصفوف':'جدول '+grades[g],'<div class="actions">'+btn('الأسبوع السابق','week',-1)+btn('الأسبوع التالي','week',1)+(staff()?btn(allGroups?'الصف الحالي فقط':'جميع الصفوف','toggle'):'')+(can('slot')?primary('＋ موعد للصف الحالي','slot'):'')+'</div><p>بتوقيت القاهرة · '+days[0]+' — '+days[6]+'</p><div class="week">'+days.map((date,i)=>'<div class="day '+(date===day()?'today':'')+'"><b>'+['السبت','الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'][i]+'</b><br>'+date.slice(5)+slots.filter(x=>x.when.startsWith(date)).map(x=>'<div class="booking">'+slotText(x)+(can('slot')?btn('إلغاء','cancel',x.id):'')+'</div>').join('')+'</div>').join('')+'</div>')+card('المواعيد المسجلة',list(slots,x=>row(slotText(x),tag(x.when.slice(0,10)))))
+}
+function newSlot(){modal('موعد · '+grades[g],'<form id="slot"><label>اسم الحصة أو المراجعة<input name="title" required></label><label>لمن؟<select name="target"><option value="">الصف بالكامل</option>'+pupils().map(s=>'<option value="'+s.id+'">'+esc(s.name)+'</option>').join('')+'</select></label><label>الموعد بتوقيت القاهرة<input type="datetime-local" required name="when"></label><label>المدة بالدقائق<input type="number" value="60" min="5" max="360" name="duration" required></label><label>عدد الأسابيع شامل أول حصة<input type="number" name="repeat" min="1" max="40" value="1" required></label><label>المكان أو طريقة الحضور<input name="place"></label>'+submit('حفظ الموعد')+'</form>')}
+function assistantSettings(){
+ return card('فريق المساعدين',primary('＋ إضافة مساعد','member')+'<p>لكل مساعد اسم دخول وكلمة مرور وصلاحيات مستقلة. يستطيع المساعد النشط رؤية الأسماء والحضور والمواعيد ومحتوى الصفوف.</p>'+list(db.members||[],m=>row('<b>'+esc(m.username)+'</b><br><small>'+m.permissions.map(k=>permissions[k]).join(' · ')+'</small>',tag(m.disabled?'موقوف':'نشط')+btn('إدارة الحساب','member',m.id))))
+}
+function memberForm(id){
+ const m=db.members?.find(x=>x.id===id)
+ modal(m?'صلاحيات '+m.username:'حساب مساعد جديد','<form id="assistant"><input name="member" type="hidden" value="'+(m?.id||'')+'"><label>اسم المستخدم<input required minlength="3" maxlength="48" name="username" autocomplete="off" value="'+esc(m?.username)+'" '+(m?'readonly':'')+'></label>'+Object.entries(permissions).map(([k,label])=>'<label class="line"><input type="checkbox" name="permissions" value="'+k+'" '+(m?.permissions.includes(k)?'checked':'')+'>'+label+'</label>').join('')+'<div class="actions">'+(m&&!m.disabled?'<button class="primary" value="save">حفظ الصلاحيات</button><button value="disable">إيقاف الحساب</button>':'')+'<button value="rotate">'+(m?'إصدار كلمة مرور جديدة':'إنشاء الحساب وإظهار كلمة المرور')+'</button></div></form>')
+}
+function study(){
+ const p=staff()?null:pupils()[0],tasks=db.tasks.filter(x=>x.g===g),pending=tasks.filter(x=>!p?.submissions?.[x.id]).sort((a,b)=>a.deadline-b.deadline)
+ const done=exams().filter(e=>p?.work[e.id]?.end&&!p.work[e.id].pending)
+ let report=p?card('تقدمي',row('الواجبات المسلّمة',tag((tasks.length-pending.length)+' / '+tasks.length))+row('متوسط الامتحانات المصححة',tag(done.length?Math.round(done.reduce((sum,e)=>sum+p.work[e.id].score/e.q.length,0)*100/done.length)+'٪':'لا نتائج بعد'))+list(done.filter(e=>p.work[e.id].score<e.q.length),e=>row('راجع · '+esc(e.title),tag(status(e,p))))):''
+ return report+card(p?'واجبات لم أسلّمها':'واجبات الصف',list(pending,t=>row(esc(t.title),tag((t.deadline<Date.now()?'انتهى · ':'')+date(t.deadline)))))+card('الامتحانات المفتوحة',list(exams().filter(e=>!e.closed&&!p?.work[e.id]?.end),e=>row(esc(e.title),tag(e.minutes+' دقيقة'))))+card('أهم نقاط الدروس والمراجعات','<p class="muted">مقتطفات من شرح المعلم المكتوب، لا تشمل محتوى الملفات المرفقة.</p>'+list(lessons(),l=>{const lines=[...new Set(l.text.split(/[.؟!،؛\\n]+/).map(x=>x.trim()).filter(Boolean))];const preview=lines.slice(0,3).map(x=>'<li>'+esc(x.slice(0,220))+(x.length>220?'…':'')+'</li>').join('');return '<section class="line"><h3>'+esc(l.title)+'</h3><ul>'+preview+'</ul>'+(l.pdf?btn('تحميل PDF','pdf',l.id):'')+'</section>'}))+btn('طباعة الملخص','print')
+}
+function studentHome(p){
+ let results=exams().filter(e=>p.work[e.id]?.end)
+ let slots=db.slots.filter(s=>s.when.slice(0,10)>=day()).sort((a,b)=>a.when.localeCompare(b.when))
+ return '<div class="hero">'+art+'<div><p>ملفي الدراسي</p><h1>'+esc(p.name)+'</h1><p>'+grades[g]+' · اللغة العربية</p>'+btn('جدولي','nav',8)+btn('ملخص المذاكرة','summary')+'</div></div><div class="cols"><div>'+card('درجاتي وتعليقات المعلم',examList(results))+card('امتحانات متاحة',examList(exams().filter(e=>!e.closed&&!p.work[e.id]?.end)))+'</div><div>'+card('المواعيد القادمة',list(slots.slice(0,4),s=>row(slotText(s),tag(s.when.slice(0,10)))))+card('محتوى صفي',btn('الدروس','nav',4)+btn('المراجعات','nav',7))+'</div></div>'
+}
+function library(reviewMode){
+ return (can('lesson')?card(grades[g],primary(reviewMode?'＋ نشر مراجعة':'＋ نشر درس','lesson')):'')+list(lessons().filter(l=>!!l.review===reviewMode),l=>card(esc(l.title),'<small>'+date(l.at)+'</small><p class="paper">'+esc(l.text)+'</p><div class="actions">'+(l.pdf?primary('تنزيل PDF','pdf',l.id):'')+(l.url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(l.url)+'">المادة الخارجية</a>':'')+(can('grade')?btn('＋ امتحان مرتبط','exam',l.id):'')+'</div>'+examList(exams().filter(e=>e.lesson===l.id))))
+}
+function overview(){
+ let dueMonth=day().slice(0,7)
+ let totals=db.students.reduce((r,s)=>{r.paid+=s.fees?.[dueMonth]||0;r.fee+=s.fee||0;r.here+=Number(s.days[day()]==='حاضر');r.pending+=Object.values(s.work).filter(x=>x.pending).length;return r},{paid:0,fee:0,here:0,pending:0})
+ let summary=card('نظرة عامة · '+dueMonth,row('إجمالي الطلاب',tag(db.students.length)) +row('حضور اليوم',tag(totals.here))+(can('grade')?row('إجابات تنتظر التصحيح',tag(totals.pending)):'')+(can('pay')?row('المحصّل هذا الشهر',tag(totals.paid+' ج.م'))+row('المتبقي هذا الشهر',tag((totals.fee-totals.paid)+' ج.م')):''))
+ return summary+['المرحلة الابتدائية','المرحلة الإعدادية','المرحلة الثانوية'].map((title,j)=>card(title,'<div class="years">'+grades.map((label,i)=>{if((i<6?0:i<9?1:2)!==j)return ''
+ let students=db.students.filter(s=>s.g===i)
+ return '<div class="year"><h3>'+label+'</h3>'+students.length+' / 50 طالبًا<br>الحضور اليوم · '+students.filter(s=>s.days[day()]==='حاضر').length+'<br>'+db.lessons.filter(l=>l.g===i).length+' درس ومراجعة<br>'+btn('فتح الصف','group',i)+'</div>'}).join('')+'</div>')).join('')
+}
+
+function settings(){return (db.isAdmin?card('حساب المعلم',row('Fathalla Omar',primary(db.facultyActive?'تغيير كلمة مرور المعلم':'إنشاء حساب المعلم','faculty'))):'')+card('بيانات حسابي',row('اسم الدخول',db.isAdmin?esc(db.admin):'Fathalla Omar')+'<p>تغيير كلمة المرور ينهي جلسات هذا الحساب.</p><form id="password"><label>كلمة المرور الحالية<input type="password" name="old" required autocomplete="current-password"></label><label>كلمة مرور جديدة · ١٢ حرفًا فأكثر<input type="password" name="password" required minlength="12" maxlength="128" autocomplete="new-password"></label>'+submit('تغيير كلمة المرور وإنهاء الجلسات')+'</form>')}
+function taskList(){
+ return (staff()?card('واجبات '+grades[g],primary('＋ واجب جديد','task')):'')+list(db.tasks.filter(x=>x.g===g),x=>{
+ let sub=pupils()[0]?.submissions?.[x.id]
+ return card(esc(x.title),'<small>آخر موعد · '+date(x.deadline)+'</small><p class="paper">'+esc(x.text)+'</p>'+(x.pdf?btn('تنزيل الواجب','paper',x.id):'')+(staff()?btn('متابعة التسليم والتصحيح','papers',x.id):sub?tag(sub.score===undefined?'تم التسليم':sub.score+' / 100')+btn('ملفي','paper',x.id+':'+pupils()[0].id)+'<p>'+esc(sub.comment)+'</p>':Date.now()<x.deadline?primary('رفع الحل','upload',x.id):tag('انتهى الموعد')))
+ })
+}
+function papers(id){
+ modal('متابعة الواجب',list(pupils(),p=>{let sub=p.submissions?.[id];return row(esc(p.name),sub?btn('تنزيل الحل','paper',id+':'+p.id)+'<form class="markTask"><input name="id" type="hidden" value="'+p.id+'"><input name="task" type="hidden" value="'+id+'"><label>الدرجة من ١٠٠<input type="number" name="score" required min="0" max="100" value="'+esc(sub.score)+'"></label><textarea name="comment" required placeholder="تعليق الطالب">'+esc(sub.comment)+'</textarea>'+submit('إرسال التقييم')+'</form>':tag('لم يسلّم'))}))
+}
+
+let draftTimeout,saving=Promise.resolve(),live=null
+function queueSave(){
+ clearTimeout(draftTimeout);$('#saveState').textContent='جارٍ حفظ الإجابات…'
+ const f=$('#solve'),id=exam
+ draftTimeout=setTimeout(()=>{
+ let data=new FormData(f),answers=test(id).q.map((q,i)=>{let v=data.get('a'+i);return q.options.length?v===null?null:Number(v):v})
+ saving=saving.then(()=>call({op:'draft',exam:id,answers})).then(r=>{if(f===$('#solve'))$('#saveState').textContent=r.saved?'✓ حُفظت الإجابات · لم تُسلّم بعد':'لم يتم الحفظ'}).catch(()=>{if(f===$('#solve'))$('#saveState').textContent='تعذر حفظ المسودة'})
+ },400)
+}
+
+function cameraPanel(sharing){
+ if(demo)return '<p>الكاميرا متاحة في النسخة المتصلة فقط</p>'
+ return '<div class="video"><p id="liveState" role="status"></p><video autoplay muted playsinline hidden></video><canvas hidden width="384" height="256"></canvas>'+btn('إيقاف البث','stopVideo')+(sharing?btn('طلب إذن للإكمال دون كاميرا','ask')+btn('تحقق من الإذن','check')+'<p id="notice"></p>':'')+'</div>'
+}
+function gate(){
+ modal(test(exam).title,'<p>للبدء شارك الفيديو مع المعلم والأدمن'+(db.hasMonitor?' والمساعد المفوّض':'')+'. لا صوت ولا تسجيل داخل المنصة. لا تبدأ قبل موافقة ولي الأمر.</p><p>إيقاف الكاميرا يوقف الحل دون إيقاف المؤقت حتى العودة أو الموافقة على الإعفاء. اطلب الإعفاء قبل البدء إذا لم ترغب بالمشاركة.</p><div class="actions">'+primary('فتح الكاميرا وبدء الامتحان','share')+btn('طلب إعفاء','ask')+btn('تحقق من الإذن','check')+'</div><p id="notice"></p>')
+}
+async function checkPermit(){
+ let r=await call({op:'pulse',exam})
+ if(r.permission==='yes'){if($('#solve')){clearTimeout(draftTimeout);await persistDraft()}stopVideo();await launchExam()}
+ else $('#notice').textContent=r.permission==='no'?'رُفض الطلب':r.permission==='waiting'?'الطلب قيد المراجعة':'لم ترسل طلبًا بعد'
+}
+async function launchExam(){
+ let result=await call({op:'start',exam})
+ if(result.login){stopVideo();dlg.close();db=result;render();return}
+ db=result;solve(exam)
+ if(live){let video=$('video');video.srcObject=live.stream;video.hidden=false;$('#liveState').textContent='● مشاركة الكاميرا نشطة'}
+}
+function persistDraft(){
+ let f=$('#solve');if(!f)return saving
+ let form=new FormData(f),id=exam,answers=test(id).q.map((q,i)=>{let v=form.get('a'+i);return q.options.length?v===null?null:Number(v):v})
+ saving=saving.then(()=>call({op:'draft',exam:id,answers})).catch(()=>{notify('تعذر حفظ المسودة')})
+ return saving
+}
+function stopVideo(){
+ let s=live;live=null
+ if(s){clearTimeout(s.timer);s.stream?.getTracks().forEach(t=>t.stop());s.pcs.forEach(pc=>pc.close());call({op:'endVideo',...s.ids}).catch(()=>{})}
+ const v=$('video'),c=$('canvas')
+ if(v){v.srcObject=null;v.hidden=true}
+ if(c){c.width=c.width;c.hidden=true}
+ if($('#liveState'))$('#liveState').textContent='الكاميرا متوقفة'
+}
+function pauseExam(){
+ stopVideo()
+ if($('#solve')){clearTimeout(draftTimeout);persistDraft();gate()}
+}
+dlg.addEventListener('close',()=>{if(!dlg.open){clearTimeout(draftTimeout);if($('#solve'))persistDraft();stopVideo();dlg.innerHTML=''}})
+window.addEventListener('pagehide',()=>stopVideo())
+function session(id){
+ stopVideo()
+ return live={ids:{exam,id},pcs:new Map(),seq:0}
+}
+async function describe(pc,desc){
+ await pc.setLocalDescription(desc)
+ if(pc.iceGatheringState!=='complete')await new Promise(resolve=>{pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='complete')resolve()};setTimeout(resolve,4000)})
+ return pc.localDescription.sdp
+}
+async function offer(s,viewer){
+ const pc=new RTCPeerConnection()
+ s.pcs.set(viewer,pc)
+ pc.addTrack(s.stream.getVideoTracks()[0],s.stream)
+ const sdp=await describe(pc,await pc.createOffer())
+ if(live!==s)return
+ pc.ticket=(await call({op:'offer',...s.ids,sdp,viewer})).nonce
+}
+async function frame(s){
+ let c=s.canvas
+ c.getContext('2d').drawImage(s.input,0,0,c.width,c.height)
+ return call({op:'frame',...s.ids,frame:c.toDataURL('image/jpeg',.52)})
+}
+async function beginCamera(){
+ const s=session()
+ try{
+ let stream=await navigator.mediaDevices.getUserMedia({video:{width:384,height:256},audio:false})
+ if(live!==s||!dlg.open){stream.getTracks().forEach(t=>t.stop());return}
+ s.stream=stream
+ stream.getVideoTracks()[0].onended=()=>{if(live===s)pauseExam()}
+ $('#notice').textContent='● الكاميرا تعمل · جارٍ بدء الامتحان'
+ if(db.localVideo){
+ s.input=document.createElement('video');s.input.muted=true;s.input.srcObject=stream;await s.input.play()
+ s.canvas=document.createElement('canvas');s.canvas.width=384;s.canvas.height=256
+ await frame(s)
+ }else for(let role of db.hasMonitor?['F','T','A']:['F','T'])await offer(s,role)
+ if(live!==s)return
+ await saving;await launchExam()
+ if(live===s)poll(s)
+ }catch(e){if(live===s)stopVideo();throw Error('تعذّر البدء. تحقق من إذن الكاميرا والاتصال أو اطلب إعفاءً.')}
+}
+async function watch(id){
+ if(demo)return
+ const s=session(id)
+ $('#liveState').textContent='جارٍ الاتصال…'
+ if(!db.localVideo){
+ try{
+ let r=await call({op:'signal',...s.ids})
+ if(!r.offer||live!==s)throw Error()
+ const pc=new RTCPeerConnection();s.pcs.set('watch',pc);pc.ticket=r.nonce
+ pc.ontrack=ev=>{if(live===s){$('video').srcObject=ev.streams[0];$('video').hidden=false}}
+ await pc.setRemoteDescription({type:'offer',sdp:r.offer})
+ await call({op:'answer',...s.ids,sdp:await describe(pc,await pc.createAnswer()),nonce:r.nonce})
+ }catch{if(live===s)stopVideo();throw Error('لا توجد مشاركة متاحة')}
+ }
+ poll(s)
+}
+async function poll(s){
+ if(live!==s)return
+ const id=s.ids.id
+ try{
+ let viewers=[]
+ if(!id&&(!s.stream.active||s.stream.getVideoTracks()[0].muted))throw Error()
+ if(db.localVideo){
+ let r=id?await call({op:'watch',...s.ids}):await frame(s)
+ if(live!==s)return
+ if(id){
+ if(!r.frame)throw Error()
+ let bitmap=await createImageBitmap(await (await fetchImage(r.frame)).blob())
+ if(live!==s){bitmap.close();return}
+ let c=$('canvas');c.hidden=false;c.getContext('2d').drawImage(bitmap,0,0);bitmap.close()
+ }else{if(!r.viewers)throw Error();viewers=r.viewers}
+ }else{
+ for(let [role,pc] of s.pcs){
+ const r=await call({op:'signal',...s.ids,viewer:role})
+ if(live!==s)return
+ if(!r.nonce||r.nonce!==pc.ticket){
+ if(id)throw Error()
+ pc.close();s.pcs.delete(role)
+ if(role!=='A')await offer(s,role)
+ continue
+ }
+ if(!id&&r.answer&&!pc.remoteDescription)await pc.setRemoteDescription({type:'answer',sdp:r.answer})
+ if(pc.connectionState==='connected')viewers.push(({F:'Fathalla Omar',T:'Moustafa Fathalla',A:'المساعد'})[role])
+ }
+ }
+ if(live!==s)return
+ $('#liveState').textContent=id?(db.localVideo||$('video').videoWidth?'● مباشر · ':'في انتظار الصورة · ')+student(id).name:'● مشاركة الكاميرا نشطة · '+(viewers.join('، ')||'لا مشاهدين حاليًا')
+ s.timer=setTimeout(()=>poll(s),db.localVideo?430:2500)
+ }catch{if(live===s){pauseExam();if($('#liveState'))$('#liveState').textContent='البث غير متاح'}}
+}
+function fetchImage(data){return new Response(Uint8Array.from(atob(data.split(',')[1]),x=>x.charCodeAt(0)),{headers:{'Content-Type':'image/jpeg'}})}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&$('#shown')){dlg.close();dlg.innerHTML=''}})

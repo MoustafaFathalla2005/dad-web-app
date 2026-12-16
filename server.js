@@ -1,0 +1,33 @@
+import http from 'node:http'
+import fs from 'node:fs'
+import {DatabaseSync} from 'node:sqlite'
+import {randomBytes,createHash} from 'node:crypto'
+import handler,{useLocal} from './api/school.js'
+if(fs.existsSync('.env.local'))process.loadEnvFile('.env.local')
+if(!process.env.BAYAN_KEY){
+ if(!fs.existsSync('vault.local'))fs.writeFileSync('vault.local',randomBytes(32).toString('hex'),{mode:0o600})
+ process.env.BAYAN_VAULT_KEY=fs.readFileSync('vault.local','utf8').trim()
+ const file='teacher.local'
+ if(!fs.existsSync(file))fs.writeFileSync(file,randomBytes(18).toString('base64url'),{mode:0o600})
+ process.env.BAYAN_TEACHER_HASH=createHash('sha256').update(fs.readFileSync(file,'utf8').trim()).digest('hex')
+ process.env.BAYAN_SECRET=randomBytes(32).toString('hex')
+ let sql=new DatabaseSync('bayan.sqlite')
+ sql.exec("PRAGMA journal_mode=WAL;CREATE TABLE IF NOT EXISTS school(id INTEGER PRIMARY KEY,v INTEGER,body TEXT);INSERT OR IGNORE INTO school VALUES(1,0,'')")
+ useLocal(sql)
+}else if(!process.env.BAYAN_SECRET||!process.env.BAYAN_TEACHER_HASH)throw Error('Missing cloud configuration')
+http.createServer(async(req,res)=>{
+ try{
+ let path=req.url.split('?')[0]
+ res.setHeader('X-Content-Type-Options','nosniff')
+ res.setHeader('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+ if(path==='/api/school'){
+ let body='';req.setEncoding('utf8');for await(let part of req){body+=part;if(body.length>4200000){res.writeHead(413).end();return}}
+ req.body=JSON.parse(body||'{}');return handler(req,res)
+ }
+ if(path==='/')path='/index.html'
+ if(!/^\/[a-zA-Z0-9.-]+\.(html|css|js|woff2)$/.test(path))throw Error()
+ const data=fs.readFileSync('public'+path)
+ res.setHeader('Content-Type',({html:'text/html',css:'text/css',js:'text/javascript',woff2:'font/woff2'})[path.split('.').pop()])
+ res.end(data)
+ }catch{res.writeHead(404).end()}
+}).listen(Number(process.env.PORT||3210),'127.0.0.1',()=>console.log('http://127.0.0.1:3210'))
