@@ -18,6 +18,7 @@ if(!process.env.BAYAN_KEY){
 http.createServer(async(req,res)=>{
  try{
  let path=req.url.split('?')[0]
+ res.setHeader('Cache-Control','private, no-store, max-age=0')
  res.setHeader('X-Content-Type-Options','nosniff')
  res.setHeader('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
  if(path==='/api/school'){

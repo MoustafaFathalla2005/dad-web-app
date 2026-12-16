@@ -12,11 +12,11 @@ test('admin creates teacher and two independent assistants; access persists and 
  db.exec("create table school(id int primary key,v int,body text);insert into school values(1,0,'')")
  useLocal(db)
  function agent(){
- let cookie=''
+ let cookie='',binding=randomBytes(32).toString('hex')
  return async (op,args={},status=200)=>{
  let result
  const res={setHeader(k,v){if(k==='Set-Cookie')cookie=v.split(';')[0]},end(v){result=JSON.parse(v)}}
- await handler({method:'POST',socket:{remoteAddress:'local'},headers:{cookie,'content-type':'application/json','x-bayan':'1'},body:{op,g:6,...args}},res)
+ await handler({method:'POST',socket:{remoteAddress:'local'},headers:{cookie,'content-type':'application/json','x-bayan':'1','x-bayan-page':binding},body:{op,g:6,...args}},res)
  assert.equal(res.statusCode,status,result?.error)
  return result
  }}

@@ -48,7 +48,7 @@ try{
 }finally{server.close();await db.close()}
 }else{
  const msg=await new Promise(r=>process.once('message',r))
- users=msg.users
+ users=msg.users.map(x=>({...x,binding:randomBytes(32).toString('hex')}))
  const port=msg.port
  const errors={}
  async function burst(op){
@@ -57,7 +57,7 @@ try{
  const results=await Promise.all(users.map(u=>new Promise(resolve=>{
   const t=performance.now()
   peak=Math.max(peak,++active)
-  const req=request({host:'127.0.0.1',port,agent:false,method:'POST',path:'/api/school',headers:{'content-type':'application/json','x-bayan':'1',cookie:u.cookie||''}},res=>{
+  const req=request({host:'127.0.0.1',port,agent:false,method:'POST',path:'/api/school',headers:{'content-type':'application/json','x-bayan':'1','x-bayan-page':u.binding,cookie:u.cookie||''}},res=>{
    let s=''
    res.on('data',c=>s+=c)
    res.on('end',()=>{

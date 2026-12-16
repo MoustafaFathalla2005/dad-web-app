@@ -28,6 +28,13 @@ function example(){
  act(demo,'T',{op:'lesson',g:6,title:'النحو · الجملة الاسمية',text:'تتكون الجملة الاسمية من مبتدأ وخبر. في «العلمُ نورٌ» المبتدأ هو العلم، والخبر هو نور. اكتب ثلاث جمل على النمط نفسه.'})
  act(demo,'T',{op:'slot',g:6,title:'حصة النحو',when:day()+'T17:00',duration:60,place:'القاعة الأولى'});act(demo,'T',{op:'exam',lesson:demo.lessons[0].id,g:6,title:'تدريب على المبتدأ والخبر',minutes:15,q:[{text:'حدّد الخبر في «الشمس مشرقة»',options:['الشمس','مشرقة','السماء','اليوم'],key:1},{text:'اكتب جملة اسمية من إنشائك.',options:[]}]})
 }
+let pageBinding='',leaving=false
+function changeLoginRole(role){
+ const box=$('#credentials')
+ box.replaceChildren()
+ if(!role)return
+ box.innerHTML='<label>اسم المستخدم<input name="username" required autocomplete="username" maxlength="48"></label><label>كلمة المرور<input type="password" required name="code" dir="ltr" autocomplete="current-password"></label>'+submit('تسجيل الدخول')+'<p role="alert" class="error" id="loginError"></p>'
+}
 async function call(b){
  if(demo){
  finishDue(demo)
@@ -37,9 +44,14 @@ async function call(b){
  else if(b.op==='pdf')return {data:demoFiles[b.lesson||b.task+(b.id?':'+b.id:'')]};else if(b.op!=='state'){let temp=structuredClone(demo);act(temp,user,{...b,pdfServer:b.data?'demo':''});if(b.data)demoFiles[b.op==='lesson'?temp.lessons[0].id:b.op==='task'?temp.tasks[0].id:b.task+':'+user]=b.data;demo=temp;if(b.op==='draft')return {saved:true};if(b.op==='account')return {...view(demo,user),code:'DEMO-'+crypto.randomUUID().slice(0,8)}}
  return user?view(demo,user):{login:true}
  }
- const r=await fetch('/api/school',{signal:AbortSignal.timeout(b.data?60000:18000),method:'POST',headers:{'Content-Type':'application/json','X-Bayan':'1'},body:JSON.stringify(db?.assistant?{context:db.context,...b}:b)})
+ if(b.op==='login')pageBinding=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('')
+ if(!pageBinding)return {login:true}
+ const binding=pageBinding
+ const r=await fetch('/api/school',{cache:'no-store',keepalive:leaving&&['draft','endVideo'].includes(b.op),signal:AbortSignal.timeout(b.data?60000:18000),method:'POST',headers:{'Content-Type':'application/json','X-Bayan':'1','X-Bayan-Page':binding},body:JSON.stringify(db?.assistant?{context:db.context,...b}:b)})
  if(!r.headers.get('content-type')?.includes('application/json'))throw Error('الخادم غير متاح حاليًا. أعد المحاولة.')
  const x=await r.json()
+ if(leaving||binding!==pageBinding)throw Error('انتهت الصفحة')
+ if(x.login&&b.op!=='login')pageBinding=''
  if(x.demo){example();return {login:true}}
  if(x.error)throw Error(x.error==='رمز الدخول غير صحيح'?'راجع نوع الحساب واسم المستخدم وكلمة المرور.':x.error)
  return x
@@ -50,7 +62,7 @@ const can=op=>(db.teacher&&(op!=='pay'||db.billing))||db.assistant&&allowed(db,o
 const visible=i=>i===16?db.isAdmin:i===17?!db.assistant||can('grade'):i===18?db.teacher:i===19?true:db.isAdmin?![6,10,15].includes(i):db.faculty?(i===5?db.billing:i===15?true:![6,9,10,13,14].includes(i)):db.assistant?[0,1,2,4,7,8,11].includes(i)||i===3&&can('monitor')||[3,12].includes(i)&&can('grade')||i===5&&can('pay'):[0,3,4,7,8,10,12].includes(i)
 function render(){
  const banner=demo?'<div class="demo">نسخة تجريبية ببيانات وهمية · التحديث يمسح التغييرات · لا تدخل بيانات حقيقية</div>':''
- if(db.login){app.innerHTML=banner+`<main><div class="login"><div class="hero">${art}<div>${brand}<h1>مساحتك للغة العربية</h1><p>من أول حرف إلى آخر امتحان</p></div></div><form id="login"><h1>أهلًا بك</h1><p class="muted">منصة المعلم والطلاب</p>${demo?btn('جرّب لوحة الأدمن','demo','admin')+primary('جرّب لوحة المعلم','demo','teacher')+btn('جرّب لوحة المساعد','demo','assistant')+btn('جرّب حساب الطالب','demo','student'):'<label>تسجيل الدخول بصفة<select name="role"><option value="T">الأدمن</option><option value="F">المعلم</option><option value="A">المساعد</option><option value="S">الطالب</option><option value="P">ولي الأمر</option></select></label><label>اسم المستخدم<input name="username" required autocomplete="username" maxlength="48"></label><label>كلمة المرور<input type="password" required name="code" dir="ltr" autocomplete="current-password"></label>'+submit('تسجيل الدخول')+'<p role="alert" class="error" id="loginError"></p><p><small>'+(location.hostname==='127.0.0.1'||location.hostname==='localhost'?'نسخة محلية · الحسابات والبيانات منفصلة عن الموقع العام.':'الطلاب يحصلون على بيانات الدخول من المعلم.')+'</small></p>'}</form></div></main>`;return}
+ if(db.login){app.innerHTML=banner+`<main><div class="login"><div class="hero">${art}<div>${brand}<h1>مساحتك للغة العربية</h1><p>من أول حرف إلى آخر امتحان</p></div></div><form id="login" autocomplete="off"><h1>أهلًا بك</h1><p class="muted">منصة المعلم والطلاب</p>${demo?btn('جرّب لوحة الأدمن','demo','admin')+primary('جرّب لوحة المعلم','demo','teacher')+btn('جرّب لوحة المساعد','demo','assistant')+btn('جرّب حساب الطالب','demo','student'):'<label>تسجيل الدخول بصفة<select name="role" autocomplete="off" required><option value="" selected disabled>اختر نوع الحساب</option><option value="T">الأدمن</option><option value="F">المعلم</option><option value="A">المساعد</option><option value="S">الطالب</option><option value="P">ولي الأمر</option></select></label><div id="credentials"></div><p><small>'+(location.hostname==='127.0.0.1'||location.hostname==='localhost'?'نسخة محلية · الحسابات والبيانات منفصلة عن الموقع العام.':'الطلاب يحصلون على بيانات الدخول من المعلم.')+'</small></p>'}</form></div></main>`;return}
  if(db.guardian){familyHome();return}
  if(staff()&&!db.levels.length){app.innerHTML='<main>'+bell()+contextPicker()+card('لا توجد صفوف مسندة حاليًا','<p>راجع المسؤول لتحديد الصفوف المسموحة.</p>'+btn('تحديث','refresh')+btn('خروج','logout'))+'</main>';return}
  if(!db.levels.includes(g))g=db.levels[0]
@@ -153,6 +165,7 @@ async function update(b){
  if(db.code)modal(b.op==='guardian'?'كلمة مرور ولي الأمر':['faculty','instructor'].includes(b.op)?'كلمة مرور المعلم':b.op==='assistant'?'كلمة مرور المساعد':'كلمة مرور الطالب','اسم الدخول · '+esc(b.op==='faculty'?'Fathalla Omar':b.username||student(b.id)?.username||'')+'<br>انسخه الآن وسلمه لصاحب الحساب فقط. الرمز السابق لم يعد صالحًا.<input readonly dir="ltr" value="'+esc(db.code)+'">')
  else if(b.op==='password'&&db.login)notify('تم تغيير كلمة المرور. سجّل الدخول بالكلمة الجديدة.')
  else if(!db.login&& !['login','state','start'].includes(b.op))notify('تم الحفظ')
+ delete db.code
 }
 function error(e){
  const message=e.name==='TimeoutError'?'استغرق الاتصال وقتًا طويلًا. تحقق من الإنترنت ثم حاول مجددًا.':e.message==='Failed to fetch'?'تعذر الاتصال بالخادم. حاول مجددًا.':e.message
@@ -247,6 +260,7 @@ document.onclick=async ev=>{
  }}catch(e){error(e)}finally{b.disabled=false}
 }
 document.onchange=ev=>{let {id,value}=ev.target
+ if(ev.target.matches('#login [name=role]')){changeLoginRole(value);return}
  if(id==='questionType'){$('#questions').innerHTML='';question(value==='essay');$('#questions [data-op=remove]').remove();return}
  if(ev.target.closest('#pick')||id==='bankLevel'||id==='bankTerm'){if($('#pick'))filterPick();else filterBank();return}
  if(id==='batchPicker'){batchId=value;render();return}if(id==='activeTeacher'){batchId='';page=0;ev.target.disabled=true;update({op:'state',context:value}).catch(e=>{error(e);render()});return}if(!value)return;if(id==='grade')g=+value;else if(id==='month')month=value;else if(id==='dt')dt=value;else return;render()}
@@ -305,7 +319,9 @@ document.onsubmit=async ev=>{
  if(!db.login&&op==='cohort'){batchId=b.batch||db.groups.at(-1).id;render()}
  }catch(e){error(e)}finally{if(button){button.disabled=false;button.textContent=label}}
 }
-update({op:'state'}).catch(e=>app.textContent=e.message)
+// Never restore an authenticated view on navigation, even with a matching cookie.
+db={login:true}
+render()
 
 let weekOffset=0,allGroups=true
 function weekStart(offset){let today=Date.parse(day());return today+(offset*7-(new Date(today).getUTCDay()+1)%7)*86400000}
@@ -463,7 +479,23 @@ function pauseExam(){
  if($('#solve')){clearTimeout(draftTimeout);persistDraft();gate()}
 }
 dlg.addEventListener('close',()=>{if(!dlg.open){clearTimeout(draftTimeout);if($('#solve'))persistDraft();stopVideo();dlg.innerHTML=''}})
-window.addEventListener('pagehide',()=>stopVideo())
+window.addEventListener('pagehide',()=>{
+ leaving=true
+ const form=$('#solve')
+ clearTimeout(draftTimeout)
+ if(form&&db&&!db.login&&pageBinding&&!form.querySelector('fieldset')?.disabled){
+  const data=new FormData(form)
+  const answers=test(exam).q.map((q,i)=>{const value=data.get('a'+i);return q.options.length?(value===null?null:Number(value)):value})
+  call({op:'draft',exam,answers}).catch(()=>{})
+ }
+ stopVideo()
+ pageBinding='';db={login:true};chosenChild='';batchId='';profile=null;exam=null;user=null
+ dlg.close();dlg.replaceChildren();app.replaceChildren()
+})
+window.addEventListener('pageshow',ev=>{
+ if(ev.persisted){location.reload();return}
+ if(db?.login&&$('#login')){$('#login').reset();$('#credentials')?.replaceChildren()}
+})
 function session(id){
  stopVideo()
  return live={ids:{exam,id},pcs:new Map(),seq:0}

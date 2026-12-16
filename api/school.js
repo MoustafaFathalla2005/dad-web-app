@@ -46,7 +46,10 @@ export default async function handler(req,res){
  const b=req.body
  if(!b||JSON.stringify(b).length>4200000)return send({error:'حجم الطلب غير مناسب'},400)
  const cookie=(value,age)=>res.setHeader('Set-Cookie','bayan='+value+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+age+(local?'':'; Secure'))
- if(b.op==='logout'){cookie('',0);return send({login:true})}
+ // The page creates a new random binding on each sign-in and never persists it.
+ const pageBinding=req.headers['x-bayan-page']
+ if(typeof pageBinding!=='string'||!/^[a-f0-9]{64}$/.test(pageBinding))return send({login:true},401)
+ const signed=value=>mac(value+'.'+pageBinding)
  let [u,until,sig]=((req.headers.cookie||'').match(/(?:^|; *)bayan=([^;]+)/)?.[1]||'').split('.')
  const login=b.op==='login'
  if(login||b.op==='reveal'||b.op==='password'){
@@ -56,7 +59,8 @@ export default async function handler(req,res){
  if(a.length>=15)return send({error:'حاول بعد دقيقة'},429)
  attempts.set(ip,[...a,now])
  }
- if(!login&&!(Number(until)>Date.now()&&sig===mac(u+'.'+until)))return send({login:true},401)
+ if(!login&&!(Number(until)>Date.now()&&sig===signed(u+'.'+until)))return send({login:true},401)
+ if(b.op==='logout'){cookie('',0);return send({login:true})}
  const principal=u
  for(let retry=0;retry<8;retry++){
  u=principal
@@ -153,7 +157,7 @@ export default async function handler(req,res){
  }
  return send({inbox:inbox(db,u)})
  }
- if(login){const revoked=guardian?.revoked??instructor?.revoked??member?.revoked??(u==='T'?db.adminRevoked:u==='F'?db.facultyRevoked:u==='A'?db.assistantRevoked:student?.revoked);let x=(instructor?'F:'+instructor.id:member?'A:'+member.id:u)+'.'+Math.max(Date.now()+28800000,(revoked||0)+1);cookie(x+'.'+mac(x),28800)}
+ if(login){const revoked=guardian?.revoked??instructor?.revoked??member?.revoked??(u==='T'?db.adminRevoked:u==='F'?db.facultyRevoked:u==='A'?db.assistantRevoked:student?.revoked);let x=(instructor?'F:'+instructor.id:member?'A:'+member.id:u)+'.'+Math.max(Date.now()+28800000,(revoked||0)+1);cookie(x+'.'+signed(x),28800)}
  if(guardian){
  if(!login&&b.op!=='state')return send({error:'حساب متابعة فقط'},403)
  return send(guardianView(db,u))

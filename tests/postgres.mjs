@@ -54,7 +54,7 @@ try{
  const code=randomUUID(),id=randomUUID()
  const sample={...obj,students:[{id,g:0,work:{e0:{start:Date.now()}},username:'example',hash:createHash('sha256').update(code).digest('hex')}]}
  assert((await db.query('select public.bayan_save(607,$1) ok',[JSON.stringify(sample)])).rows[0].ok)
- let cookie=''
+ let cookie='',binding=randomBytes(32).toString('hex')
  globalThis.fetch=async(url,opts)=>{
   const rpc=url.split('/').pop(),input=JSON.parse(opts.body)
   assert(['bayan_read','bayan_attempt','bayan_save_answer'].includes(rpc))
@@ -66,7 +66,7 @@ try{
  async function post(body){
   let value
   const res={setHeader(k,v){if(k==='Set-Cookie')cookie=v.split(';')[0]},end(x){value=JSON.parse(x)}}
-  await handler({method:'POST',headers:{'content-type':'application/json','x-bayan':'1',cookie},body},res)
+  await handler({method:'POST',headers:{'content-type':'application/json','x-bayan':'1','x-bayan-page':binding,cookie},body},res)
   assert.equal(res.statusCode,200)
   return value
  }
