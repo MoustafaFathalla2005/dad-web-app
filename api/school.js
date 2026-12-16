@@ -1,6 +1,6 @@
 import {promisify} from "node:util"
 import {createCipheriv,createDecipheriv,scrypt,randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto'
-import {inbox,markSeen,act,view,empty,allowed,cleanName,teachingScope,linksOf,roster} from '../public/core.js'
+import {finishDue,inbox,markSeen,act,view,empty,allowed,cleanName,teachingScope,linksOf,roster} from '../public/core.js'
 const derive=promisify(scrypt)
 const env=process.env
 const strong=async (v,salt)=>Buffer.from(await derive(v,salt,32,{N:32768,maxmem:64*1024*1024})).toString('hex')
@@ -60,7 +60,10 @@ export default async function handler(req,res){
  const principal=u
  for(let retry=0;retry<8;retry++){
  u=principal
- let row=await read(),db=row.body?JSON.parse(row.body):empty(),code
+ const targeted=!local&&b.op==='draft'&&/^[a-f0-9-]{36}$/.test(u)&&typeof b.exam==='string'
+ let row=targeted?await rpc('attempt',{student_in:u,exam_in:b.exam}):await read()
+ if(!row)return send({error:'المحاولة غير متاحة'},400)
+ let db=row.body?JSON.parse(row.body):empty(),code
  let member,instructor
  if(!login&&u?.startsWith('F:')){
  instructor=db.teachers?.find(x=>x.id===u.slice(2))
@@ -111,6 +114,10 @@ export default async function handler(req,res){
  let student=db.students.find(s=>s.id===u)
  if(u==='A'&&!member&&(!db.assistantHash||!login&&Number(until)<=db.assistantRevoked))return send({login:true},401)
  if(!manager&&u!=='A'&&(!student||student.disabled||!login&&Number(until)<=student.revoked))return send({login:true},401)
+ if(!targeted&&['login','state','start','submit','inbox'].includes(b.op)&&finishDue(db)){
+ if(!await write(row.v,JSON.stringify(db)))continue
+ row.v++
+ }
  if(b.op==='inbox'||b.op==='seen'){
  if(b.op==='seen'){
  try{markSeen(db,u,b.seq)}catch{return send({error:'حدّث الإشعارات'},400)}
@@ -219,7 +226,7 @@ export default async function handler(req,res){
  if(u!=='T'||db.primary?.disabled)return send({error:'استخدم إدارة المعلمين'},403)
  code=token();db.facultyHash=hash(code);delete db.facultySalt;db.facultyRevoked=Date.now()+28800000
  if(!await write(row.v,JSON.stringify(db)))continue
- return send({...view(db,u),localVideo:!!local,code})
+ return send({...view(db,u),serverNow:Date.now(),localVideo:!!local,code})
  }
  if(b.op==='password'){
  if(!manager||typeof b.password!=='string'||b.password.trim().length<12||b.password.length>128)return send({error:'اختر كلمة مرور من ١٢ حرفًا على الأقل'},400)
@@ -240,6 +247,8 @@ export default async function handler(req,res){
  }
  try{
  if(b.op==='code'){b.hash=await issue()}
+ const attempt=targeted?student?.work?.[b.exam]:null
+ const previous=attempt?.draft??null
  act(db,u,b)
  if(b.op==='account'||b.op==='code'){
  const owner=b.op==='account'?db.students.at(-1):db.students.find(s=>s.id===b.id)
@@ -251,14 +260,18 @@ export default async function handler(req,res){
  }
  if(b.op==='code'&&code)db.students.find(s=>s.id===b.id).revoked=Date.now()+28800000
  }catch(e){return send({error:/^[ء-ي]/.test(e.message)?e.message:'بيانات غير صالحة'},400)}
- if(b.op==='draft'){if(!await write(row.v,JSON.stringify(db)))continue;return send({saved:true})}
+ if(b.op==='draft'){
+ const saved=targeted?await rpc('save_answer',{student_in:u,exam_in:b.exam,answers_in:b.answers,until_in:Number(until),start_in:attempt.start,previous_in:previous}):await write(row.v,JSON.stringify(db))
+ if(!saved)continue
+ return send({saved:true})
+ }
  if(b.pdfServer){
  if(local)local.prepare('insert into files values(?,?)').run(b.pdfServer,b.data)
  else await rpc('file_add',{file_id:b.pdfServer,file_data:b.data})
  }
  if(!await write(row.v,JSON.stringify(db)))continue
  }
- return send({...view(db,u),localVideo:!!local,code})
+ return send({...view(db,u),serverNow:Date.now(),localVideo:!!local,code})
  }
  send({error:'تحديث متزامن، أعد المحاولة'},409)
  }catch{send({error:'تعذر الاتصال بقاعدة البيانات'},503)}

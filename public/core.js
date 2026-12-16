@@ -72,7 +72,7 @@ export function act(db,user,b){
  check(!t&&e&&e.g===p.g&&!e.closed,'الامتحان غير متاح')
  let a=p.work[e.id]
  if(b.op==='start'){if(!a){p.work[e.id]={start:now};log('بدأ '+e.title)}return}
- check(a&&!a.end&&now<=a.start+e.minutes*60000,'انتهى الوقت أو تم التسليم')
+ check(a&&!a.end&&now<a.start+e.minutes*60000,'انتهى الوقت أو تم التسليم')
  check(Array.isArray(b.answers)&&b.answers.length===e.q.length)
  if(b.op==='draft'){
  check(b.answers.every((v,i)=>e.q[i].options.length?v===null||Number.isInteger(v)&&v>=0&&v<4:typeof v==='string'&&v.length<=1200))
@@ -283,4 +283,24 @@ export function markSeen(db,u,seq){
  check(inbox(db,u).some(x=>x.seq===seq))
  db.seen??={}
  db.seen[key]=Math.max(db.seen[key]||0,seq)
+}
+
+// Same deadline and grading rules as the scheduled PostgreSQL finalizer.
+export function finishDue(db,now=Date.now()){
+ const exams=new Map(db.exams.map(e=>[e.id,e]))
+ let count=0
+ for(const p of db.students)for(const [id,a] of Object.entries(p.work||{})){
+  const e=exams.get(id)
+  if(!e||a.end)continue
+  const deadline=a.start+60000*e.minutes
+  if(now<deadline)continue
+  const answers=e.q.map((q,i)=>a.draft?.[i]??(q.options.length?null:''))
+  const score=e.q.filter((q,i)=>q.options.length&&answers[i]===q.key).length
+  Object.assign(a,{answers,score,auto:true,end:deadline,pending:e.q.some(q=>!q.options.length)})
+  delete a.draft
+  db.events.unshift({seq:db.sequence=(db.sequence||0)+1,actor:'الطالب',role:'S',owner:e.owner||'F',s:p.id,g:e.g,kind:'submit',at:deadline,label:'تسليم تلقائي · '+e.title})
+  for(const role of ['T','F','A'])if(db.channels)delete db.channels[id+p.id+role]
+  count++
+ }
+ return count
 }

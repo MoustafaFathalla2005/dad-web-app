@@ -1,4 +1,4 @@
-import {permissions,allowed,act,view,day,empty,grades} from './core.js'
+import {finishDue,permissions,allowed,act,view,day,empty,grades} from './core.js'
 const $=s=>document.querySelector(s),app=$('#app'),dlg=$('dialog')
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 const date=x=>new Date(x).toLocaleString('ar-EG',{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Cairo'})
@@ -28,6 +28,7 @@ function example(){
 }
 async function call(b){
  if(demo){
+ finishDue(demo)
  if(b.op==='logout')user=null
  else if(b.op==='login'){user=b.code==='teacher'?'F':b.code==='admin'?'T':b.code==='assistant'?'A':b.code==='student'?demo.students[0].id:null;if(!user)throw Error('اختر حساب التجربة')}
  else if(['password','faculty'].includes(b.op))throw Error('متاح للحساب الفعلي فقط');else if(b.op==='code'||b.op==='assistant'&&b.rotate)throw Error('إصدار الرموز متاح في النسخة المتصلة فقط')
@@ -49,7 +50,7 @@ function render(){
  const banner=demo?'<div class="demo">نسخة تجريبية ببيانات وهمية · التحديث يمسح التغييرات · لا تدخل بيانات حقيقية</div>':''
  if(db.login){app.innerHTML=banner+`<main><div class="login"><div class="hero">${art}<div>${brand}<h1>مساحتك للغة العربية</h1><p>من أول حرف إلى آخر امتحان</p></div></div><form id="login"><h1>أهلًا بك</h1><p class="muted">منصة المعلم والطلاب</p>${demo?btn('جرّب لوحة الأدمن','demo','admin')+primary('جرّب لوحة المعلم','demo','teacher')+btn('جرّب لوحة المساعد','demo','assistant')+btn('جرّب حساب الطالب','demo','student'):'<label>تسجيل الدخول بصفة<select name="role"><option value="T">الأدمن</option><option value="F">المعلم</option><option value="A">المساعد</option><option value="S">الطالب</option></select></label><label>اسم المستخدم<input name="username" required autocomplete="username" maxlength="48"></label><label>كلمة المرور<input type="password" required name="code" dir="ltr" autocomplete="current-password"></label>'+submit('تسجيل الدخول')+'<p role="alert" class="error" id="loginError"></p><p><small>'+(location.hostname==='127.0.0.1'||location.hostname==='localhost'?'نسخة محلية · الحسابات والبيانات منفصلة عن الموقع العام.':'الطلاب يحصلون على بيانات الدخول من المعلم.')+'</small></p>'}</form></div></main>`;return}
  if(staff()&&!db.levels.length){app.innerHTML='<main>'+bell()+contextPicker()+card('لا توجد صفوف مسندة حاليًا','<p>راجع المسؤول لتحديد الصفوف المسموحة.</p>'+btn('تحديث','refresh')+btn('خروج','logout'))+'</main>';return}
- if(staff()&&!db.levels.includes(g))g=db.levels[0]
+ if(!db.levels.includes(g))g=db.levels[0]
  if(!visible(page))page=0;let t=staff(),a=pupils(),p=a[0],total=a.reduce((n,s)=>n+(s.fees?.[month]||0),0),due=a.reduce((n,s)=>n+(s.fee||0),0),present=a.filter(s=>s.days?.[day()]==='حاضر').length
  let stat=(i,l,v)=>'<div class="stat">'+icon(i)+l+'<strong>'+v+'</strong></div>'
  let events=db.events.filter(x=>x.g===g)
@@ -83,7 +84,28 @@ function monitor(id){
 }
 function review(id){
  exam=id;let e=test(id),s=staff()?student(profile):pupils()[0],a=s.work[id]
- modal(e.title,'<form id="gradeForm">'+esc(s.name)+' · '+tag(status(e,s))+e.q.map((q,i)=>'<fieldset><legend>'+esc(q.text)+'</legend>'+esc(q.options.length?q.options[a.answers[i]]:a.answers[i])+(staff()?q.options.length?'<p>الصواب · '+esc(q.options[q.key])+'</p>':'<label><input type="checkbox" name="correct" value="'+i+'" '+(a.correct?.includes(i)?'checked':'')+'>إجابة صحيحة</label>':'')+'</fieldset>').join('')+(staff()?'<label>تعليق للطالب<textarea name="feedback" maxlength="800">'+esc(a.feedback)+'</textarea></label>'+submit('اعتماد التصحيح'):'<p>'+esc(a.feedback)+'</p>')+'</form>')
+ modal(e.title,'<form id="gradeForm">'+(a.auto?tag('تسليم تلقائي'):'')+tag(date(a.end))+esc(s.name)+' · '+tag(status(e,s))+e.q.map((q,i)=>'<fieldset><legend>'+esc(q.text)+'</legend>'+esc(q.options.length?q.options[a.answers[i]]:a.answers[i])+(staff()?q.options.length?'<p>الصواب · '+esc(q.options[q.key])+'</p>':'<label><input type="checkbox" name="correct" value="'+i+'" '+(a.correct?.includes(i)?'checked':'')+'>إجابة صحيحة</label>':'')+'</fieldset>').join('')+(staff()?'<label>تعليق للطالب<textarea name="feedback" maxlength="800">'+esc(a.feedback)+'</textarea></label>'+submit('اعتماد التصحيح'):'<p>'+esc(a.feedback)+'</p>')+'</form>')
+}
+async function confirmExpiry(form,id){
+ await saving
+ if(form!==$('#solve'))return
+ try{
+  const next=await call({op:'state'})
+  if(form!==$('#solve'))return
+  if(next.login){dlg.close();db=next;render();return}
+  if(next.students[0]?.work[id]?.end){
+   db=next;dlg.close();dlg.innerHTML='';render();receipt(id);return
+  }
+ }catch{}
+ if(form!==$('#solve'))return
+ $('#saveState').textContent='لم يصل تأكيد التسليم بعد. سنعيد التحقق تلقائيًا.'
+ setTimeout(()=>confirmExpiry(form,id),4000)
+}
+function receipt(id){
+ const a=pupils()[0]?.work[id]
+ if(!a?.end)return
+ modal(a.auto?'تم تسليم آخر إجابات محفوظة تلقائيًا':'تم تسليم الامتحان',row(esc(test(id).title),tag(date(a.end)))+
+ '<p>الإجابات المسجّلة · '+a.answers.filter(v=>v!==null&&String(v).trim()).length+' من '+a.answers.length+'</p>'+btn('مراجعة الإجابات','review',id))
 }
 function question(written){
  $('#questions').insertAdjacentHTML('beforeend','<fieldset><legend>'+(written?'مقالي':'اختيار من متعدد')+'</legend><textarea placeholder="نص السؤال" required maxlength="600"></textarea>'+(written?'':[1,2,3,4].map(i=>'<input required placeholder="الاختيار '+i+'">').join('')+'الإجابة الصحيحة <select>'+options([1,2,3,4],0)+'</select>')+btn('حذف السؤال','remove')+'</fieldset>')
@@ -91,7 +113,17 @@ function question(written){
 function solve(id){
  exam=id;let e=test(id),end=pupils()[0].work[id].start+60000*e.minutes
  modal(e.title,'<form id="solve"><strong id="clock"></strong><div id="saveState" role="status"></div>'+(demo||pupils()[0].exceptions?.[id]==='yes'?'':cameraPanel(true))+''+e.q.map((q,i)=>'<fieldset><legend>'+esc(q.text)+'</legend>'+(q.options.length?q.options.map((v,j)=>'<label><input required type="radio" name="a'+i+'" value="'+j+'">'+esc(v)+'</label>').join(''):'<textarea required maxlength="1200" name="a'+i+'"></textarea>')+'</fieldset>').join('')+submit('تسليم نهائي')+'</form>')
- let draft=pupils()[0].work[id].draft;draft?.forEach((v,i)=>{if(v!==null)$('#solve').elements.namedItem('a'+i).value=String(v)});let tick=()=>{let n=Math.ceil((end-Date.now())/1000);if(!dlg.open||!$('#clock'))return;$('#clock').textContent=n>0?'الوقت المتبقي '+Math.floor(n/60)+' د '+n%60+' ث':'انتهى الوقت';if(n>0)setTimeout(tick,1000);else {$('#solve button:not([type])').disabled=true;stopVideo()}};tick()
+ let draft=pupils()[0].work[id].draft;draft?.forEach((v,i)=>{if(v!==null)$('#solve').elements.namedItem('a'+i).value=String(v)});const form=$('#solve'),offset=(db.serverNow||Date.now())-Date.now()
+ let warned=0
+ let tick=()=>{
+ if(!dlg.open||form!==$('#solve'))return
+ let n=Math.ceil((end-Date.now()-offset)/1000)
+ const warning=n<=60?2:n<=300&&e.minutes>5?1:0
+ if(n>0&&warning>warned){warned=warning;notify(warning===2?'باقي دقيقة أو أقل · راجع الإجابات':'باقي خمس دقائق')}
+ $('#clock').textContent=n>0?'الوقت المتبقي '+Math.floor(n/60)+' د '+n%60+' ث':'انتهى الوقت';if(n>0)setTimeout(tick,1000);else {clearTimeout(draftTimeout);stopVideo()
+ for(const el of form.elements)el.disabled=true
+ $('#saveState').textContent='انتهى الوقت · جارٍ التحقق من تسليم آخر مسودة محفوظة'
+ confirmExpiry(form,id)}};tick()
 }
 async function update(b){
  let next=await call({g,...b})
@@ -194,6 +226,7 @@ document.onsubmit=async ev=>{
  if(op==='solve'){if(!demo&&!live&&pupils()[0].exceptions?.[exam]!=='yes')throw Error('الكاميرا متوقفة');if(!confirm('تأكيد التسليم؟ لن تستطيع تعديل الإجابات.'))return;clearTimeout(draftTimeout);await saving;op='submit';b={exam,answers:test(exam).q.map((q,i)=>q.options.length?+b['a'+i]:b['a'+i])}}
  if(op==='gradeForm'){op='grade';b={exam,id:profile,feedback:b.feedback,correct:data.getAll('correct').map(Number)}}
  await update({...b,op})
+ if(op==='submit'&&!db.login)receipt(b.exam)
  }catch(e){error(e)}finally{if(button){button.disabled=false;button.textContent=label}}
 }
 update({op:'state'}).catch(e=>app.textContent=e.message)
@@ -285,16 +318,19 @@ function papers(id){
  modal('متابعة الواجب',list(pupils(),p=>{let sub=p.submissions?.[id];return row(esc(p.name),sub?btn('تنزيل الحل','paper',id+':'+p.id)+'<form class="markTask"><input name="id" type="hidden" value="'+p.id+'"><input name="task" type="hidden" value="'+id+'"><label>الدرجة من ١٠٠<input type="number" name="score" required min="0" max="100" value="'+esc(sub.score)+'"></label><textarea name="comment" required placeholder="تعليق الطالب">'+esc(sub.comment)+'</textarea>'+submit('إرسال التقييم')+'</form>':tag('لم يسلّم'))}))
 }
 
-let draftTimeout,saving=Promise.resolve(),live=null
+let draftTimeout,saving=Promise.resolve(),live=null,draftVersion=0
 function queueSave(){
- clearTimeout(draftTimeout);$('#saveState').textContent='جارٍ حفظ الإجابات…'
- const f=$('#solve'),id=exam
- draftTimeout=setTimeout(()=>{
- let data=new FormData(f),answers=test(id).q.map((q,i)=>{let v=data.get('a'+i);return q.options.length?v===null?null:Number(v):v})
- saving=saving.then(()=>call({op:'draft',exam:id,answers})).then(r=>{if(f===$('#solve'))$('#saveState').textContent=r.saved?'✓ حُفظت الإجابات · لم تُسلّم بعد':'لم يتم الحفظ'}).catch(()=>{if(f===$('#solve'))$('#saveState').textContent='تعذر حفظ المسودة'})
- },400)
+ const form=$('#solve')
+ if(!form||form.querySelector('fieldset')?.disabled)return
+ const version=++draftVersion
+ $('#saveState').textContent='جارٍ حفظ الإجابات…'
+ clearTimeout(draftTimeout)
+ draftTimeout=setTimeout(()=>persistDraft(version),350)
 }
-
+window.addEventListener('online',()=>{if($('#solve'))queueSave()})
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden&&$('#solve')){clearTimeout(draftTimeout);persistDraft()}
+})
 async function playLive(stream){
  const video=$('video')
  if(!video||!stream)return
@@ -320,13 +356,22 @@ async function checkPermit(){
 async function launchExam(){
  let result=await call({op:'start',exam})
  if(result.login){stopVideo();dlg.close();db=result;render();return}
- db=result;solve(exam)
+ db=result;if(pupils()[0].work[exam]?.end){stopVideo();render();receipt(exam);return}solve(exam)
  if(live){await playLive(live.stream);$('#liveState').textContent='● مشاركة الكاميرا نشطة'}
 }
-function persistDraft(){
+function persistDraft(version=++draftVersion){
  let f=$('#solve');if(!f)return saving
  let form=new FormData(f),id=exam,answers=test(id).q.map((q,i)=>{let v=form.get('a'+i);return q.options.length?v===null?null:Number(v):v})
- saving=saving.then(()=>call({op:'draft',exam:id,answers})).catch(()=>{notify('تعذر حفظ المسودة')})
+ saving=saving.then(async()=>{
+  if(version!==draftVersion&&f===$('#solve'))return
+  const r=await call({op:'draft',exam:id,answers})
+  if(!r.saved)throw Error()
+  if(f===$('#solve')&&version===draftVersion)$('#saveState').textContent='✓ حُفظت الإجابات · لم تُسلّم بعد'
+ }).catch(()=>{
+  if(f!==$('#solve')||version!==draftVersion||f.querySelector('fieldset')?.disabled)return
+  $('#saveState').textContent='تعذّر الحفظ · اترك الصفحة مفتوحة لإعادة المحاولة'
+  draftTimeout=setTimeout(()=>{if(f===$('#solve')&&version===draftVersion)persistDraft(version)},3000)
+ })
  return saving
 }
 function stopVideo(){

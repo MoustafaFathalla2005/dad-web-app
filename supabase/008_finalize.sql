@@ -1,0 +1,1 @@
+select cron.schedule('bayan-finish-exams','* * * * *',$job$select bayan_private.finish_due()$job$);
