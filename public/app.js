@@ -34,10 +34,11 @@ async function call(b){
  else if(b.op==='pdf')return {data:demoFiles[b.lesson||b.task+(b.id?':'+b.id:'')]};else if(b.op!=='state'){let temp=structuredClone(demo);act(temp,user,{...b,pdfServer:b.data?'demo':''});if(b.data)demoFiles[b.op==='lesson'?temp.lessons[0].id:b.op==='task'?temp.tasks[0].id:b.task+':'+user]=b.data;demo=temp;if(b.op==='draft')return {saved:true};if(b.op==='account')return {...view(demo,user),code:'DEMO-'+crypto.randomUUID().slice(0,8)}}
  return user?view(demo,user):{login:true}
  }
- const r=await fetch('/api/school',{method:'POST',headers:{'Content-Type':'application/json','X-Bayan':'1'},body:JSON.stringify(b)})
+ const r=await fetch('/api/school',{signal:AbortSignal.timeout(b.data?60000:18000),method:'POST',headers:{'Content-Type':'application/json','X-Bayan':'1'},body:JSON.stringify(b)})
+ if(!r.headers.get('content-type')?.includes('application/json'))throw Error('الخادم غير متاح حاليًا. أعد المحاولة.')
  const x=await r.json()
  if(x.demo){example();return {login:true}}
- if(x.error)throw Error(x.error)
+ if(x.error)throw Error(x.error==='رمز الدخول غير صحيح'?'راجع نوع الحساب واسم المستخدم وكلمة المرور.':x.error)
  return x
 }
 const demoFiles={}
@@ -46,7 +47,7 @@ const can=op=>db.teacher||db.assistant&&allowed(db,op)
 const visible=i=>db.teacher?![6,10].includes(i):db.assistant?[0,1,2,4,7,8,11].includes(i)||i===3&&can('monitor')||[3,12].includes(i)&&can('grade')||i===5&&can('pay'):[0,3,4,7,8,10,12].includes(i)
 function render(){
  const banner=demo?'<div class="demo">نسخة تجريبية ببيانات وهمية · التحديث يمسح التغييرات · لا تدخل بيانات حقيقية</div>':''
- if(db.login){app.innerHTML=banner+`<main><div class="login"><div class="hero">${art}<div>${brand}<h1>مساحتك للغة العربية</h1><p>من أول حرف إلى آخر امتحان</p></div></div><form id="login"><h1>أهلًا بك</h1><p class="muted">منصة المعلم والطلاب</p>${demo?btn('جرّب لوحة الأدمن','demo','admin')+primary('جرّب لوحة المعلم','demo','teacher')+btn('جرّب لوحة المساعد','demo','assistant')+btn('جرّب حساب الطالب','demo','student'):'<label>تسجيل الدخول بصفة<select name="role"><option value="T">الأدمن</option><option value="F">المعلم</option><option value="A">المساعد</option><option value="S">الطالب</option></select></label><label>اسم المستخدم<input name="username" required autocomplete="username" maxlength="48"></label><label>كلمة المرور<input type="password" required name="code" dir="ltr" autocomplete="current-password"></label>'+submit('تسجيل الدخول')+'<p><small>استلم بيانات حسابك من المعلم. لا يوجد تسجيل ذاتي.</small></p>'}</form></div></main>`;return}
+ if(db.login){app.innerHTML=banner+`<main><div class="login"><div class="hero">${art}<div>${brand}<h1>مساحتك للغة العربية</h1><p>من أول حرف إلى آخر امتحان</p></div></div><form id="login"><h1>أهلًا بك</h1><p class="muted">منصة المعلم والطلاب</p>${demo?btn('جرّب لوحة الأدمن','demo','admin')+primary('جرّب لوحة المعلم','demo','teacher')+btn('جرّب لوحة المساعد','demo','assistant')+btn('جرّب حساب الطالب','demo','student'):'<label>تسجيل الدخول بصفة<select name="role"><option value="T">الأدمن</option><option value="F">المعلم</option><option value="A">المساعد</option><option value="S">الطالب</option></select></label><label>اسم المستخدم<input name="username" required autocomplete="username" maxlength="48"></label><label>كلمة المرور<input type="password" required name="code" dir="ltr" autocomplete="current-password"></label>'+submit('تسجيل الدخول')+'<p role="alert" class="error" id="loginError"></p><p><small>'+(location.hostname==='127.0.0.1'||location.hostname==='localhost'?'نسخة محلية · الحسابات والبيانات منفصلة عن الموقع العام.':'الطلاب يحصلون على بيانات الدخول من المعلم.')+'</small></p>'}</form></div></main>`;return}
  if(!visible(page))page=0;let t=staff(),a=pupils(),p=a[0],total=a.reduce((n,s)=>n+(s.fees?.[month]||0),0),due=a.reduce((n,s)=>n+(s.fee||0),0),present=a.filter(s=>s.days?.[day()]==='حاضر').length
  let stat=(i,l,v)=>'<div class="stat">'+icon(i)+l+'<strong>'+v+'</strong></div>'
  let events=db.events.filter(x=>x.g===g)
@@ -96,9 +97,14 @@ async function update(b){
  if(db.login||b.op==='login'){page=db.isAdmin&&!db.facultyActive&&!demo?13:0;weekOffset=0;allGroups=true;month=day().slice(0,7);dt=day();g=staff()||db.login?6:db.students[0].g}
  render()
  if(db.code)modal(b.op==='faculty'?'كلمة مرور المعلم':b.op==='assistant'?'كلمة مرور المساعد':'كلمة مرور الطالب','اسم الدخول · '+esc(b.op==='faculty'?'Fathalla Omar':b.username||student(b.id)?.username||'')+'<br>انسخه الآن وسلمه لصاحب الحساب فقط. الرمز السابق لم يعد صالحًا.<input readonly dir="ltr" value="'+esc(db.code)+'">')
+ else if(b.op==='password'&&db.login)notify('تم تغيير كلمة المرور. سجّل الدخول بالكلمة الجديدة.')
  else if(!db.login&& !['login','state','start'].includes(b.op))notify('تم الحفظ')
 }
-function error(e){if(dlg.open)dlg.querySelector('.error').textContent=e.message;else notify(e.message)}
+function error(e){
+ const message=e.name==='TimeoutError'?'استغرق الاتصال وقتًا طويلًا. تحقق من الإنترنت ثم حاول مجددًا.':e.message==='Failed to fetch'?'تعذر الاتصال بالخادم. حاول مجددًا.':e.message
+ const target=dlg.open?dlg.querySelector('.error'):$('#loginError')
+ if(target)target.textContent=message;else notify(message)
+}
 document.onclick=async ev=>{
  let b=ev.target.closest('[data-op]');if(!b)return
  let {op,id}=b.dataset;b.disabled=true
@@ -148,7 +154,8 @@ document.onchange=ev=>{let {id,value}=ev.target;if(!value)return;if(id==='grade'
 document.oninput=ev=>{if(ev.target.closest('#solve'))queueSave();if(ev.target.id==='search')document.querySelectorAll('.line').forEach(x=>x.hidden=!x.textContent.toLowerCase().includes(ev.target.value.trim().toLowerCase()))}
 document.onsubmit=async ev=>{
  ev.preventDefault();let f=ev.target,data=new FormData(f),b=Object.fromEntries(data),op=f.id||f.className
- let button=ev.submitter;if(button)button.disabled=true
+ let button=ev.submitter,label=button?.textContent;if(button)button.disabled=true
+ if(op==='login'&&button){button.textContent='جارٍ تسجيل الدخول…';if($('#loginError'))$('#loginError').textContent=''}
  try{
  if(op==='reveal'){
  let r=await call({op,id:profile,old:b.old})
@@ -168,7 +175,7 @@ document.onsubmit=async ev=>{
  if(op==='solve'){if(!demo&&!live&&pupils()[0].exceptions?.[exam]!=='yes')throw Error('الكاميرا متوقفة');if(!confirm('تأكيد التسليم؟ لن تستطيع تعديل الإجابات.'))return;clearTimeout(draftTimeout);await saving;op='submit';b={exam,answers:test(exam).q.map((q,i)=>q.options.length?+b['a'+i]:b['a'+i])}}
  if(op==='gradeForm'){op='grade';b={exam,id:profile,feedback:b.feedback,correct:data.getAll('correct').map(Number)}}
  await update({...b,op})
- }catch(e){error(e)}finally{if(button)button.disabled=false}
+ }catch(e){error(e)}finally{if(button){button.disabled=false;button.textContent=label}}
 }
 update({op:'state'}).catch(e=>app.textContent=e.message)
 
@@ -211,7 +218,7 @@ function overview(){
  return '<div class="year"><h3>'+label+'</h3>'+students.length+' / 50 طالبًا<br>الحضور اليوم · '+students.filter(s=>s.days[day()]==='حاضر').length+'<br>'+db.lessons.filter(l=>l.g===i).length+' درس ومراجعة<br>'+btn('فتح الصف','group',i)+'</div>'}).join('')+'</div>')).join('')
 }
 
-function settings(){return (db.isAdmin?card('حساب المعلم',row('Fathalla Omar',primary(db.facultyActive?'تغيير كلمة مرور المعلم':'إنشاء حساب المعلم','faculty'))):'')+card('بيانات حسابي',row('اسم الدخول',db.isAdmin?esc(db.admin):'Fathalla Omar')+'<p>تغيير كلمة المرور ينهي جلسات هذا الحساب.</p><form id="password"><label>كلمة المرور الحالية<input type="password" name="old" required autocomplete="current-password"></label><label>كلمة مرور جديدة · ١٢ حرفًا فأكثر<input type="password" name="password" required minlength="12" maxlength="128" autocomplete="new-password"></label>'+submit('تغيير كلمة المرور وإنهاء الجلسات')+'</form>')}
+function settings(){return (db.isAdmin?card('حساب المعلم',row('Fathalla Omar',primary(db.facultyActive?'تغيير كلمة مرور المعلم':'إنشاء حساب المعلم','faculty'))):'')+card('بيانات حسابي',row('اسم الدخول',db.isAdmin?esc(db.admin):'Fathalla Omar')+'<p>تغيير كلمة المرور ينهي جلسات الحساب في هذه النسخة فقط. تعديل الملفات على الجهاز لا يغيّر كلمة المرور هنا.</p><form id="password"><label>كلمة المرور الحالية<input type="password" name="old" required autocomplete="current-password"></label><label>كلمة مرور جديدة · ١٢ حرفًا فأكثر<input type="password" name="password" required minlength="12" maxlength="128" autocomplete="new-password"></label>'+submit('تغيير كلمة المرور وإنهاء الجلسات')+'</form>')}
 function taskList(){
  return (staff()?card('واجبات '+grades[g],primary('＋ واجب جديد','task')):'')+list(db.tasks.filter(x=>x.g===g),x=>{
  let sub=pupils()[0]?.submissions?.[x.id]
