@@ -6,6 +6,15 @@ with tempfile.TemporaryDirectory() as td:
  root=Path(td)
  for n in ('api','public'):shutil.copytree(src/n,root/n)
  for n in ('server.js','package.json'):shutil.copyfile(src/n,root/n)
+ # Keepalive requests during navigation can bypass browser route handlers.
+ # Reject drafts in the isolated server until the first reload is complete.
+ blocked=root/'pause-drafts'
+ blocked.touch()
+ server=root/'server.js'
+ source=server.read_text(encoding='utf-8')
+ marker='return handler(req,res)'
+ assert marker in source
+ server.write_text(source.replace(marker,"if(req.body.op==='draft'&&fs.existsSync('pause-drafts')){res.writeHead(503).end();return} "+marker),encoding='utf-8')
  pw=secrets.token_urlsafe(24)
  (root/'teacher.local').write_text(pw)
  h=hashlib.sha256(pw.encode()).hexdigest()
@@ -54,18 +63,29 @@ with tempfile.TemporaryDirectory() as td:
    tab.fill('#solve [name=a1]','إجابة لم تصل بعد')
    tab.wait_for_selector("#saveState:text('تعذّر')")
    assert tab.evaluate("Object.keys(sessionStorage).some(x=>x.startsWith('bayan.pending.'))")
-   tab.route('**/api/school',lambda route: route.abort() if route.request.post_data_json.get('op')=='draft' else route.continue_())
    tab.context.set_offline(False)
    tab.reload()
-   tab.unroute('**/api/school')
+   def attempt():
+    from contextlib import closing
+    with closing(sqlite3.connect(root/'bayan.sqlite')) as check:
+     return json.loads(check.execute('select body from school').fetchone()[0])['students'][0]['work']['e']
+   assert 'draft' not in attempt()
+   blocked.unlink()
    login('S','child')
    solve()
    assert sequence==tab.locator('#solve label').all_text_contents()
    assert tab.is_checked('#solve [name=a0][value="1"]')
    assert tab.input_value('#solve [name=a1]')=='إجابة لم تصل بعد'
    tab.wait_for_selector("#saveState:text('أكّد')")
+   assert attempt()['draft']==[1,'إجابة لم تصل بعد']
+   tab.reload()
+   login('S','child')
+   solve()
+   tab.wait_for_selector("#saveState:text('الخادم')")
+   assert tab.input_value('#solve [name=a1]')=='إجابة لم تصل بعد'
    tab.click('#solve button.primary')
    tab.wait_for_selector('#solve',state='detached')
+   assert attempt()['score']==1 and attempt()['answers']==[1,'إجابة لم تصل بعد']
    assert tab.evaluate("Object.keys(sessionStorage).every(x=>!x.startsWith('bayan.pending.'))")
    print('Recovery, stable order and final submission OK',flush=True)
    tab.reload()
