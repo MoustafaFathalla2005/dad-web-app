@@ -33,12 +33,15 @@ export function act(db,user,b){
  db.permissions??=[]
  const assistant=user==='A',t=user==='T'||user==='F'||assistant,id=()=>crypto.randomUUID(),now=Date.now(),g=b.g
  const p=db.students.find(s=>s.id===(t?b.id:user)),e=db.exams.find(x=>x.id===b.exam)
- const scope=teachingScope(db,user), courseOwner=t?(user==='T'?(b.owner||'F'):scope.owner):e?.owner||db.tasks.find(x=>x.id===b.task)?.owner||'F'
- const log=(label,s=p)=>db.events.unshift({owner:courseOwner,actor:user==='A'?'المساعد':user==='T'?'الأدمن':user==='F'?scope.lead.name:'الطالب',kind:b.op,at:now,label,s:s?.id,g:s?.g??g})
+ const linked=(['upload','markTask'].includes(b.op)?db.tasks.find(x=>x.id===b.task):b.op==='cancel'?db.slots.find(x=>x.id===b.slot):['submit','grade','permit','askPause','start','close'].includes(b.op)?e:null)
+ const scope=teachingScope(db,user), courseOwner=linked?(linked.owner||'F'):user==='T'?(b.owner||'F'):scope.owner
+ const log=(label,s=p)=>db.events.unshift({seq:db.sequence=(db.sequence||0)+1,role:t?user:'S',
+ member:['assign','assistant','instructor'].includes(b.op)?b.member:undefined,
+ owner:courseOwner,actor:user==='A'?db.operator?.username||'المساعد':user==='T'?'الأدمن':user==='F'?scope.lead.name:'الطالب',kind:b.op,at:now,label,s:s?.id,g:s?.g??g})
  if(['F','A'].includes(user)){
  check(!['assistant','instructor','faculty','password'].includes(b.op),'للأدمن فقط')
  if(user==='F'){
- if(['account','edit','code','add'].includes(b.op))check(scope.lead.accounts,'حسابات الطلاب للأدمن')
+ if(['edit','code'].includes(b.op))check(scope.lead.accounts,'حسابات الطلاب للأدمن')
  if(b.op==='pay')check(scope.lead.billing,'الحسابات المالية غير متاحة')
  }
  if(b.op!=='assign'){
@@ -121,7 +124,7 @@ export function act(db,user,b){
  link.permissions=[...new Set(b.permissions)]
  }
  m.links=links
- log('توزيع مهام الصفوف',null);break}
+ log((link.levels.length?'تعديل تكليفك في '+link.levels.map(i=>grades[i]).join('، '):'إيقاف تكليفك مؤقتًا'),null);break}
  case 'task':{
  check(Number.isSafeInteger(b.deadline)&&b.deadline>now,'اختر موعدًا مستقبليًا')
  db.tasks.unshift({...stamp,id:id(),g,title:str(b.title),text:str(b.text,4000),pdf:b.pdfServer||'',deadline:b.deadline})
@@ -179,7 +182,7 @@ export function act(db,user,b){
  log('إضافة موعد '+b.title,b.target?db.students.find(s=>s.id===b.target):null);break}
  case 'cancel':{
  let i=db.slots.findIndex(x=>x.id===b.slot&&x.g===g);check(i>=0)
- let [slot]=db.slots.splice(i,1);log('إلغاء موعد '+slot.title,null);break}
+ let [slot]=db.slots.splice(i,1);log('إلغاء موعد '+slot.title,slot.target?db.students.find(s=>s.id===slot.target):null);break}
  case 'add':check(Array.isArray(b.names)&&b.names.length&&db.students.filter(x=>x.g===g).length+b.names.length<=50,'الحد الأقصى ٥٠ طالبًا في الصف')
  for(let name of b.names){let s={name:str(name,70),id:id(),g,fee:b.fee,days:{},fees:{},work:{},note:''};check(Number.isInteger(s.fee)&&s.fee>=0&&s.fee<=100000);db.students.push(s);log('انضم للصف',s)}break
  case 'lesson':check(!b.url||/^https:\/\/[^\s]+$/i.test(str(b.url,1200)));db.lessons.unshift({...stamp,review:!!b.review,url:b.url||'',pdf:b.pdfServer||'',id:id(),g,title:str(b.title),text:str(b.text,6000),at:now});log('نشر درس '+b.title,null);break
@@ -235,9 +238,49 @@ export function view(db,u){
  return !link?[]:[{id:m.id,name:m.username,limit:link.limit.filter(i=>scope.levels.includes(i)),levels:link.levels.filter(i=>scope.levels.includes(i)),cap:link.cap,permissions:link.permissions}]
  }):[]
  const contexts=assistant?roster(db).filter(t=>t.active&&linksOf(db.assistants?.find(m=>m.id===db.operator?.id)).some(link=>link.lead===t.id)).map(({id,name,subject})=>({id,name,subject})):[]
- return {contexts,context:assistant?scope.owner:undefined,billing:admin||u==='F'&&!!scope.lead.billing,accounts:admin||u==='F'&&!!scope.lead.accounts,delegated,teachers:admin?roster(db):[],levels:staff?scope.levels:[students[0].g],instructor:u==='F'?scope.lead.name:undefined,subject:staff&&!admin?scope.lead?.subject:undefined,
+ return {inbox:inbox(db,u),contexts,context:assistant?scope.owner:undefined,billing:admin||u==='F'&&!!scope.lead.billing,accounts:admin||u==='F'&&!!scope.lead.accounts,delegated,teachers:admin?roster(db):[],levels:staff?scope.levels:[students[0].g],instructor:u==='F'?scope.lead.name:undefined,subject:staff&&!admin?scope.lead?.subject:undefined,
  members:admin?(db.assistants||[]).map(m=>({id:m.id,username:m.username,disabled:m.disabled,links:linksOf(m)})):[],facultyActive:admin&&!!db.facultyHash,hasMonitor:!staff&&((db.assistants||[]).some(x=>!x.disabled&&linksOf(x).some(l=>l.levels.includes(students[0]?.g)&&l.permissions.includes('monitor')))||!!db.assistantHash&&canMonitor(db)),isAdmin:u==='T',faculty:u==='F',teacher,assistant,admin:admin?db.admin||'Moustafa Fathalla':undefined,assistantName:assistant?db.operator?.username||db.assistantName||'assistant':undefined,tasks:assistant&&!can('grade')?[]:(db.tasks||[]).filter(match),permissions:assistant?db.operator?.permissions||db.permissions||[]:[],assistantActive:admin&&!!db.assistantHash,students,events,
  slots:(db.slots||[]).filter(x=>match(x)&&(staff||!x.target||x.target===u)),
  lessons:db.lessons.filter(match),exams:assistant&&!can('grade')&&!can('monitor')?[]:db.exams.filter(match).map(e=>assistant&&!can('grade')?{...e,q:[],count:e.q.length}:staff?e:{...e,q:students[0].work[e.id]?e.q.map(({key,...q})=>q):[],count:e.q.length})}
 }
 function canMonitor(db){return allowed(db,'monitor')}
+
+function reader(db,u){
+ return u==='F'?teachingScope(db,u).owner:u==='A'?'A:'+ (db.operator?.id||'legacy')+':'+teachingScope(db,u).owner:u
+}
+export function inbox(db,u){
+ const scope=teachingScope(db,u), seen=db.seen?.[reader(db,u)]||0
+ const students=new Map(db.students.map(s=>[s.id,s]))
+ const pupil=students.get(u), result=[]
+ for(const x of db.events){
+  if(result.length===60)break
+  if(!x.seq)continue
+  const k=x.kind, student=students.get(x.s)
+  let show=false
+  if(u==='T')show=x.role!=='T'&&['account','add','edit','assign','askPause','close','lesson','task','exam'].includes(k)
+  else if(u==='F'){
+   show=k==='instructor'?x.member===scope.owner:
+    scope.resource(x)&&x.role!=='F'&&!['assistant','assign','start','code'].includes(k)&&(k!=='pay'||scope.lead.billing)
+  }else if(u==='A'){
+   const right=({submit:'grade',upload:'grade',askPause:'monitor'})[k]||k
+   show=k==='assign'?x.member===db.operator?.id&&x.owner===scope.owner:
+    k==='assistant'?x.member===db.operator?.id:
+    scope.resource(x)&&x.role!=='A'&&allowed(db,right)
+  }else if(pupil&&x.g===pupil.g){
+   show=x.s?x.s===u&&['grade','markTask','permit','slot','cancel','submit','upload','edit'].includes(k):
+    ['lesson','exam','task','close','slot','cancel'].includes(k)
+  }
+  if(!show)continue
+  const label=k==='assign'&&u==='T'?'تعديل تكليف مساعد':k==='account'?'إنشاء حساب طالب':x.label
+  const title=[pupil?roster(db).find(t=>t.id===x.owner)?.subject:x.actor,
+   pupil?null:student?.name,label].filter(Boolean).join(' · ')
+  result.push({seq:x.seq,at:x.at,title,unread:x.seq>seen,g:['assign','assistant','instructor'].includes(k)?undefined:x.g})
+ }
+ return result
+}
+export function markSeen(db,u,seq){
+ const key=reader(db,u)
+ check(inbox(db,u).some(x=>x.seq===seq))
+ db.seen??={}
+ db.seen[key]=Math.max(db.seen[key]||0,seq)
+}

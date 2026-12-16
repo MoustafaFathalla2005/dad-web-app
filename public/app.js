@@ -48,7 +48,7 @@ const visible=i=>db.isAdmin?![6,10,15].includes(i):db.faculty?(i===5?db.billing:
 function render(){
  const banner=demo?'<div class="demo">نسخة تجريبية ببيانات وهمية · التحديث يمسح التغييرات · لا تدخل بيانات حقيقية</div>':''
  if(db.login){app.innerHTML=banner+`<main><div class="login"><div class="hero">${art}<div>${brand}<h1>مساحتك للغة العربية</h1><p>من أول حرف إلى آخر امتحان</p></div></div><form id="login"><h1>أهلًا بك</h1><p class="muted">منصة المعلم والطلاب</p>${demo?btn('جرّب لوحة الأدمن','demo','admin')+primary('جرّب لوحة المعلم','demo','teacher')+btn('جرّب لوحة المساعد','demo','assistant')+btn('جرّب حساب الطالب','demo','student'):'<label>تسجيل الدخول بصفة<select name="role"><option value="T">الأدمن</option><option value="F">المعلم</option><option value="A">المساعد</option><option value="S">الطالب</option></select></label><label>اسم المستخدم<input name="username" required autocomplete="username" maxlength="48"></label><label>كلمة المرور<input type="password" required name="code" dir="ltr" autocomplete="current-password"></label>'+submit('تسجيل الدخول')+'<p role="alert" class="error" id="loginError"></p><p><small>'+(location.hostname==='127.0.0.1'||location.hostname==='localhost'?'نسخة محلية · الحسابات والبيانات منفصلة عن الموقع العام.':'الطلاب يحصلون على بيانات الدخول من المعلم.')+'</small></p>'}</form></div></main>`;return}
- if(staff()&&!db.levels.length){app.innerHTML='<main>'+contextPicker()+card('لا توجد صفوف مسندة حاليًا','<p>راجع المسؤول لتحديد الصفوف المسموحة.</p>'+btn('تحديث','refresh')+btn('خروج','logout'))+'</main>';return}
+ if(staff()&&!db.levels.length){app.innerHTML='<main>'+bell()+contextPicker()+card('لا توجد صفوف مسندة حاليًا','<p>راجع المسؤول لتحديد الصفوف المسموحة.</p>'+btn('تحديث','refresh')+btn('خروج','logout'))+'</main>';return}
  if(staff()&&!db.levels.includes(g))g=db.levels[0]
  if(!visible(page))page=0;let t=staff(),a=pupils(),p=a[0],total=a.reduce((n,s)=>n+(s.fees?.[month]||0),0),due=a.reduce((n,s)=>n+(s.fee||0),0),present=a.filter(s=>s.days?.[day()]==='حاضر').length
  let stat=(i,l,v)=>'<div class="stat">'+icon(i)+l+'<strong>'+v+'</strong></div>'
@@ -59,7 +59,7 @@ function render(){
  <div class="grid">${stat(1,t?'طلاب الصف':'أيام الحضور',t?a.length:Object.values(p.days).filter(v=>v==='حاضر').length)}${stat(2,t?'حضور اليوم':'أيام الغياب',t?present+' / '+a.length:Object.values(p.days).filter(v=>v==='غائب').length)}${can('grade')?stat(3,'الامتحانات',exams().length):stat(2,'المواعيد',db.slots.filter(x=>x.g===g).length)}${can('pay')?stat(5,'المحصّل · '+month,total+' ج'):stat(4,'الدروس',lessons().length)}</div>
  <div class="cols">${card('آخر النشاطات',list(events.slice(0,6),x=>row('<b>'+esc(student(x.s)?.name||x.actor||'المعلم')+'</b> · '+esc(x.label),'<small>'+date(x.at)+'</small>')))}<div>${can('grade')?card('الامتحانات الأخيرة',examList(exams().slice(0,3))):''}${card('آخر الدروس',list(lessons().slice(0,3),l=>row(esc(l.title),btn('قراءة','nav',l.review?7:4))))}</div></div>`
  if(db.isAdmin&&page===0)content=card('إعداد المنصة',row('المعلمون · '+db.teachers.filter(x=>x.active).length,btn('إدارة المعلمين','nav',14))+row('المساعدون · '+(db.members||[]).filter(m=>!m.disabled).length,btn('إدارة المساعدين','nav',9))+row('المحتوى الدراسي',btn('ملخص الصف','summary')))+content
- if(page===1)content=card('طلاب الصف · '+a.length+' / 50',(db.accounts?primary('＋ إنشاء حساب طالب','account')+btn('إضافة أسماء دفعة واحدة','add'):'')+'<input aria-label="بحث" id="search" placeholder="ابحث باسم الطالب أو اسم المستخدم">'+list(a,s=>row(esc(s.name)+'<br><small>'+(db.faculty&&!db.accounts?'':esc(s.username||'لم يصدر حساب'))+(s.disabled?' · موقوف':'')+'</small>',tag(s.days?.[day()]||'لم يسجل')+btn('ملف الطالب','profile',s.id))))
+ if(page===1)content=card('طلاب الصف · '+a.length+' / 50',(db.teacher?primary('＋ إنشاء حساب طالب','account')+btn('إضافة أسماء دفعة واحدة','add'):'')+'<input aria-label="بحث" id="search" placeholder="ابحث باسم الطالب أو اسم المستخدم">'+list(a,s=>row(esc(s.name)+'<br><small>'+(db.faculty&&!db.accounts?'':esc(s.username||'لم يصدر حساب'))+(s.disabled?' · موقوف':'')+'</small>',tag(s.days?.[day()]||'لم يسجل')+btn('ملف الطالب','profile',s.id))))
  if(page===2&&!can('roll'))content=card('سجل الحضور',list(a,s=>row(esc(s.name),tag(s.days[dt]||'غير مسجل'))));else if(page===2)content=card('سجل الحضور',t?`<form id="roll"><label>تاريخ الحصة<input type="date" id="dt" value="${dt}" max="${day()}"></label>${btn('تحديد الكل حاضر','all')}${list(a,s=>row(esc(s.name),'<select aria-label="حالة الحضور" name="'+s.id+'">'+['','حاضر','غائب','بعذر'].map(x=>'<option value="'+x+'" '+(s.days[dt]===x?'selected':'')+'>'+(x||'غير مسجل')+'</option>').join('')+'</select>'))}${submit('حفظ الحضور')}</form>`:history(p))
  if(page===3)content=card('امتحانات الدروس',(can('grade')?primary('＋ إنشاء امتحان','exam'):'')+examList(exams().filter(e=>e.lesson)))+card('الامتحانات النهائية',examList(exams().filter(e=>!e.lesson)))
  if(page===4||page===7)content=card('مذاكرة '+grades[g],btn('عرض ملخص المذاكرة','summary'))+library(page===7)
@@ -67,7 +67,7 @@ function render(){
  if(page===9)content=assistantSettings()
  if(page===11)content=overview();if(page===12)content=taskList();if(page===13)content=settings();if(page===14)content=teacherList();if(page===15)content=assignList()
  if(page===5)content=card('شهرية '+grades[g],`<label>الشهر<input id="month" type="month" value="${month}"></label><h3>المدفوع ${total} ج.م · المتبقي ${due-total} ج.م</h3><progress max="${due||1}" value="${total}"></progress>`+list(a,s=>row(esc(s.name)+' · '+(s.fees[month]||0)+' من '+s.fee+' ج.م',t?'<form class="pay" data-id="'+s.id+'"><input aria-label="إجمالي المدفوع" class="mini" name="amount" type="number" min="0" max="'+s.fee+'" value="'+(s.fees[month]||0)+'" required> '+submit('حفظ')+'</form>':'')))
- app.innerHTML='<aside>'+brand+names.map((n,i)=>!visible(i)?'':btn(icon(i)+n,'nav',i,page===i?'active':'')).join('')+btn(icon(6)+'خروج','logout')+'</aside><section>'+banner+'<main>'+contextPicker()+'<header><div>'+tag(db.isAdmin?'الأدمن':db.teacher?'المعلم':db.assistant?'المساعد':'الطالب')+'<h1>'+names[page]+'</h1></div>'+(t?'<select id="grade" aria-label="الصف">'+db.levels.map(i=>'<option value="'+i+'" '+(g===i?'selected':'')+'>'+grades[i]+'</option>').join('')+'</select>':tag(grades[g]))+'</header>'+content+'</main></section>'
+ app.innerHTML='<aside>'+brand+names.map((n,i)=>!visible(i)?'':btn(icon(i)+n,'nav',i,page===i?'active':'')).join('')+btn(icon(6)+'خروج','logout')+'</aside><section>'+banner+'<main>'+bell()+contextPicker()+'<header><div>'+tag(db.isAdmin?'الأدمن':db.teacher?'المعلم':db.assistant?'المساعد':'الطالب')+'<h1>'+names[page]+'</h1></div>'+(t?'<select id="grade" aria-label="الصف">'+db.levels.map(i=>'<option value="'+i+'" '+(g===i?'selected':'')+'>'+grades[i]+'</option>').join('')+'</select>':tag(grades[g]))+'</header>'+content+'</main></section>'
 }
 function history(s){return list(Object.entries(s.days).filter(x=>x[1]).sort().reverse(),x=>row(x[0],tag(x[1])))}
 function status(e,s){let a=s.work[e.id];return a?.end?a.pending?'بانتظار التصحيح':a.score+' / '+e.q.length:a?Date.now()>a.start+60000*e.minutes?'انتهى الوقت':'بدأ الحل':'لم يبدأ'}
@@ -111,6 +111,8 @@ document.onclick=async ev=>{
  let b=ev.target.closest('[data-op]');if(!b)return
  let {op,id}=b.dataset;b.disabled=true
  try{switch(op){
+ case 'inbox':await openInbox();break
+ case 'seen':await openInbox(id);break
  case 'share':await beginCamera();break
  case 'ask':await call({op:'askPause',exam});$('#notice').textContent='تم إرسال الطلب. اضغط تحقق لمراجعة الرد.';break
  case 'check':await checkPermit();break
@@ -213,7 +215,7 @@ function teacherList(){
 }
 function teacherForm(id){
  const x=db.teachers.find(t=>t.id===id)
- modal(x?'إدارة المعلم':'معلم جديد','<form id="instructor"><input type="hidden" name="member" value="'+id+'"><label>اسم المعلم<input name="name" required maxlength="70" value="'+esc(x?.name)+'" '+(id==='F'?'readonly':'')+'></label><label>اسم الدخول<input name="username" minlength="3" maxlength="48" required value="'+esc(id==='F'?'Fathalla Omar':x?.username)+'" '+(x?'readonly':'')+'></label><label>المادة<input name="subject" required maxlength="60" value="'+esc(x?.subject)+'"></label><h3>الصفوف المسندة</h3>'+levelBoxes(grades.map((_,i)=>i),x?.levels||[])+'<h3>صلاحيات إضافية</h3><label><input type="checkbox" name="billing" '+(x?.billing?'checked':'')+'>الشهرية وتسجيل المدفوعات للصفوف المحددة</label><label><input type="checkbox" name="accounts" '+(x?.accounts?'checked':'')+'>إدارة حسابات الطلاب وكلمات مرورهم في الصفوف المحددة</label><small>اترك الخيارين مغلقين للمعلم الجديد ما لم تكن هذه المهام ضمن عمله.</small>'+actions(x?.active)+'</form>')
+ modal(x?'إدارة المعلم':'معلم جديد','<form id="instructor"><input type="hidden" name="member" value="'+id+'"><label>اسم المعلم<input name="name" required maxlength="70" value="'+esc(x?.name)+'" '+(id==='F'?'readonly':'')+'></label><label>اسم الدخول<input name="username" minlength="3" maxlength="48" required value="'+esc(id==='F'?'Fathalla Omar':x?.username)+'" '+(x?'readonly':'')+'></label><label>المادة<input name="subject" required maxlength="60" value="'+esc(x?.subject)+'"></label><h3>الصفوف المسندة</h3>'+levelBoxes(grades.map((_,i)=>i),x?.levels||[])+'<h3>صلاحيات إضافية</h3><label><input type="checkbox" name="billing" '+(x?.billing?'checked':'')+'>الشهرية وتسجيل المدفوعات للصفوف المحددة</label><label><input type="checkbox" name="accounts" '+(x?.accounts?'checked':'')+'>إدارة حسابات الطلاب وكلمات مرورهم في الصفوف المحددة</label><small>كل معلم يقدر ينشئ طلابًا في صفوفه. إدارة الحسابات تتيح أيضًا تعديلها والوصول لكلمات المرور.</small>'+actions(x?.active)+'</form>')
 }
 function actions(active){
  return '<div class="actions">'+(active?'<button class="primary" value="save">حفظ التعديلات</button><button value="disable">إيقاف الحساب</button>':'')+'<button value="rotate">'+(active?'إعادة تعيين كلمة المرور':'تفعيل الحساب وإصدار كلمة المرور')+'</button></div>'
@@ -430,3 +432,28 @@ async function poll(s){
 }
 function fetchImage(data){return new Response(Uint8Array.from(atob(data.split(',')[1]),x=>x.charCodeAt(0)),{headers:{'Content-Type':'image/jpeg'}})}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&$('#shown')){dlg.close();dlg.innerHTML=''}})
+
+function bell(){
+ const n=db.inbox?.filter(x=>x.unread).length||0
+ return '<div id="bell" aria-live="polite">'+btn('الإشعارات'+(n?' · '+n+' جديدة':''),'inbox','',n?'primary':'')+'</div>'
+}
+async function refreshInbox(seq){
+ const current=db
+ if(!demo){
+  const result=await call(seq?{op:'seen',seq:Number(seq)}:{op:'inbox'})
+  if(current!==db)return false
+  if(result.login){db=result;dlg.close();render();return false}
+  db.inbox=result.inbox
+ }else if(seq)db.inbox.forEach(x=>x.unread=false)
+ if($('#bell'))$('#bell').outerHTML=bell()
+ return true
+}
+async function openInbox(seq){
+ if(!await refreshInbox(seq))return
+ const items=db.inbox||[]
+ modal('الإشعارات',(items.some(x=>x.unread)?primary('تحديد الكل كمقروء','seen',items[0].seq):'')+
+ list(items,x=>row((x.unread?tag('جديد')+' ':'')+esc(x.title)+'<br><small>'+esc([grades[x.g],date(x.at)].filter(Boolean).join(' · '))+'</small>')))
+}
+setInterval(()=>{
+ if(db&&!db.login&&!demo&&!document.hidden&&!dlg.open&&$('#bell'))refreshInbox().catch(()=>{})
+},60000)

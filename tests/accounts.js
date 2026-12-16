@@ -62,7 +62,12 @@ test('admin creates teacher and two independent assistants; access persists and 
  assert.equal(m.members.length,0)
  await math('password',{},403)
  await math('instructor',setup,403)
- await math('account',{name:'other',username:'test4',fee:200},400)
+ const enrolled=await math('account',{name:'other',username:'test4',fee:200})
+ assert.ok(enrolled.code)
+ const alerts=(await master('inbox')).inbox
+ assert.match(alerts[0].title,/other/)
+ assert.equal((await master('seen',{seq:alerts[0].seq})).inbox[0].unread,false)
+ await math('account',{g:5,name:'outside',username:'outside',fee:0},400)
  await math('lesson',{g:5,title:'no',text:'no'},400)
  await math('exam',{title:'x',minutes:5,q:[{text:'x',options:[]}],lesson:originalLesson},400)
  const own=await math('lesson',{title:'math',text:'text'})

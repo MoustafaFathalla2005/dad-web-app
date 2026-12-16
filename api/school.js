@@ -1,6 +1,6 @@
 import {promisify} from "node:util"
 import {createCipheriv,createDecipheriv,scrypt,randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto'
-import {act,view,empty,allowed,cleanName,teachingScope,linksOf,roster} from '../public/core.js'
+import {inbox,markSeen,act,view,empty,allowed,cleanName,teachingScope,linksOf,roster} from '../public/core.js'
 const derive=promisify(scrypt)
 const env=process.env
 const strong=async (v,salt)=>Buffer.from(await derive(v,salt,32,{N:32768,maxmem:64*1024*1024})).toString('hex')
@@ -105,6 +105,13 @@ export default async function handler(req,res){
  let student=db.students.find(s=>s.id===u)
  if(u==='A'&&!member&&(!db.assistantHash||!login&&Number(until)<=db.assistantRevoked))return send({login:true},401)
  if(!manager&&u!=='A'&&(!student||student.disabled||!login&&Number(until)<=student.revoked))return send({login:true},401)
+ if(b.op==='inbox'||b.op==='seen'){
+ if(b.op==='seen'){
+ try{markSeen(db,u,b.seq)}catch{return send({error:'حدّث الإشعارات'},400)}
+ if(!await write(row.v,JSON.stringify(db)))continue
+ }
+ return send({inbox:inbox(db,u)})
+ }
  if(login){const revoked=instructor?.revoked??member?.revoked??(u==='T'?db.adminRevoked:u==='F'?db.facultyRevoked:u==='A'?db.assistantRevoked:student?.revoked);let x=(instructor?'F:'+instructor.id:member?'A:'+member.id:u)+'.'+Math.max(Date.now()+28800000,(revoked||0)+1);cookie(x+'.'+mac(x),28800)}
  if(['offer','answer','signal','endVideo','frame','watch','pulse'].includes(b.op)){
  const watcher=manager||u==='A'&&allowed(db,'monitor')
