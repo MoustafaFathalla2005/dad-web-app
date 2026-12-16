@@ -239,6 +239,16 @@ function queueSave(){
  },400)
 }
 
+async function playLive(stream){
+ const video=$('video')
+ if(!video||!stream)return
+ video.hidden=false
+ video.muted=true
+ video.playsInline=true
+ if(video.srcObject!==stream)video.srcObject=stream
+ try{await video.play();if(video.isConnected)video.controls=false}
+ catch{if(video.isConnected&&video.srcObject===stream){video.controls=true;$('#liveState').textContent='اضغط تشغيل على الفيديو لبدء العرض'}}
+}
 function cameraPanel(sharing){
  if(demo)return '<p>الكاميرا متاحة في النسخة المتصلة فقط</p>'
  return '<div class="video"><p id="liveState" role="status"></p><video autoplay muted playsinline hidden></video><canvas hidden width="384" height="256"></canvas>'+btn('إيقاف البث','stopVideo')+(sharing?btn('طلب إذن للإكمال دون كاميرا','ask')+btn('تحقق من الإذن','check')+'<p id="notice"></p>':'')+'</div>'
@@ -255,7 +265,7 @@ async function launchExam(){
  let result=await call({op:'start',exam})
  if(result.login){stopVideo();dlg.close();db=result;render();return}
  db=result;solve(exam)
- if(live){let video=$('video');video.srcObject=live.stream;video.hidden=false;$('#liveState').textContent='● مشاركة الكاميرا نشطة'}
+ if(live){await playLive(live.stream);$('#liveState').textContent='● مشاركة الكاميرا نشطة'}
 }
 function persistDraft(){
  let f=$('#solve');if(!f)return saving
@@ -326,7 +336,7 @@ async function watch(id){
  let r=await call({op:'signal',...s.ids})
  if(!r.offer||live!==s)throw Error()
  const pc=new RTCPeerConnection();s.pcs.set('watch',pc);pc.ticket=r.nonce
- pc.ontrack=ev=>{if(live===s){$('video').srcObject=ev.streams[0];$('video').hidden=false}}
+ pc.ontrack=ev=>{if(live===s){playLive(ev.streams[0]||new MediaStream([ev.track]))}}
  await pc.setRemoteDescription({type:'offer',sdp:r.offer})
  await call({op:'answer',...s.ids,sdp:await describe(pc,await pc.createAnswer()),nonce:r.nonce})
  }catch{if(live===s)stopVideo();throw Error('لا توجد مشاركة متاحة')}
@@ -363,7 +373,7 @@ async function poll(s){
  }
  }
  if(live!==s)return
- $('#liveState').textContent=id?(db.localVideo||$('video').videoWidth?'● مباشر · ':'في انتظار الصورة · ')+student(id).name:'● مشاركة الكاميرا نشطة · '+(viewers.join('، ')||'لا مشاهدين حاليًا')
+ $('#liveState').textContent=id?(db.localVideo||$('video').videoWidth&&!$('video').paused?'● مباشر · ':$('video').controls?'اضغط تشغيل · ':'في انتظار الصورة · ')+student(id).name:'● مشاركة الكاميرا نشطة · '+(viewers.join('، ')||'لا مشاهدين حاليًا')
  s.timer=setTimeout(()=>poll(s),db.localVideo?430:2500)
  }catch{if(live===s){pauseExam();if($('#liveState'))$('#liveState').textContent='البث غير متاح'}}
 }
