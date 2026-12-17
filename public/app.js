@@ -179,7 +179,7 @@ function render(){
   lastVisited=page
  }
  if(page===21&&db.isAdmin&&!demo)watchHealth()
- app.querySelector('main')?.insertAdjacentHTML('beforeend',(db.login?'':preferenceBar())+helpLink())
+ app.querySelector('main')?.insertAdjacentHTML('beforeend',helpLink())
  if(db.teacher&&!demo){
   if(page===22||db.admissionCount===undefined)refreshRequests()
   else updateBadge(db.admissionCount)
@@ -889,7 +889,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&$('#shown'
 let soundContext,latestSeq=0,deviceActive=false,ringTimeout
 function bell(){
  const n=db.inbox?.filter(x=>x.unread).length||0
- return '<div id="bell" aria-live="polite"><button type="button" data-op="inbox" class="bellBtn" aria-label="الإشعارات'+(n?' · '+n+' غير مقروءة':'')+'"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17h16c-2-2-2-4-2-7a6 6 0 0 0-12 0c0 3 0 5-2 7M10 20a2.4 2.4 0 0 0 4 0M12 2v2"/></svg>'+(n?'<span class="bellCount">'+(n>=60?'60+':n)+'</span>':'')+'</button></div>'
+ return '<div id="bell" aria-live="polite">'+preferenceBar()+'<button type="button" data-op="inbox" class="bellBtn" aria-label="الإشعارات'+(n?' · '+n+' غير مقروءة':'')+'"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17h16c-2-2-2-4-2-7a6 6 0 0 0-12 0c0 3 0 5-2 7M10 20a2.4 2.4 0 0 0 4 0M12 2v2"/></svg>'+(n?'<span class="bellCount">'+(n>=60?'60+':n)+'</span>':'')+'</button></div>'
 }
 function unlockAudio(){
  if(!window.AudioContext)return

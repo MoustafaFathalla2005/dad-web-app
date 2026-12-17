@@ -85,3 +85,9 @@
 [data-mode=dark] dialog::backdrop{background:#030910b8}
 @media(max-width:390px){.siteHead nav{gap:5px}.siteHead nav .toolIcon{width:36px;height:36px}.siteHead .brand{font-size:21px}}
 .benefits article,.weekly{border-radius:18px;padding:16px}.weekly{border:1px solid #648b8b;margin:12px 0}html[data-mode=dark] .siteHead nav .toolIcon{background:#203949;color:#c0efe8;border-color:#395669}
+
+#bell{align-items:center;gap:9px}
+#bell .preferences{margin:0;flex-wrap:nowrap}
+#bell :is(.toolIcon,.bellBtn){width:44px;height:44px;margin:0;flex:none}
+[data-mode=dark] #bell :is(.toolIcon,.bellBtn){background:#203949;color:#c0efe8;border-color:#395669}
+@media(max-width:780px){#bell :is(.toolIcon,.bellBtn){width:40px;height:40px}}

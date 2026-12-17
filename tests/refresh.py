@@ -48,6 +48,15 @@ with tempfile.TemporaryDirectory() as td:
    for role,user in [('T','Moustafa Fathalla'),('F','Fathalla Omar'),('S','child'),('P','family'),('A','helper')]:
     locked(tab);login(role,user)
     assert not tab.locator('.chatLink,.webMail,[data-op=transfer]').count()
+    assert tab.locator('.preferences').count()==1
+    for width in [1280,320,390]:
+     tab.set_viewport_size(dict(width=width,height=840))
+     bar=tab.locator('#bell button')
+     assert bar.count()==3
+     assert bar.evaluate_all('xs=>{const r=xs.map(x=>x.getBoundingClientRect());return r.every(x=>x.left>=0&&x.right<=innerWidth&&Math.abs(x.top-r[0].top)<2&&x.width===r[0].width)}')
+    for action in ['theme','installApp']:
+     tab.click('#bell [data-op='+action+']')
+     tab.click('dialog [data-op=dismiss]')
     sidebar=tab.locator('aside [data-op=nav]').evaluate_all('items=>items.map(x=>x.dataset.id)')
     if role!='P':
      if tab.is_visible('.menuSwitch'):tab.click('.menuSwitch')
