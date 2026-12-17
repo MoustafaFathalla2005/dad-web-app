@@ -1,3 +1,7 @@
+import {landing,publicRequest,showTeacher,booking,sendBooking} from './features/admissions/landing.js'
+import {admissionsPanel,paintQueue,updateBadge} from './features/admissions/queue.js'
+import {activatePreferences,preferenceBar,chooseMode,applyMode,installApp} from './features/experience/preferences.js'
+import {progressCard,certificatePicker,certificateSheets} from './features/experience/progress.js'
 import {names,pageVisible} from './features/help/navigation.js'
 import {helpLink,aboutPage} from './features/help/about.js'
 import {esc} from './shared/html.js'
@@ -9,7 +13,7 @@ const $=s=>document.querySelector(s),app=$('#app'),dlg=$('dialog')
 const date=x=>new Date(x).toLocaleString('ar-EG',{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Cairo'})
 let db,g=6,page=0,month=day().slice(0,7),dt=day(),demo,user,profile,exam,timer
 const paths=['M3 10L12 3L21 10V21H14V14H10V21H3Z','M3 21Q3 13 10 13T17 21M10 3a4 4 0 1 0 .01 0M17 5Q24 9 17 12M19 15L22 20','M3 5H21V21H3ZM7 3V7M17 3V7M3 10H21M8 15L11 18L16 13','M5 3H19V21H5ZM9 8H15M9 12H15M9 16H12','M2 4Q7 2 12 6Q17 2 22 4V20Q17 18 12 21Q7 18 2 20ZM12 6V21','M2 5H22V19H2ZM2 10H22M6 15H10','M10 4H3V20H10M8 12H22L17 7M22 12L17 17']
-const icon=i=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" aria-hidden="true"><path d="'+(paths[i]||[null,null,null,null,null,null,null,paths[4],paths[2],paths[1],paths[3],paths[0],paths[3],paths[1],paths[1],paths[2],paths[1],paths[3],paths[4],paths[4],paths[3],paths[0]][i])+'"/></svg>'
+const icon=i=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" aria-hidden="true"><path d="'+(paths[i]||[null,null,null,null,null,null,null,paths[4],paths[2],paths[1],paths[3],paths[0],paths[3],paths[1],paths[1],paths[2],paths[1],paths[3],paths[4],paths[4],paths[3],paths[0],paths[1]][i])+'"/></svg>'
 const brand='<div class="brand"><img src="/dad.svg?v=2" alt="" width="50" height="50">بيان</div>'
 const art=`<svg class="art" viewBox="0 0 340 220" aria-hidden="true"><circle cx="153" cy="126" r="98" fill="#216057"/><circle cx="145" cy="109" r="72" fill="#f0bb62"/><path fill="#fff2d3" d="M39 104Q99 86 155 141Q210 86 272 104L295 179Q215 169 155 201Q97 170 17 179Z"/><path fill="#deaa5c" d="M17 179Q90 169 155 201Q216 169 295 179L292 189Q214 180 155 208Q86 180 18 188Z"/><path fill="#fffaf0" d="M51 89Q113 88 155 141V201Q95 152 36 163ZM260 89Q192 91 155 141V201Q209 154 275 163Z"/><path d="M56 113Q104 112 137 146M54 126Q100 124 137 158M51 139Q93 136 136 170M248 114Q203 115 173 146M251 127Q204 127 173 158M255 139Q208 139 173 170" fill="none" stroke="#cda571" stroke-width="3"/><path d="M170 141Q174 49 288 13Q282 67 242 83L258 84Q215 116 178 125" fill="#80cbb2"/><path d="M166 161Q197 92 268 37" fill="none" stroke="#15463f" stroke-width="4"/><path fill="#ffe2a0" d="M43 26l5 14 13 4-13 4-5 14-4-14-13-4 13-4zM303 97l4 10 10 4-10 3-4 11-4-11-10-3 10-4z"/></svg>`
 const btn=(label,op,id='',cl='')=>`<button type="button" class="${cl}" data-op="${op}" data-id="${id}">${label}</button>`
@@ -77,6 +81,33 @@ const staff=()=>db.teacher||db.assistant
 const can=op=>(db.teacher&&(op!=='pay'||db.billing))||db.assistant&&allowed(db,op)
 const visible=i=>pageVisible(db,can,i)
 let publicInfo,clockSkew=0
+let catalogue=[],queueVersion=0
+async function getCourses(){
+ const result=await publicRequest({op:'catalog'})
+ catalogue=result.teachers
+ showTeacher(catalogue)
+ return catalogue
+}
+async function syncRequests(change){
+ if(demo||!db.teacher)return
+ const version=++queueVersion,session=pageBinding
+ const result=await call(change||{op:'admissions',countOnly:!$('#requests')})
+ if(version!==queueVersion||session!==pageBinding||!db.teacher)return
+ if(Number.isInteger(result.count)){
+  if(result.count>(db.admissionCount??result.count))notify('وصل طلب انضمام جديد')
+  db.admissionCount=result.count
+  updateBadge(result.count)
+  return
+ }
+ if(!result.requests)throw Error('أعد تسجيل الدخول لتحديث الطلبات.')
+ db.admissionCount=result.requests.filter(x=>x.state==='new').length
+ updateBadge(db.admissionCount)
+ if($('#requests'))paintQueue($('#requests'),result.requests,db,grades)
+}
+function refreshRequests(){
+ syncRequests().catch(()=>{if($('#requests'))$('#requests').textContent='تعذّر التحديث. أعد المحاولة.'})
+}
+setInterval(()=>{if(!document.hidden&&db?.teacher&&!dlg.open&&!$('#requests'))refreshRequests()},90000)
 function render(){
  if(db.contacts)publicInfo=db.contacts
  if(location.hash==='#about'){
@@ -84,7 +115,11 @@ function render(){
   return
  }
  renderPage()
- app.querySelector('main')?.insertAdjacentHTML('beforeend',helpLink())
+ app.querySelector('main')?.insertAdjacentHTML('beforeend',(db.login?'':preferenceBar())+helpLink())
+ if(db.teacher&&!demo){
+  if(page===22||db.admissionCount===undefined)refreshRequests()
+  else updateBadge(db.admissionCount)
+ }
 }
 async function readDirectory(){
  const start=performance.now()
@@ -99,7 +134,13 @@ async function readDirectory(){
 }
 function renderPage(){
  const banner=location.port==='32777'?'<div class="demo">بيئة تدريب محلية معزولة · لا تستخدم بيانات حقيقية</div>':demo?'<div class="demo">نسخة تجريبية ببيانات وهمية · التحديث يمسح التغييرات · لا تدخل بيانات حقيقية</div>':''
- if(db.login){app.innerHTML=banner+`<main><div class="login"><div class="hero">${art}<div>${brand}<h1>مساحتك للغة العربية</h1><p>من أول حرف إلى آخر امتحان</p></div></div><form id="login" autocomplete="off"><h1>أهلًا بك</h1><p class="muted">منصة المعلم والطلاب</p>${demo?btn('جرّب لوحة الأدمن','demo','admin')+primary('جرّب لوحة المعلم','demo','teacher')+btn('جرّب لوحة المساعد','demo','assistant')+btn('جرّب حساب الطالب','demo','student'):'<label>تسجيل الدخول بصفة<select name="role" autocomplete="off" required><option value="" selected disabled>اختر نوع الحساب</option><option value="T">الأدمن</option><option value="F">المعلم</option><option value="A">المساعد</option><option value="S">الطالب</option><option value="P">ولي الأمر</option></select></label><div id="credentials"></div><p><small>'+(location.hostname==='127.0.0.1'||location.hostname==='localhost'?'نسخة محلية · الحسابات والبيانات منفصلة عن الموقع العام.':'الطلاب يحصلون على بيانات الدخول من المعلم.')+'</small></p>'}</form></div></main>`;return}
+ if(db.login){
+  app.innerHTML=banner+landing(brand,art,`<form id="login" autocomplete="off"><h1>أهلًا بك</h1><p class="muted">منصة المعلم والطلاب</p>${demo?btn('جرّب لوحة الأدمن','demo','admin')+primary('جرّب لوحة المعلم','demo','teacher')+btn('جرّب لوحة المساعد','demo','assistant')+btn('جرّب حساب الطالب','demo','student'):'<label>تسجيل الدخول بصفة<select name="role" autocomplete="off" required><option value="" selected disabled>اختر نوع الحساب</option><option value="T">الأدمن</option><option value="F">المعلم</option><option value="A">المساعد</option><option value="S">الطالب</option><option value="P">ولي الأمر</option></select></label><div id="credentials"></div><p><small>'+(location.hostname==='127.0.0.1'||location.hostname==='localhost'?'نسخة محلية · الحسابات والبيانات منفصلة عن الموقع العام.':'الطلاب يحصلون على بيانات الدخول من المعلم.')+'</small></p>'}</form>`)
+  if(!navigator.onLine)$('#login').insertAdjacentHTML('afterbegin','<p role="alert">أنت غير متصل بالإنترنت. أعد الاتصال لتسجيل الدخول.</p>')
+  if(!demo){if(catalogue.length)showTeacher(catalogue);else getCourses().catch(()=>{})}
+  else $('[data-op=bookSeat]').hidden=true
+  return
+ }
  if(db.guardian){familyHome();return}
  if(staff()&&!db.levels.length){app.innerHTML='<main>'+bell()+contextPicker()+card('لا توجد صفوف مسندة حاليًا','<p>راجع المسؤول لتحديد الصفوف المسموحة.</p>'+btn('تحديث','refresh')+btn('خروج','logout'))+'</main>';return}
  if(!db.levels.includes(g))g=db.levels[0]
@@ -108,7 +149,7 @@ function renderPage(){
  let stat=(i,l,v)=>'<div class="stat">'+icon(i)+l+'<strong>'+v+'</strong></div>'
  let events=db.events.filter(scoped)
  let content=''
- if(!t&&(page===0||page===10))content=studentHome(p)
+ if(!t&&(page===0||page===10))content=studentHome(p)+progressCard(p,exams(),db.tasks,lessons())
  if(t&&page===0)content=`<div class="hero">${art}<div><p>${new Date().toLocaleDateString('ar-EG',{dateStyle:'full',timeZone:'Africa/Cairo'})}</p><h1>${db.teacher?'أهلًا، '+(db.isAdmin?esc(db.admin):esc(db.instructor)):'لوحة المساعد'}</h1><p>${grades[g]} · ${esc(db.subject||'منصة بيان')}</p>${btn('جدول اليوم','nav',8)}</div></div>
  <div class="grid">${stat(1,t?'طلاب الصف':'أيام الحضور',t?a.length:Object.values(p.days).filter(v=>v==='حاضر').length)}${stat(2,t?'حضور اليوم':'أيام الغياب',t?present+' / '+a.length:Object.values(p.days).filter(v=>v==='غائب').length)}${can('grade')?stat(3,'الامتحانات',exams().length):stat(2,'المواعيد',db.slots.filter(x=>x.g===g).length)}${can('pay')?stat(5,'المحصّل · '+month,total+' ج'):stat(4,'الدروس',lessons().length)}</div>
  <div class="cols">${card('آخر النشاطات',list(events.slice(0,6),x=>row('<b>'+esc(student(x.s)?.name||x.actor||'المعلم')+'</b> · '+esc(x.label),'<small>'+date(x.at)+'</small>')))}<div>${can('grade')?card('الامتحانات الأخيرة',examList(exams().slice(0,3))):''}${card('آخر الدروس',list(lessons().slice(0,3),l=>row(esc(l.title),btn('قراءة','nav',l.review?7:4))))}</div></div>`
@@ -116,7 +157,7 @@ function renderPage(){
  if(page===1)content=card('طلاب الصف · '+a.length+' / 50',(db.teacher&&!batchId?primary('＋ إنشاء حساب طالب','account')+btn('إضافة أسماء دفعة واحدة','add'):'')+'<input aria-label="بحث" id="search" placeholder="ابحث باسم الطالب أو اسم المستخدم">'+list(a,s=>row(esc(s.name)+'<br><small>'+(db.faculty&&!db.accounts?'':esc(s.username||'لم يصدر حساب'))+(s.disabled?' · موقوف':'')+'</small>',tag(s.days?.[dayKey(day())]||'لم يسجل')+btn('ملف الطالب','profile',s.id))))
  if(page===1&&(db.faculty||db.assistant))content+=linksPanel()
  if(page===16)content=guardianAdmin()
- if(page===17)content=reportPage()
+ if(page===17)content=(db.teacher?btn('شهادات تقدير','awards'):'')+reportPage()
  if(page===18)content=bankPage()
  if(page===19)content=booksPage()
  if(page===2&&!can('roll'))content=card('سجل الحضور',list(a,s=>row(esc(s.name),tag(s.days[dayKey(dt)]||'غير مسجل'))));else if(page===2)content=card('سجل الحضور',t?`<form id="roll"><label>تاريخ الحصة<input type="date" id="dt" value="${dt}" max="${day()}"></label>${btn('تحديد الكل حاضر','all')}${list(a,s=>row(esc(s.name),'<select aria-label="حالة الحضور" name="'+s.id+'">'+['','حاضر','غائب','بعذر'].map(x=>'<option value="'+x+'" '+(s.days[dayKey(dt)]===x?'selected':'')+'>'+(x||'غير مسجل')+'</option>').join('')+'</select>'))}${submit('حفظ الحضور')}</form>`:history(p))
@@ -132,8 +173,9 @@ function renderPage(){
  if(page===11)content=overview();if(page===12)content=taskList();if(page===13)content=securityPanel()+settings();if(page===14)content=teacherList();if(page===15)content=assignList()
  if(page===5)content=ledger()
  if(page===20)content=btn('تحديث الشكاوى','refresh')+complaintsPage(db,p?.id,g)
+ if(page===22)content=admissionsPanel()
  if(page===21)content=card('نظرة عامة',row('محاولات جارية',tag(db.students.reduce((sum,s)=>sum+Object.values(s.work||{}).filter(a=>!a.end).length,0)))+row('شكاوى مفتوحة',tag(db.complaints?.filter(c=>!c.closed).length||0))+btn('تحديث','refresh'))+card('حالة الخدمة',btn('قياس الاتصال بقاعدة البيانات','health')+'<p id="healthStatus" role="status">يقيس زمن قراءة بيانات التواصل من جهازك.</p>')+card('التواصل والحجز والدفع',contactForm(publicInfo))
- app.innerHTML='<aside>'+brand+names.map((n,i)=>!visible(i)?'':btn(icon(i)+n,'nav',i,page===i?'active':'')).join('')+btn(icon(6)+'خروج','logout')+'</aside><section>'+banner+'<main>'+bell()+contextPicker()+'<header><div>'+tag(db.isAdmin?'الأدمن':db.teacher?'المعلم':db.assistant?'المساعد':'الطالب')+'<h1>'+names[page]+'</h1></div>'+(t?'<select id="grade" aria-label="الصف">'+db.levels.map(i=>'<option value="'+i+'" '+(g===i?'selected':'')+'>'+grades[i]+'</option>').join('')+'</select>':tag(grades[g]))+'</header>'+batchPicker()+content+'</main></section>'
+ app.innerHTML='<aside>'+brand+names.map((n,i)=>!visible(i)?'':btn(icon(i)+n+(i===22?'<span id="requestCount" hidden></span>':''),'nav',i,page===i?'active':'')).join('')+btn(icon(6)+'خروج','logout')+'</aside><section>'+banner+'<main>'+bell()+contextPicker()+'<header><div>'+tag(db.isAdmin?'الأدمن':db.teacher?'المعلم':db.assistant?'المساعد':'الطالب')+'<h1>'+names[page]+'</h1></div>'+(t?'<select id="grade" aria-label="الصف">'+db.levels.map(i=>'<option value="'+i+'" '+(g===i?'selected':'')+'>'+grades[i]+'</option>').join('')+'</select>':tag(grades[g]))+'</header>'+batchPicker()+content+'</main></section>'
 }
 function history(s){
  const rows=Object.entries(s.days).filter(x=>x[1]).map(([k,v])=>{
@@ -250,6 +292,16 @@ document.onclick=async ev=>{
  let b=ev.target.closest('[data-op]');if(!b)return
  let {op,id}=b.dataset;b.disabled=true
  try{switch(op){
+ case 'loadRequests':await syncRequests();break
+ case 'theme':chooseMode(modal);break
+ case 'mode':applyMode(id);dlg.close();break
+ case 'installApp':await installApp(modal);break
+ case 'bookSeat':{
+  const teachers=await getCourses()
+  if(db.login&&!dlg.open)booking(teachers,grades,modal)
+  break}
+ case 'awards':if(db.teacher)modal('شهادات تقدير · '+grades[g],certificatePicker(pupils()));break
+ case 'selectAwards':document.querySelectorAll('#certificates [name=award]').forEach(x=>x.checked=true);break
  case 'retryContacts':await readDirectory();break
  case 'health':{
   const ms=await readDirectory()
@@ -383,6 +435,13 @@ document.onsubmit=async ev=>{
  if(op==='login'&&button){button.textContent='جارٍ تسجيل الدخول…';if($('#loginError'))$('#loginError').textContent=''}
  try{
  if(['mfaSetup','mfaOff','revokeAdmin','mfaConfirm'].includes(op)){await configureAdmin(op,b);return}
+ if(op==='requestSeat'){await sendBooking(b,modal);return}
+ if(op==='admissionStatus'){await syncRequests({...b,op,slot:b.slot?Date.parse(b.slot):null});notify('تم تحديث حالة الطلب');return}
+ if(op==='certificates'&&db.teacher){
+  const selected=new Set(data.getAll('award'))
+  modal('معاينة الشهادات',certificateSheets(pupils().filter(p=>selected.has(p.id)),b.reason,grades[g],db.isAdmin?'إدارة بيان':db.instructor))
+  return
+ }
  if(op==='studySearch'){studySearch(b.query);return}
  if(op==='suggested'){buildFromBank(data);return}
  if(op==='pick'){buildFromBank(data);return}
@@ -401,7 +460,7 @@ document.onsubmit=async ev=>{
  setTimeout(()=>{field.value='';if(field.isConnected){dlg.close();dlg.innerHTML=''}},20000);return
  }
  if(['instructor','assistant','assign'].includes(op))b.levels=data.getAll('levels').map(Number)
- if(op==='instructor'){b.billing=data.has('billing');b.accounts=data.has('accounts')}
+ if(op==='instructor'){b.listed=data.has('listed');b.billing=data.has('billing');b.accounts=data.has('accounts')}
  if(op==='assistant'){
  b.links=[...f.querySelectorAll('.teacherLink')].filter(el=>el.querySelector('[name=connect]').checked).map(el=>({
  lead:el.dataset.id,
@@ -437,6 +496,7 @@ document.onsubmit=async ev=>{
  }catch(e){if(op==='submit'&&$('#solve'))queueSave();if(op==='login')changeLoginRole(b.role);error(e)}finally{if(f.id==='solve')f.inert=false;if(button){button.disabled=false;button.textContent=label}}
 }
 // Never restore an authenticated view on navigation, even with a matching cookie.
+activatePreferences()
 db={login:true}
 render()
 if(!demo)readDirectory().catch(()=>{})
@@ -458,7 +518,7 @@ function teacherList(){
 }
 function teacherForm(id){
  const x=db.teachers.find(t=>t.id===id)
- modal(x?'إدارة المعلم':'معلم جديد','<form id="instructor"><input type="hidden" name="member" value="'+id+'"><label>اسم المعلم<input name="name" required maxlength="70" value="'+esc(x?.name)+'" '+(id==='F'?'readonly':'')+'></label><label>اسم الدخول<input name="username" minlength="3" maxlength="48" required value="'+esc(id==='F'?'Fathalla Omar':x?.username)+'" '+(x?'readonly':'')+'></label><label>المادة<input name="subject" required maxlength="60" value="'+esc(x?.subject)+'"></label><h3>الصفوف المسندة</h3>'+levelBoxes(grades.map((_,i)=>i),x?.levels||[])+'<h3>صلاحيات إضافية</h3><label><input type="checkbox" name="billing" '+(x?.billing?'checked':'')+'>الشهرية وتسجيل المدفوعات للصفوف المحددة</label><label><input type="checkbox" name="accounts" '+(x?.accounts?'checked':'')+'>إدارة حسابات الطلاب وكلمات مرورهم في الصفوف المحددة</label><small>كل معلم يقدر ينشئ طلابًا في صفوفه. إدارة الحسابات تتيح أيضًا تعديلها والوصول لكلمات المرور.</small>'+actions(x?.active)+'</form>')
+ modal(x?'إدارة المعلم':'معلم جديد','<form id="instructor"><input type="hidden" name="member" value="'+id+'"><label>اسم المعلم<input name="name" required maxlength="70" value="'+esc(x?.name)+'" '+(id==='F'?'readonly':'')+'></label><label>اسم الدخول<input name="username" minlength="3" maxlength="48" required value="'+esc(id==='F'?'Fathalla Omar':x?.username)+'" '+(x?'readonly':'')+'></label><label>المادة<input name="subject" required maxlength="60" value="'+esc(x?.subject)+'"></label><h3>الصفوف المسندة</h3>'+levelBoxes(grades.map((_,i)=>i),x?.levels||[])+'<h3>صلاحيات إضافية</h3><label><input type="checkbox" name="listed" '+((x?.listed??(id==='F'))?'checked':'')+'>عرض اسم المعلم ومادته وصفوفه للزوار وفتح الحجز</label><label><input type="checkbox" name="billing" '+(x?.billing?'checked':'')+'>الشهرية وتسجيل المدفوعات للصفوف المحددة</label><label><input type="checkbox" name="accounts" '+(x?.accounts?'checked':'')+'>إدارة حسابات الطلاب وكلمات مرورهم في الصفوف المحددة</label><small>كل معلم يقدر ينشئ طلابًا في صفوفه. إدارة الحسابات تتيح أيضًا تعديلها والوصول لكلمات المرور.</small>'+actions(x?.active)+'</form>')
 }
 function customField(studentPassword=false){
  return db.isAdmin||studentPassword&&db.faculty?'<label>كلمة مرور من اختيارك (اختياري)<input type="password" name="custom" autocomplete="new-password" minlength="12" maxlength="128" placeholder="اتركها فارغة للتوليد العشوائي"></label><small>١٢ حرفًا على الأقل. عند إصدار كلمة مرور، تُولّد تلقائيًا إذا تركت الحقل فارغًا.</small>':''
@@ -840,7 +900,8 @@ const kindName=t=>t.reversal?'عكس عملية':t.kind==='discount'?'خصم':t.
 function ledger(){
  const c=batchNow(),people=db.students.filter(s=>s.g===g&&(!c||c.members.includes(s.id)||s.fees?.['due:'+c.id+':'+month]!==undefined))
  const sums=people.map(s=>balance(s)).reduce((a,x)=>({paid:a.paid+x.paid,left:a.left+x.left,cut:a.cut+x.cut}),{paid:0,left:0,cut:0})
- const report=db.isAdmin?btn('تقرير المنصة والمصروفات','statement'):''
+ const costs=c&&db.isAdmin?db.expenses.filter(x=>x.batch===c.id&&x.month===month).reduce((sum,x)=>sum+x.amount,0):0
+ const report=db.isAdmin?(c?row('مصروفات المجموعة',money(costs))+row('الصافي قبل المصروفات العامة',money(sums.paid-costs)):'')+btn('تقرير المنصة والمصروفات','statement'):''
  return card('شهرية '+esc(c?.name||grades[g]),'<label>شهر الاستحقاق<input id="month" type="month" value="'+month+'"></label>'+
  '<p>حساب الصف العام مستقل عن حسابات المجموعات. سجّل الاشتراك في مكان واحد فقط. أدخل قيمة الدفعة الجديدة عند التحصيل.</p>'+
  '<div class="ledgerstats">'+[['المحصّل',sums.paid],['المتبقي',sums.left],['الخصومات',sums.cut]].map(([k,v])=>'<div>'+k+'<strong>'+money(v)+'</strong></div>').join('')+'</div>'+report+
@@ -853,7 +914,7 @@ function ledger(){
 function moneyForm(op,id){
  const s=student(id),expense=op==='expense',max=expense?10000000:balance(s).left
  modal(expense?'مصروف للمنصة':(op==='discount'?'خصم · ':'دفعة جديدة · ')+s.name,'<form id="'+op+'"><input type="hidden" name="ref" value="'+crypto.randomUUID()+'">'+
- (expense?'<label>البيان<input required name="title" maxlength="150"></label>':'<input type="hidden" name="id" value="'+s.id+'"><p>'+esc(batchNow()?.name||grades[g])+' · متبقي '+money(max)+'</p>')+
+ (expense?'<label>نوع المصروف<select name="batch"><option value="">عام للمنصة</option>'+db.groups.filter(x=>x.g===g).map(x=>'<option value="'+x.id+'" '+(batchId===x.id?'selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select></label><label>البيان<input required name="title" maxlength="150"></label>':'<input type="hidden" name="id" value="'+s.id+'"><p>'+esc(batchNow()?.name||grades[g])+' · متبقي '+money(max)+'</p>')+
  '<label>المبلغ بالجنيه · '+month+'<input required type="number" min="1" max="'+max+'" name="amount"></label>'+submit('تأكيد التسجيل')+'</form>')
 }
 function historyMoney(id){
@@ -873,7 +934,7 @@ function statement(){
  const income=monthlyIncome(month)
  modal('تقرير كل الصفوف والمجموعات · '+month,row('التحصيل عن الشهر',money(income))+row('المصروفات',money(spent))+row('صافي التحصيل',money(income-spent))+
  primary('إضافة مصروف','expense')+btn('تقرير السنة','annual')+btn('طباعة','print')+
- list(expenses,t=>row(esc(t.title)+' · '+date(t.at),money(t.amount)+(!t.reversal&&!expenses.some(x=>x.reversal===t.id)?btn('عكس المصروف','reverseExpense',t.id):''))))
+ list(expenses,t=>row(esc(t.title)+(t.batch?' · '+esc(db.groups.find(c=>c.id===t.batch)?.name||'مجموعة سابقة'):'')+' · '+date(t.at),money(t.amount)+(!t.reversal&&!expenses.some(x=>x.reversal===t.id)?btn('عكس المصروف','reverseExpense',t.id):''))))
 }
 function exportFees(){
  const safe=v=>'"'+String(v).replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"'

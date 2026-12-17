@@ -1,0 +1,28 @@
+import {esc} from '../../shared/html.js'
+import {times} from './landing.js'
+const statuses={new:'جديد',contacted:'تم التواصل',confirmed:'حجز مؤكد',closed:'مغلق'}
+export function admissionsPanel(){
+ return '<section class="card"><h2>طلبات الانضمام</h2><p>طلبات كل الصفوف المتاحة لك. تأكيد الحجز هنا لا ينشئ حسابًا ولا يسجّل دفعة.</p><button data-op="loadRequests">تحديث الطلبات</button><div id="requests" aria-live="polite">جارٍ التحميل…</div></section>'
+}
+export function paintQueue(target,requests,db,grades){
+ const rows=requests.map(x=>{
+  const teacher=db.isAdmin?db.teachers.find(t=>t.id===x.owner)?.name:db.instructor
+  return `<article class="ticket"><strong>${esc(x.name)} · ${grades[x.grade]}</strong>
+   <p>${esc(teacher||'معلم سابق')} · ${times[x.time]} · ${new Date(x.created).toLocaleString('ar-EG')}</p>
+   <a dir="ltr" href="tel:${esc(x.phone)}">${esc(x.phone)}</a> · <a href="https://wa.me/2${esc(x.phone)}" target="_blank" rel="noopener noreferrer">واتساب</a>
+   <form class="admissionStatus"><input type="hidden" name="item" value="${esc(x.id)}"><input type="hidden" name="previous" value="${x.state}">
+   <label>حالة الطلب<select name="state">${Object.entries(statuses).map(([value,label])=>'<option value="'+value+'" '+(value===x.state?'selected':'')+'>'+label+'</option>').join('')}</select></label>
+   <label class="visitTime" ${x.state==='confirmed'?'':'hidden'}>موعد الحصة بتوقيت جهازك<input type="datetime-local" name="slot" value="${x.slot?new Date(x.slot-new Date(x.slot).getTimezoneOffset()*60000).toISOString().slice(0,16):''}"></label>
+   <button class="primary">حفظ الحالة</button></form></article>`
+ })
+ target.innerHTML=rows.join('')||'<p>لا توجد طلبات حاليًا.</p>'
+ target.onchange=({target:input})=>{
+  if(input.name==='state')input.form.querySelector('.visitTime').hidden=input.value!=='confirmed'
+ }
+}
+export function updateBadge(n){
+ const badge=document.querySelector('#requestCount')
+ if(!badge)return
+ badge.textContent=n?String(n):''
+ badge.hidden=!n
+}

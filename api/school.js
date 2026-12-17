@@ -1,3 +1,4 @@
+import {initAdmissions,catalog,localAdmissions,requestData,teamAdmissions} from './_admissions.js'
 import {community,changeCommunity,directory} from './_community.js'
 import {promisify} from "node:util"
 import {createCipheriv,createDecipheriv,scrypt,randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto'
@@ -28,7 +29,7 @@ function vault(id,value,decode=false){
 }
 const streams=new Map()
 let local
-export function useLocal(sql){local=sql;sql.exec("CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, data TEXT NOT NULL)")}
+export function useLocal(sql){local=sql;initAdmissions(sql);sql.exec("CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, data TEXT NOT NULL)")}
 async function rpc(name,body){
  const r=await fetch('https://hwidjpkbzakjzbquavsd.supabase.co/rest/v1/rpc/bayan_'+name,{method:'POST',headers:{apikey:env.BAYAN_KEY,'x-bayan-db':env.BAYAN_DATABASE_SECRET,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)})
  if(!r.ok)throw Error('db')
@@ -69,6 +70,18 @@ export default async function handler(req,res){
  if(req.method!=='POST'||req.headers['x-bayan']!=='1'||!req.headers['content-type']?.startsWith('application/json')||req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)return send({error:'طلب غير مسموح'},403)
  const b=req.body
  if(!b||JSON.stringify(b).length>4200000)return send({error:'حجم الطلب غير مناسب'},400)
+ const localCatalog=()=>catalog(JSON.parse(local.prepare('select body from school where id=1').get()?.body||'{}'))
+ const storeAdmissions=(action,p)=>local?localAdmissions(local,action,p,localCatalog):rpc('admissions',{action_in:action,p})
+ if(b.op==='catalog')return send({teachers:local?localCatalog():await rpc('catalog',{})})
+ if(b.op==='requestSeat'){
+  const ip=local?req.socket.remoteAddress:req.headers['x-vercel-forwarded-for']||'unknown'
+  const data=requestData(b,ip,env.BAYAN_SECRET)
+  if(!data)return send({error:'راجع الاسم ورقم الموبايل والصف والموافقة.'},400)
+  const result=await storeAdmissions('request',data)
+  if(result==='limited')return send({error:'طلبات كثيرة. حاول بعد ساعة أو تواصل مع الإدارة.'},429)
+  if(result!=='ok')return send({error:'التسجيل غير متاح لهذا الصف حاليًا.'},400)
+  return send({received:true})
+ }
  if(b.op==='directory'){
   const info=local?JSON.parse((await read())?.body||'{}').contacts:await rpc('contacts',{})
   return send({contacts:directory(info)})
@@ -250,6 +263,7 @@ export default async function handler(req,res){
  if(!await write(row.v,JSON.stringify(db)))continue
  }
  if(login){const revoked=guardian?.revoked??instructor?.revoked??member?.revoked??(u==='T'?db.adminRevoked:u==='F'?db.facultyRevoked:u==='A'?db.assistantRevoked:student?.revoked);let x=(instructor?'F:'+instructor.id:member?'A:'+member.id:u)+'.'+Math.max(Date.now()+28800000,(revoked||0)+1);cookie(x+'.'+signed(x),28800)}
+ if(['admissions','admissionStatus'].includes(b.op))return await teamAdmissions(b,u,scope,storeAdmissions,send)
  if(['contacts','complaint','resolve'].includes(b.op)){
   try{changeCommunity(db,u,b)}catch(e){return send({error:e.message},400)}
   if(!await write(row.v,JSON.stringify(db)))continue

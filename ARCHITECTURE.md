@@ -16,3 +16,8 @@
 
 ## التحقق من التغييرات
 شغّل `npm ci` ثم `npm run build` و`npm test` و`npm run test:db`. تتطلب اختبارات المتصفح Python وPlaywright وChromium. شغّل `python tests/refresh.py` للأدوار والروابط، و`python tests/journey.py` للحفظ والشكاوى والتواصل، و`python tests/camera.py` للكاميرا التجريبية. عند إضافة صفحة حدّد صلاحياتها على الخادم أولًا ثم راجع قائمة التنقل والدليل مع كل دور.
+## Admissions and mobile experience
+
+Apply supabase/011_admissions.sql before deploying the admission routes. Public course listings expose only opted-in teachers and the primary teacher by default. api/_admissions.js validates requests and derives staff scope from the signed-in account. Keep request details out of school snapshots. Confirmation sets an appointment and does not enroll a student or send a message.
+
+public/features/admissions separates the public form from the staff queue. public/features/experience contains appearance, installation and progress controls. The service worker caches only public static assets. Keep API calls and private files outside the cache. Test changes with tests/admissions.js, tests/postgres.mjs and tests/journey.py.

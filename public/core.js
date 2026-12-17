@@ -7,7 +7,7 @@ export function cleanName(name){return String(name||'').normalize('NFKC').trim()
 export const allGrades=grades.map((_,i)=>i)
 export function roster(db){
  return [{id:'F',name:'Fathalla Omar',username:'fathalla omar',subject:'اللغة العربية',levels:allGrades,billing:true,accounts:true,...db.primary,active:!!db.facultyHash&&!db.primary?.disabled},
- ...(db.teachers||[]).map(({id,name,username,subject,levels,billing,accounts,disabled,hash})=>({id,name,username,subject,levels,billing,accounts,active:!!hash&&!disabled}))]
+ ...(db.teachers||[]).map(({id,name,username,subject,levels,billing,accounts,disabled,hash,listed})=>({id,name,username,subject,levels,billing,accounts,listed,active:!!hash&&!disabled}))]
 }
 export function linksOf(m){
  if(!m)return []
@@ -130,14 +130,14 @@ export function act(db,user,b){
  check(user==='T')
  const source=db.expenses?.find(x=>x.id===b.original)
  check(source&&!source.reversal&&!db.expenses.some(x=>x.reversal===source.id),'تم عكس المصروف سابقًا')
- db.expenses.unshift({id:id(),reversal:source.id,at:now,amount:-source.amount,title:'عكس مصروف · '+source.title,month:source.month})
+ db.expenses.unshift({id:id(),reversal:source.id,...(source.batch?{batch:source.batch}:{}),at:now,amount:-source.amount,title:'عكس مصروف · '+source.title,month:source.month})
  log('عكس مصروف',null);return
  }
  if(b.op==='expense'){
  check(user==='T'&&Number.isSafeInteger(b.amount)&&b.amount>0&&b.amount<=10000000&&/^20\d\d-(0[1-9]|1[012])$/.test(b.month))
  db.expenses??=[]
  check(!db.expenses.some(x=>x.ref===b.ref),'تم التسجيل بالفعل')
- db.expenses.unshift({ref:str(b.ref,50),id:id(),title:str(b.title),month:b.month,at:now,amount:b.amount})
+ db.expenses.unshift({...(batch?{batch:batch.id}:{}),ref:str(b.ref,50),id:id(),title:str(b.title),month:b.month,at:now,amount:b.amount})
  log('تسجيل مصروف',null);return
  }
  if(['exam','lesson','task','slot'].includes(b.op)){
@@ -198,6 +198,7 @@ export function act(db,user,b){
  }
  if(!b.disable){
  h.name=b.member==='F'?'Fathalla Omar':str(b.name,70)
+ if(typeof b.listed==='boolean')h.listed=b.listed
  h.billing=b.billing===true;h.accounts=b.accounts===true;h.subject=str(b.subject,60);h.levels=chooseLevels(b.levels)
  check(h.levels.length,'اختر صفًا واحدًا على الأقل')
  }
