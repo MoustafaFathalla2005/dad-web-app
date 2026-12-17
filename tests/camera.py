@@ -17,9 +17,10 @@ def worker(role, root):
             page.goto('http://127.0.0.1:'+port)
             page.select_option('[name=role]','S' if student else 'F')
             for field, value in [('username','pupil' if student else 'Fathalla Omar'),('code',(root/'sample.local').read_text())]:
+                if field=='code':page.click('#login button.primary')
                 page.click('[name='+field+']')
                 page.locator('[name='+field+']').press_sequentially(value)
-            page.click('#login button')
+            page.click('#login button.primary')
             if page.is_visible('.menuSwitch[aria-expanded=false]'):page.click('.menuSwitch')
             target=page.locator('aside [data-id="3"]')
             if not target.is_visible():target.locator('xpath=ancestor::details/summary').click()

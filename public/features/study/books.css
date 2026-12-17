@@ -1,0 +1,25 @@
+.bookRoom{--sheet:#fff;--pen:#153f3a;--muted:#506964;--line:#d7e4df;--action:#11675c;display:grid;gap:16px;color:var(--pen)}
+[data-mode=dark] .bookRoom{--sheet:#172530;--pen:#ecf5f4;--muted:#b5cbd1;--line:#385063;--action:#9be4d5}
+.bookBar,.shelfHead,.publisherLinks,.termSwitch,.bookTile{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.bookBar,.shelfHead{justify-content:space-between}
+.bookRoom :is(h2,h3,p,small,a){margin:0;color:var(--pen)}
+.bookRoom h2{font-size:21px}
+.bookRoom :is(small,p){color:var(--muted);font-size:15px}
+.bookRoom a{color:var(--action);text-underline-offset:5px;font-weight:bold}
+.bookBar,.otherBooks,.bookTile,.noBook,details.bookCalendar{border:1px solid var(--line);background:var(--sheet);border-radius:19px;padding:20px}
+.bookBar{border-inline-start:5px solid var(--main,#257c6e)}
+.termSwitch{gap:4px}
+.bookRoom button{width:auto;padding:8px 14px;margin:0;font-size:15px}
+html .bookRoom .termSwitch button[aria-pressed=true]{background:var(--main,#146258);border-color:transparent;color:white}
+.shelfGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:14px}
+.bookTile{flex-wrap:nowrap;gap:22px;overflow-wrap:anywhere}
+.bookTile h3{font-size:20px;margin:4px 0 12px}
+.bookSpine{display:grid;place-items:center;flex:none;width:88px;height:120px;background:linear-gradient(135deg,#1b5265,#152a44);border-radius:5px 12px 12px 5px;border-left:6px solid #0003;border-bottom:4px double #efe7cf;color:#ffe4ac;box-shadow:0 5px 10px #0c293124;outline:1px solid #e3ca815e;outline-offset:-8px;font: bold 46px T,serif}
+.bookTile:nth-child(even) .bookSpine{background:linear-gradient(135deg,#167567,#0e433b)}
+.publisherLinks{margin-top:16px}
+.publisherLinks>div{border:1px solid var(--line);border-radius:12px;padding:9px 16px}
+.bookRoom .dropBook{margin-inline-start:10px;font-size:13px}
+.bookCalendar summary{cursor:pointer;font-weight:bold}
+.bookRoom p{margin:8px 0}
+.trialLabel{background:#fff3d6;color:#483418;font-weight:bold;padding:8px 12px;text-align:center;border-radius:12px;margin:10px 0}
+@media(max-width:600px){.bookRoom{gap:12px}.bookBar,.otherBooks,.bookTile,.noBook,details.bookCalendar{padding:14px}.bookTile{gap:14px}.bookSpine{width:65px;height:94px;font-size:35px}.bookRoom .termSwitch{display:grid;grid-template-columns:auto 1fr 1fr;width:100%}.bookRoom .termSwitch button{padding:8px 4px;font-size:14px}.bookRoom h3,.bookRoom h2{font-size:18px}}

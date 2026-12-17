@@ -45,11 +45,17 @@ with tempfile.TemporaryDirectory() as td:
     assert not t.locator('aside,#bell,[name=username],[name=code],dialog[open]').count()
     assert t.input_value('[name=role]')==''
    def login(role,user):
+    tab.wait_for_selector('#login,#bell')
+    if tab.is_visible('#bell'):
+     if tab.is_visible('dialog[open]'):tab.click('[data-op=dismiss]')
+     tab.click('[data-op=logout]')
+     locked(tab)
     tab.select_option('[name=role]',role)
-    assert not tab.input_value('[name=username]') and not tab.input_value('[name=code]')
+    assert not tab.input_value('[name=username]') and not tab.locator('[name=code]').count()
     tab.click('[name=username]');tab.locator('[name=username]').press_sequentially(user)
+    tab.click('#login button.primary')
     tab.click('[name=code]');tab.locator('[name=code]').press_sequentially(pw)
-    tab.click('#login button')
+    tab.click('#login button.primary')
     tab.wait_for_selector('#bell')
    tab.on('dialog',lambda d:d.accept())
    def nav(n):
@@ -189,7 +195,7 @@ with tempfile.TemporaryDirectory() as td:
      return json.loads(check.execute('select body from school').fetchone()[0])['students'][0]['work']['e']
    assert 'draft' not in attempt()
    blocked.unlink()
-   login('S','child')
+   tab.wait_for_selector('#bell')
    solve()
    assert sequence==tab.locator('#solve label').all_text_contents()
    assert tab.is_checked('#solve [name=a0][value="1"]')
@@ -197,7 +203,7 @@ with tempfile.TemporaryDirectory() as td:
    tab.wait_for_selector("#saveState:text('أكّد')")
    assert attempt()['draft']==[1,'إجابة لم تصل بعد']
    tab.reload()
-   login('S','child')
+   tab.wait_for_selector('#bell')
    solve()
    tab.wait_for_selector("#saveState:text('الخادم')")
    assert tab.input_value('#solve [name=a1]')=='إجابة لم تصل بعد'

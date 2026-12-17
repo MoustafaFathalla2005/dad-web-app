@@ -1,9 +1,11 @@
+import {preparePart,verifyFile} from './_books.js'
+import {preview} from './_preview.js'
 import {initMenu,localMenu,menuPatch,validIdentity} from './_menu.js'
 import {initAdmissions,catalog,localAdmissions,requestData,teamAdmissions} from './_admissions.js'
 import {community,changeCommunity,directory} from './_community.js'
 import {promisify} from "node:util"
 import {createCipheriv,createDecipheriv,scrypt,randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto'
-import {guardianView,audience,nextDeadline,finishDue,inbox,markSeen,act,view,empty,allowed,cleanName,teachingScope,linksOf,roster} from '../public/core.js'
+import {guardianView,audience,nextDeadline,finishDue,inbox,markSeen,dismissNotice,act,view,empty,allowed,cleanName,teachingScope,linksOf,roster} from '../public/core.js'
 const derive=promisify(scrypt)
 const env=process.env
 const strong=async (v,salt)=>Buffer.from(await derive(v,salt,32,{N:32768,maxmem:64*1024*1024})).toString('hex')
@@ -67,7 +69,7 @@ export default async function handler(req,res){
   if(status>=500&&!local)console.error(JSON.stringify({event:'bayan_service_failure',status}))
   res.statusCode=status;res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data))}
  try{
- 
+
  if(!local&&env.VERCEL_ENV==='preview')return send({error:'المعاينة معزولة عن قاعدة البيانات الفعلية'},503)
  if(!local&&(!env.BAYAN_KEY||!env.BAYAN_DATABASE_SECRET||!env.BAYAN_SECRET||!env.BAYAN_TEACHER_HASH||!env.BAYAN_VAULT_KEY))return send({error:'إعدادات الخادم غير مكتملة'},503)
  if(req.method!=='POST'||req.headers['x-bayan']!=='1'||!req.headers['content-type']?.startsWith('application/json')||req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)return send({error:'طلب غير مسموح'},403)
@@ -90,7 +92,7 @@ export default async function handler(req,res){
   return send({contacts:directory(info)})
  }
  const cookie=(value,age)=>res.setHeader('Set-Cookie','bayan='+value+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+age+(local?'':'; Secure'))
- // The page creates a new random binding on each sign-in and never persists it.
+ // A fresh page binding accompanies the HttpOnly cookie. Same-tab reloads can resume it.
  const pageBinding=req.headers['x-bayan-page']
  if(typeof pageBinding!=='string'||!/^[a-f0-9]{64}$/.test(pageBinding))return send({login:true},401)
  const signed=value=>mac(value+'.'+pageBinding)
@@ -149,6 +151,7 @@ export default async function handler(req,res){
  if(login){
  u=undefined
  const value=String(b.code).trim(),name=cleanName(b.username)
+ if(name==='admin'&&value==='0000')return send({error:'بيانات العرض التجريبي لا تفتح جلسة حقيقية'},401)
  if(!name||value.length>128)return send({error:'راجع بيانات الدخول'},400)
  let h=hash(value)
  if(b.role==='T'&&name===cleanName(db.admin||'Moustafa Fathalla')){
@@ -173,6 +176,16 @@ export default async function handler(req,res){
  else if(b.role==='S'){const learner=db.students.find(s=>!s.disabled&&s.username===name);if(learner&&await matches(value,learner.hash))u=learner.id}
  if(!u||b.role!==(guardian?'P':['T','F','A'].includes(u)?u:'S'))return send({error:'رمز الدخول غير صحيح'},401)
  }
+ if(login&&b.preview!==undefined){
+  if(u!=='T'||!['S','P','A'].includes(b.preview))return send({error:'للمسؤول فقط'},403)
+  const x='V:'+b.preview+'.'+Math.max(Date.now()+28800000,(db.adminRevoked||0)+1)
+  cookie(x+'.'+signed(x),28800)
+  return send(preview(b.preview))
+ }
+ if(!login&&u?.startsWith('V:')){
+  if(Number(until)<=db.adminRevoked||b.op!=='state'||!/^V:[SPA]$/.test(u))return send({login:true},401)
+  return send(preview(u.slice(2)))
+ }
  if(u==='T'&&!login&&Number(until)<=db.adminRevoked)return send({login:true},401)
  if(u==='F'&&!instructor&&(db.primary?.disabled||!db.facultyHash||!login&&Number(until)<=db.facultyRevoked))return send({login:true},401)
  if(member){
@@ -192,6 +205,26 @@ export default async function handler(req,res){
  let student=db.students.find(s=>s.id===u)
  if(u==='A'&&!member&&(!db.assistantHash||!login&&Number(until)<=db.assistantRevoked))return send({login:true},401)
  if(!guardian&&!manager&&u!=='A'&&(!student||student.disabled||!login&&Number(until)<=student.revoked))return send({login:true},401)
+ if(b.op==='materialPart'){
+  if(u!=='T')return send({error:'للأدمن فقط'},403)
+  let part
+  try{part=preparePart(b,mac)}catch(e){return send({error:e.message},400)}
+  if(local)local.prepare('insert into files values(?,?)').run(part.id,b.data)
+  else await rpc('file_add',{file_id:part.id,file_data:b.data})
+  return send(part)
+ }
+ if(b.op==='resource'){
+  if(u!=='T')return send({error:'للأدمن فقط'},403)
+  delete b.verifiedFile
+  if(b.file)try{b.verifiedFile=verifyFile(b.file,mac)}catch{return send({error:'راجع الملف وأعد رفعه'},400)}
+ }
+ if(b.op==='readMaterial'){
+  const item=db.resources?.find(x=>x.id===b.item)
+  if(!item?.file||!Number.isInteger(b.index)||!item.file.parts[b.index]||!(student?student.g===item.g:(manager||u==='A')&&scope.grade(item)))return send({error:'المادة غير متاحة'},403)
+  const id=item.file.parts[b.index]
+  const data=local?local.prepare('select data from files where id=?').get(id)?.data:await rpc('file_read',{file_id:id})
+  return data?send({data}):send({error:'تعذر تحميل المادة'},404)
+ }
  if(b.op==='myMenu'){
   let patch
   try{patch=menuPatch(b.patch)}catch{return send({error:'راجع إعدادات القائمة'},400)}
@@ -237,9 +270,9 @@ export default async function handler(req,res){
  if(!await write(row.v,JSON.stringify(db)))continue
  return send({ok:true})
  }
- if(['inbox','seen','readOne'].includes(b.op)){
+ if(['inbox','seen','readOne','dismissNotice'].includes(b.op)){
  if(b.op!=='inbox'){
- try{markSeen(db,u,b.seq,b.op==='readOne')}catch{return send({error:'حدّث الإشعارات'},400)}
+ try{if(b.op==='dismissNotice')dismissNotice(db,u,b.seq);else markSeen(db,u,b.seq,b.op==='readOne')}catch{return send({error:'حدّث الإشعارات'},400)}
  if(!await write(row.v,JSON.stringify(db)))continue
  }
  return send({inbox:inbox(db,u)})
@@ -498,7 +531,7 @@ function pendingFor(db,device,since){
 }
 async function dispatchPush(db,since){
  const {sendNotification}=await import('web-push')
- const targets=db.devices.filter(x=>pendingFor(db,x,since))
+ const targets=[...new Map(db.devices.filter(x=>pendingFor(db,x,since)).map(x=>[x.subscription.endpoint,x])).values()]
  const vapidDetails={subject:'https://bayan-arabic-school.vercel.app/',...db.pushKeys}
  for(let i=0;i<targets.length;i+=25){
   await Promise.allSettled(targets.slice(i,i+25).map(x=>sendNotification(x.subscription,JSON.stringify({seq:db.sequence}),{TTL:600,timeout:4000,vapidDetails})))

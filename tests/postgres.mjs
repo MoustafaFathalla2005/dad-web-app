@@ -10,7 +10,7 @@ try{
  await db.exec("insert into bayan_private.files values(gen_random_uuid(), 'test')")
  await db.exec(sql('004_recovery'))
  await db.exec('begin;'+sql('006_split')+'commit;')
- await db.exec(sql('010_light_reads')+sql('011_admissions'))
+ await db.exec(sql('010_light_reads')+sql('014_notification_dismissals')+sql('011_admissions'))
  await db.exec(`insert into bayan_private.teachers values('sample',1,'{"name":"Demo","hash":"test","listed":true,"levels":[0]}')`)
  await db.exec('set role anon')
  const book=async (action,p)=>(await db.query('select public.bayan_admissions($1,$2) val',[action,JSON.stringify(p)])).rows[0].val

@@ -33,3 +33,11 @@ The family summary uses the last seven Cairo dates. Student coaching uses local 
 ## Account preferences
 
 Apply 013_personal_menu before deploying. Authenticated menu requests use the validated session principal, including secondary teacher and assistant IDs. Store only section/page IDs and a compact flag. Page visibility is checked again when rendering shortcuts. The logo and palette are public identity data updated through the admin endpoint. Browser credential suggestions are ultimately controlled by the device. Keep the native password field, and test manual typing on desktop and touch before changing its behavior.
+
+## Library, previews and session refresh
+
+Apply migration 014 before deployment for per-reader notification dismissal. The library uses signed 2.4 MB parts in the existing private file store. Only an admin publishes resources. Removing a listing does not erase the underlying parts. Retain referenced data for backups and review unused parts before reclaiming storage.
+
+The demo credentials only select a preview mode. Normal administrator verification and any configured MFA are required before issuing an isolated preview session. No admin session is issued for previews. Preview edits reset on reload.
+
+Same-tab refresh consumes the temporary route and page binding from sessionStorage and requires the matching server-validated HttpOnly cookie. The password field is available after a manual username step. Browser credential prompts remain browser-controlled.

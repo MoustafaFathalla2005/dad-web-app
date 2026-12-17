@@ -91,3 +91,34 @@
 #bell :is(.toolIcon,.bellBtn){width:44px;height:44px;margin:0;flex:none}
 [data-mode=dark] #bell :is(.toolIcon,.bellBtn){background:#203949;color:#c0efe8;border-color:#395669}
 @media(max-width:780px){#bell :is(.toolIcon,.bellBtn){width:40px;height:40px}}
+
+@media screen{
+main>header{gap:14px;flex-wrap:wrap}
+main>header h1{line-height:1.35;letter-spacing:normal;margin:6px 0 0}
+main>header #grade{max-width:100%;border-radius:14px}
+main .card,main .stat{box-shadow:0 4px 16px #103f3c07}
+main .card>h2{padding-inline-start:12px;border-inline-start:4px solid var(--main,#287f70);line-height:1.4}
+main .card .line:last-child{border-bottom:0}
+dialog::backdrop{background:#0d292969}
+dialog .noticePanel .line{align-items:center;gap:12px}
+.noticePanel .actions{gap:7px}
+.noticePanel .actions button{font-size:15px;padding:8px 11px;width:auto;margin:0}
+.noticePanel button[data-op=dismissNotice]{color:#913726;background:#fff3ef;border-color:#f2c9bc}
+.noticePanel .line:has([data-op=readOne]){border-inline-start:3px solid var(--main,#287f70);padding-inline-start:12px}
+.noticePanel>small{display:block;margin:12px 0 5px}
+[data-mode=dark] .noticePanel button[data-op=dismissNotice]{color:#ffc6b7;background:#402828}
+[data-mode=dark] .trialLabel{background:#3f3525;color:#ffe2a5}
+[data-mode=dark] main .card>h2{border-color:#8ddcc5}
+#login [data-op=changeName]{font-size:15px;text-decoration:underline;text-underline-offset:4px;background:none;color:inherit;border:none;box-shadow:none;margin:6px 0;padding:7px}
+#login input[autocomplete=username]{background:#edf5f2;color:#164a43}
+[data-mode=dark] #login input[autocomplete=username]{background:#203947;color:#ddf6ef}
+#resource button.primary{width:100%}
+#partStatus{font-size:15px}
+@media(max-width:540px){
+main>header h1{font-size:24px}
+main .card>h2{font-size:19px}
+dialog .noticePanel .line{align-items:stretch;flex-direction:column}
+.noticePanel .line .actions{justify-content:flex-start}
+.bookRoom :is(a,button){overflow-wrap:anywhere}
+}
+}

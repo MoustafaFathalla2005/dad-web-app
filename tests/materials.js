@@ -1,0 +1,45 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {preparePart,verifyFile} from '../api/_books.js'
+import {preview} from '../api/_preview.js'
+import {view,act,markSeen,inbox,dismissNotice} from '../public/core.js'
+import {booksPage} from '../public/features/study/books.js'
+test('Library covers all grades and terms. Only admin can edit resources',()=>{
+ for(let g=0;g<12;g++)for(const term of [1,2]){
+  const html=booksPage({resources:[]},g,term)
+  assert.match(html,/studentbooks.moe.gov.eg/)
+  assert.doesNotMatch(html,/data-op="resource"/)
+  assert.equal(booksPage({isAdmin:true},g,term).match(/data-op="resource"/g).length,3)
+ }
+ const {sandbox:d,user}=preview('S')
+ const data={op:'resource',g:6,term:1,title:'Book',url:'https://example.org/'}
+ for(const role of ['F','A',user])assert.throws(()=>act(d,role,data))
+ act(d,'T',{...data,g:5})
+ assert.equal(view(d,user).resources.length,0)
+})
+test('Book file manifest requires matching signed parts and a supported type',()=>{
+ const sign=message=>'signed-'+message
+ for(const ext of ['pptx','docx','xlsx','pdf']){
+  const bytes=Buffer.from(ext==='pdf'?'%PDF-1.5':'PK\x03\x04data')
+  const file={upload:crypto.randomUUID(),bytes:bytes.length,ext}
+  const part=preparePart({file,index:0,data:bytes.toString('base64')},sign)
+  assert.deepEqual(verifyFile({...file,parts:[part]},sign).parts,[part.id])
+  assert.throws(()=>verifyFile({...file,parts:[]},sign))
+  assert.throws(()=>verifyFile({...file,bytes:bytes.length+1,parts:[part]},sign))
+  assert.throws(()=>preparePart({file:{...file,ext:'exe'},index:0,data:bytes.toString('base64')},sign))
+ }
+})
+test('Notification hiding persists for the reader only and duplicates collapse by event id',()=>{
+ const {sandbox:d,user}=preview('S')
+ const other=d.students[1].id
+ const {seq}=inbox(d,user)[0]
+ d.events.unshift({...d.events.find(x=>x.seq===seq)})
+ assert.equal(inbox(d,user).filter(x=>x.seq===seq).length,1)
+ markSeen(d,user,seq,true)
+ assert.equal(inbox(d,user)[0].unread,false)
+ dismissNotice(d,user,seq)
+ assert(!inbox(JSON.parse(JSON.stringify(d)),user).some(x=>x.seq===seq))
+ assert(inbox(d,other).some(x=>x.seq===seq))
+ assert(inbox(d,'P:sample').some(x=>x.seq===seq))
+ assert.throws(()=>dismissNotice(d,user,99999))
+})

@@ -31,20 +31,66 @@ with tempfile.TemporaryDirectory() as td:
     assert t.input_value('[name=role]')==''
    def login(role,user):
     tab.select_option('[name=role]',role)
-    assert not tab.input_value('[name=username]') and not tab.input_value('[name=code]')
+    assert not tab.input_value('[name=username]') and not tab.locator('[name=code]').count()
     tab.click('[name=username]');tab.locator('[name=username]').press_sequentially(user)
+    tab.click('#login button.primary')
     tab.click('[name=code]');tab.locator('[name=code]').press_sequentially(pw)
-    tab.click('#login button')
+    tab.click('#login button.primary')
     tab.wait_for_selector('#bell')
    tab.select_option('[name=role]','S')
-   for key in ['username','code']:
+   for key in ['username']:
     tab.click('[name='+key+']')
     assert tab.locator('[name='+key+']').evaluate('x=>x.readOnly && x.autocomplete==="off"')
-   tab.evaluate('''()=>{document.querySelector('[name=username]').value='child';document.querySelector('[name=code]').value='autofilled'}''')
+   tab.evaluate('''()=>{document.querySelector('[name=username]').value='child'}''')
    tab.click('#login button')
    tab.wait_for_selector('#loginError:text("بنفسك")')
-   assert tab.input_value('[name=code]')=='' and tab.input_value('[name=username]')==''
+   assert not tab.locator('[name=code]').count() and tab.input_value('[name=username]')==''
    tab.reload()
+   def enter_pair(name,code):
+    tab.locator('[name=username]').press_sequentially(name)
+    tab.click('#login button.primary')
+    tab.locator('[name=code]').press_sequentially(code)
+    tab.click('#login button.primary')
+   for role in ['T','F','S','A','P']:
+    tab.select_option('[name=role]',role)
+    enter_pair('admin','0000')
+    if role in ['T','F']:
+     tab.wait_for_selector('#loginError:text("المعاينة")')
+     continue
+    tab.wait_for_selector('#login .trialLabel')
+    assert not tab.locator('#bell').count()
+    enter_pair('Moustafa Fathalla',pw)
+    tab.wait_for_selector('main > .trialLabel')
+    assert not tab.locator('aside [data-id="21"],aside [data-id="13"],aside [data-id="14"]').count()
+    if role=='S':
+     tab.click('.bellBtn')
+     tab.locator('[data-op=readOne]').first.click()
+     count=tab.locator('[data-op=dismissNotice]').count()
+     assert count>0
+     tab.locator('[data-op=dismissNotice]').first.click()
+     assert tab.locator('[data-op=dismissNotice]').count()==count-1
+     tab.click('[data-op=dismiss]')
+    if role=='P':
+     assert tab.locator('.siblings button').count()==2
+     tab.locator('.siblings button').last.click()
+    else:
+     tab.keyboard.press('Control+k')
+     tab.locator('[data-go="19"]').first.click()
+     tab.wait_for_selector('.bookTile')
+     assert tab.locator('.bookTile').count()==2
+     assert not tab.locator('[data-op=resource]').count()
+     for width in [320,390,1280]:
+      tab.set_viewport_size(dict(width=width,height=900))
+      assert tab.evaluate('document.documentElement.scrollWidth<=innerWidth')
+     tab.click('[data-op=term][data-id="2"]')
+     tab.wait_for_selector('.noBook')
+    tab.reload()
+    tab.wait_for_selector('main > .trialLabel')
+    if role!='P':tab.wait_for_selector('.bookRoom [data-id="2"][aria-pressed=true]')
+    tab.click('[data-op=logout]')
+    locked(tab)
+   tab.set_viewport_size(dict(width=390,height=840))
+   print('Admin-only previews, role boundaries, book shelves, logout and reload OK',flush=True)
    for role,user in [('T','Moustafa Fathalla'),('F','Fathalla Omar'),('S','child'),('P','family'),('A','helper')]:
     locked(tab);login(role,user)
     assert not tab.locator('.chatLink,.webMail,[data-op=transfer]').count()
@@ -120,9 +166,37 @@ with tempfile.TemporaryDirectory() as td:
      tab.click('#account button')
      tab.wait_for_selector('dialog input[readonly][dir=ltr]')
     two=tab.context.new_page();two.goto(url);locked(two);two.close()
+    if tab.is_visible('dialog[open]'):tab.click('[data-op=dismiss]')
+    if role!='P':
+     tab.keyboard.press('Control+k')
+     tab.locator('[data-go="19"]').first.click()
+     tab.click('[data-op=term][data-id="2"]')
+     assert bool(tab.locator('[data-op=resource]').count())==(role=='T')
+    if role!='P':
+     if role!='S':tab.select_option('#grade','0')
+     sample=b'%PDF-1.4\n'+b' '*3200000+b'\n%%EOF'
+     if role=='T':
+      for category in [0,1,2]:
+       tab.click(f'[data-op=resource][data-id="{category}"]')
+       tab.fill('#resource [name=title]',f'Example {category}')
+       if category==2:
+        tab.select_option('#materialType','file')
+        tab.set_input_files('[name=material]',dict(name='notes.pdf',mimeType='application/pdf',buffer=sample))
+       else:tab.fill('#resource [name=url]','https://example.org/book')
+       tab.click('#resource button')
+       tab.wait_for_selector('#resource',state='detached',timeout=15000)
+     tab.wait_for_selector('[data-op=downloadMaterial]')
+     with tab.expect_download(timeout=15000) as download:
+      tab.click('[data-op=downloadMaterial]')
+     assert download.value.path().read_bytes()==sample
+     assert tab.locator('a[href="https://example.org/book"]').count()==2
     for _ in range(3):
-     tab.reload();locked(tab)
-    login(role,user);tab.click('[data-op=logout]');locked(tab)
+     tab.reload()
+     tab.wait_for_selector('#bell')
+     if role=='P':tab.wait_for_selector('.familybar')
+     else:tab.wait_for_selector('.bookRoom [data-id="2"][aria-pressed=true]')
+    tab.click('[data-op=logout]');locked(tab)
+    tab.reload();locked(tab)
     print(role,'reload x3, new tab, manual sign-in, logout OK',flush=True)
    login('T','Moustafa Fathalla')
    tab.keyboard.press('Control+k')

@@ -147,10 +147,15 @@ export function act(db,user,b){
  switch(b.op){
  case 'resource':{
  check(user==='T'&&[1,2].includes(b.term))
- const url=new URL(str(b.url,1600))
- check(url.protocol==='https:'&&!url.username&&!url.password)
+ let source
+ if(b.verifiedFile)source={file:b.verifiedFile}
+ else{
+  const url=new URL(str(b.url,1600))
+  check(url.protocol==='https:'&&!url.username&&!url.password)
+  source={url:url.href}
+ }
  db.resources??=[]
- db.resources.unshift({g,id:id(),title:str(b.title),url:url.href,term:b.term,external:!!b.external})
+ db.resources.unshift({g,id:id(),title:str(b.title),...source,term:b.term,external:!!b.external,notes:!!b.notes})
  break}
  case 'dropResource':check(user==='T');db.resources=db.resources?.filter(x=>x.id!==b.item)||[];break
  case 'linkFamily':case 'approveFamily':case 'denyFamily':{
@@ -379,7 +384,21 @@ function canMonitor(db){return allowed(db,'monitor')}
 function reader(db,u){
  return u==='F'?teachingScope(db,u).owner:u==='A'?'A:'+ (db.operator?.id||'legacy')+':'+teachingScope(db,u).owner:u
 }
+export function dismissNotice(db,u,seq){
+ const key=reader(db,u)
+ check(Number.isInteger(seq)&&inbox(db,u).some(x=>x.seq===seq))
+ db.dismissed??={}
+ db.dismissed[key]=[seq,...(db.dismissed[key]||[])].slice(0,60)
+}
 export function inbox(db,u){
+ const hidden=new Set(db.dismissed?.[reader(db,u)]||[])
+ return notices(db,u).filter(x=>{
+  if(hidden.has(x.seq))return false
+  hidden.add(x.seq)
+  return true
+ })
+}
+function notices(db,u){
  if(u.startsWith('P:'))return familyInbox(db,u)
  const scope=teachingScope(db,u), seen=db.seen?.[reader(db,u)]||0
  if(!db.events.length)return []

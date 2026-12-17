@@ -1,8 +1,8 @@
 // Network first. Only the static, public app shell is available offline.
-const shell='bayan-shell-v6'
+const shell='bayan-shell-v7'
 const assets=['/','/index.html','/app.js','/core.js','/style.css','/dad.svg','/shared/html.js',
- '/400.woff2','/700.woff2','/features/help/manual.js','/features/help/personal.js','/features/help/personal.css','/features/help/menu.css','/features/help/menu.js','/features/help/about.css','/features/help/about.js','/features/help/navigation.js',
- '/features/community/panel.js','/features/study/search.js','/features/exams/attempt.js',
+ '/400.woff2','/700.woff2','/features/help/reload.js','/features/help/manual.js','/features/help/personal.js','/features/help/personal.css','/features/help/menu.css','/features/help/menu.js','/features/help/about.css','/features/help/about.js','/features/help/navigation.js',
+ '/features/community/panel.js','/features/study/books.css','/features/study/uploads.js','/features/study/books.js','/features/study/search.js','/features/exams/attempt.js',
  '/features/admissions/landing.js','/features/admissions/queue.js','/features/experience/preferences.js',
  '/features/experience/tools.js','/features/experience/progress.js','/features/experience/screen.css']
 self.addEventListener('install',ev=>ev.waitUntil(caches.open(shell).then(cache=>cache.addAll(assets))))
@@ -16,7 +16,10 @@ self.addEventListener('push',event=>{
  event.waitUntil((async()=>{
   const clients=await self.clients.matchAll({type:'window',includeUncontrolled:true})
   clients.forEach(c=>c.postMessage({type:'bayan-update'}))
-  await self.registration.showNotification('بيان',{body:'وصلك تحديث جديد. افتح المنصة لمراجعته.',tag:'bayan-update',icon:'/apple-touch-icon.png',dir:'rtl',lang:'ar'})
+  const seq=event.data?.json()?.seq
+  const previous=await self.registration.getNotifications({tag:'bayan-update'})
+  if(seq&&previous.some(n=>n.data?.seq>=seq))return
+  await self.registration.showNotification('بيان',{data:{seq},silent:clients.some(c=>c.focused),body:'وصلك تحديث جديد. افتح المنصة لمراجعته.',tag:'bayan-update',icon:'/apple-touch-icon.png',dir:'rtl',lang:'ar'})
  })())
 })
 self.addEventListener('notificationclick',event=>{
