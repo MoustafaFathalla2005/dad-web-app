@@ -2,8 +2,9 @@ import {accountGuide} from './navigation.js'
 import {contactStrip} from '../community/panel.js'
 import {esc} from '../../shared/html.js'
 
+export const helpIcon='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.3"/></svg>'
 export function helpLink(){
- return '<footer class="helpFoot"><a href="#about">المساعدة وحول النظام</a><span>تصميم وتطوير مصطفى فتح الله</span></footer>'
+ return '<footer class="helpFoot"><a href="#about">'+helpIcon+'المساعدة وحول النظام</a><span>تصميم وتطوير مصطفى فتح الله</span></footer>'
 }
 export function aboutPage(db,can,grades,contacts){
  const {title,pages}=accountGuide(db,can)

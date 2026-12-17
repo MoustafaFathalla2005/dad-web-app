@@ -51,3 +51,21 @@ html .rail .quickMenu svg{fill:#efb841;stroke:#a16b13}
 .noticePanel [data-op=dismissNotice]{background:#be504012;border-color:#bf594733}
 #login #savedLogin{font-size:15px;background:transparent;border:none;text-decoration:underline;text-underline-offset:4px;margin:0;padding:5px 0}
 #login #savedLogin[hidden]{display:none}
+.passLine{position:relative}
+#login .passwordField label{margin-bottom:4px}
+#login #loginPass{width:100%;margin:0;padding-right:50px}
+#login #showPass{position:absolute;right:3px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:42px;height:42px;margin:0;padding:0;border:none;background:transparent;color:inherit}
+#login #showPass[hidden],#showPass[aria-pressed=false] .slash{display:none}
+#login #savedLogin{display:block;width:auto;margin:2px 0 0 auto;font-size:14px}
+.helpFoot a,.helpTool{display:inline-flex;align-items:center;gap:7px}
+#bell{flex-wrap:wrap}
+#bell .helpTool{justify-content:center;width:44px;height:44px;border:1px solid #839e975c;border-radius:50%;color:inherit}
+#bell .helpTool:hover,#login #showPass:hover{background:#569a8b22}
+.batchbar label{flex:0 1 360px;min-width:0;max-width:100%}
+.batchbar .batchTools{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.batchbar .batchTools button,.batchbar select{min-height:48px;margin:0;width:auto}
+.batchbar select{width:100%}
+@media(max-width:650px){
+ .batchbar label{flex:1 1 145px}
+ .batchbar .batchTools button{font-size:15px;padding:7px 10px}
+}

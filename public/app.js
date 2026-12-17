@@ -11,7 +11,7 @@ import {startLogin,readyToLogin} from './features/help/manual.js'
 import {shortcuts,identityEditor,applyIdentity} from './features/help/personal.js'
 import {sidebar,wireMenu} from './features/help/menu.js'
 import {names,pageVisible} from './features/help/navigation.js'
-import {helpLink,aboutPage} from './features/help/about.js'
+import {helpLink,helpIcon,aboutPage} from './features/help/about.js'
 import {esc} from './shared/html.js'
 import {contactStrip,contactForm,transferInfo,complaintsPage} from './features/community/panel.js'
 import {questionStats,order,answersOf,pendingDraft} from './features/exams/attempt.js'
@@ -940,7 +940,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&$('#shown'
 let soundContext,latestSeq=0,deviceActive=false,ringTimeout
 function bell(){
  const n=db.inbox?.filter(x=>x.unread).length||0
- return '<div id="bell" aria-live="polite">'+preferenceBar()+'<button type="button" data-op="inbox" class="bellBtn" aria-label="الإشعارات'+(n?' · '+n+' غير مقروءة':'')+'"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17h16c-2-2-2-4-2-7a6 6 0 0 0-12 0c0 3 0 5-2 7M10 20a2.4 2.4 0 0 0 4 0M12 2v2"/></svg>'+(n?'<span class="bellCount">'+(n>=60?'60+':n)+'</span>':'')+'</button></div>'
+ return '<div id="bell" aria-live="polite">'+preferenceBar()+'<a class="helpTool" href="#about" aria-label="المساعدة وحول النظام" title="المساعدة وحول النظام">'+helpIcon+'</a><button type="button" data-op="inbox"  class="bellBtn" aria-label="الإشعارات'+(n?' · '+n+' غير مقروءة':'')+'"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17h16c-2-2-2-4-2-7a6 6 0 0 0-12 0c0 3 0 5-2 7M10 20a2.4 2.4 0 0 0 4 0M12 2v2"/></svg>'+(n?'<span class="bellCount">'+(n>=60?'60+':n)+'</span>':'')+'</button></div>'
 }
 function unlockAudio(){
  if(!window.AudioContext)return
@@ -1045,7 +1045,7 @@ function batchPicker(){
  const rows=(db.groups||[]).filter(x=>x.g===g)
  if(!rows.length&&!db.teacher)return ''
  return '<div class="batchbar"><label>المجموعة<select id="batchPicker"><option value="">الصف بالكامل</option>'+rows.map(x=>'<option value="'+x.id+'" '+(x.id===batchId?'selected':'')+'>'+esc(x.name)+' · '+x.members.length+' طلاب'+(db.isAdmin?' · '+esc(db.teachers.find(t=>t.id===x.owner)?.name):'')+'</option>').join('')+'</select></label>'+
- (db.teacher?btn('＋ مجموعة جديدة','cohort')+(batchId?btn('تعديل المجموعة','cohort',batchId):''):'')+'</div>'+
+ (db.teacher?'<div class="batchTools">'+btn('＋ مجموعة جديدة','cohort')+(batchId?btn('تعديل المجموعة','cohort',batchId):'')+'</div>':'')+'</div>'+
  (batchId?'<p class="muted">الحضور والشهرية والنشر هنا للمجموعة المختارة. إضافة حساب جديد تتم من الصف بالكامل.</p>':'')
 }
 function cohortForm(id){
