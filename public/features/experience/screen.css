@@ -88,9 +88,9 @@
 
 #bell{align-items:center;gap:9px}
 #bell .preferences{margin:0;flex-wrap:nowrap}
-#bell :is(.toolIcon,.bellBtn){width:44px;height:44px;margin:0;flex:none}
-[data-mode=dark] #bell :is(.toolIcon,.bellBtn){background:#203949;color:#c0efe8;border-color:#395669}
-@media(max-width:780px){#bell :is(.toolIcon,.bellBtn){width:40px;height:40px}}
+#bell :is(.toolIcon,.bellBtn,.helpTool){width:44px;height:44px;margin:0;flex:none}
+[data-mode=dark] #bell :is(.toolIcon,.bellBtn,.helpTool){background:#203949;color:#c0efe8;border-color:#395669}
+@media(max-width:780px){#bell :is(.toolIcon,.bellBtn,.helpTool){width:40px;height:40px}}
 
 @media screen{
 main>header{gap:14px;flex-wrap:wrap}

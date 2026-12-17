@@ -331,7 +331,12 @@ function solve(id){
 }
 async function update(b,resume){
  const first=!db||db.login||b.op==='login'||b.context
+ // Both reads use the existing session. Never prefetch during a new login.
+ const menuRead=resume?.liveAccount&&!demo?call({op:'myMenu',context:resume.context}).catch(()=>null):null
  let next=await call({g,...b})
+ if(b.op==='login'&&!demo&&!next.login){
+  try{localStorage.setItem('bayan.localPicker','1')}catch{}
+ }
  if(live)stopVideo();db=next;if(db.serverNow)clockSkew=db.serverNow-Date.now();dlg.close();dlg.innerHTML=''
  if(db.login||b.op==='login'){page=db.isAdmin&&!db.facultyActive&&!demo?14:0;weekOffset=0;allGroups=true;month=day().slice(0,7);dt=day();g=staff()||db.login||db.guardian?6:db.students[0].g;chosenChild=''}
  if(resume&&!db.login){
@@ -349,7 +354,8 @@ async function update(b,resume){
   if(!demo){
    const binding=pageBinding
    try{
-    const result=await call({op:'myMenu'})
+    const result=await (menuRead||call({op:'myMenu'}))
+    if(!result)throw Error()
     if(result.login){db={login:true};render();return}
     if(pageBinding!==binding)return
     personal=result.menu||{}
@@ -819,7 +825,7 @@ function pauseExam(){
 }
 dlg.addEventListener('close',()=>{if(!dlg.open){clearTimeout(draftTimeout);if($('#solve'))persistDraft();stopVideo();dlg.innerHTML=''}})
 window.addEventListener('pagehide',()=>{
- if(!db?.login&&pageBinding)rememberRoute({binding:pageBinding,page,g,batch:batchId,context:db.context,term:manualTerm,child:chosenChild,month,week:weekOffset})
+ if(!db?.login&&pageBinding)rememberRoute({liveAccount:!demo,binding:pageBinding,page,g,batch:batchId,context:db.context,term:manualTerm,child:chosenChild,month,week:weekOffset})
  else forgetRoute()
  leaving=true
  const form=$('#solve')
@@ -940,7 +946,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&$('#shown'
 let soundContext,latestSeq=0,deviceActive=false,ringTimeout
 function bell(){
  const n=db.inbox?.filter(x=>x.unread).length||0
- return '<div id="bell" aria-live="polite">'+preferenceBar()+'<a class="helpTool" href="#about" aria-label="المساعدة وحول النظام" title="المساعدة وحول النظام">'+helpIcon+'<span>المساعدة وحول النظام</span></a><button type="button" data-op="inbox"  class="bellBtn" aria-label="الإشعارات'+(n?' · '+n+' غير مقروءة':'')+'"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17h16c-2-2-2-4-2-7a6 6 0 0 0-12 0c0 3 0 5-2 7M10 20a2.4 2.4 0 0 0 4 0M12 2v2"/></svg>'+(n?'<span class="bellCount">'+(n>=60?'60+':n)+'</span>':'')+'</button></div>'
+ return '<div id="bell" aria-live="polite">'+preferenceBar()+'<a class="helpTool" href="#about" aria-label="المساعدة وحول النظام" title="المساعدة وحول النظام">'+helpIcon+'</a><button type="button" data-op="inbox"  class="bellBtn" aria-label="الإشعارات'+(n?' · '+n+' غير مقروءة':'')+'"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17h16c-2-2-2-4-2-7a6 6 0 0 0-12 0c0 3 0 5-2 7M10 20a2.4 2.4 0 0 0 4 0M12 2v2"/></svg>'+(n?'<span class="bellCount">'+(n>=60?'60+':n)+'</span>':'')+'</button></div>'
 }
 function unlockAudio(){
  if(!window.AudioContext)return

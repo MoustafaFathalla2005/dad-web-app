@@ -68,31 +68,27 @@ export function startLogin(box,role,verify){
   })
   saved.onclick=async()=>{
    if(code.value||saved.disabled)return
-   const nativePicker=window.isSecureContext&&'PasswordCredential' in window&&navigator.credentials?.get
-   if(nativePicker){
-    saved.disabled=true
-    hint.textContent='اختر الحساب المطابق لاسم المستخدم من المتصفح.'
-    let selected
-    try{
-     selected=await navigator.credentials.get({password:true,mediation:'required'})
-    }catch{
-     hint.textContent='تعذّر فتح مدير كلمات المرور. جرّب أيقونة المفتاح في المتصفح أو اكتب كلمة المرور.'
-     return
-    }finally{saved.disabled=false}
-    if(!code.isConnected||code.value||form.elements.username.value!==name)return
-    if(!selected?.password){
-     hint.textContent='لم يتم اختيار كلمة مرور. تأكد من حفظها لهذا الموقع في ملف المتصفح الحالي.'
-     return
-    }
-    if(selected.id.trim().toLowerCase()!==name.toLowerCase()){
-     hint.textContent='الحساب المختار مختلف. اختر الاسم الذي كتبته أو غيّر اسم المستخدم.'
-     return
-    }
-    code.value=selected.password
-    hint.textContent='تم اختيار كلمة المرور. اضغط تسجيل الدخول للمتابعة.'
-   }else{
-    hint.textContent='اضغط داخل خانة كلمة المرور واختر الحساب من اقتراحات المتصفح، أو اكتبها بنفسك.'
+   const fallback=()=>{
+    code.focus()
+    hint.textContent='اكتب كلمة المرور للمتابعة.'
    }
+   // This preference is local to the browser profile, never an authentication factor.
+   try{
+    if(localStorage.getItem('bayan.localPicker')!=='1')return fallback()
+   }catch{return fallback()}
+   if(!window.isSecureContext||!('PasswordCredential' in window)||!navigator.credentials?.get)return fallback()
+   saved.disabled=true
+   hint.textContent=''
+   let selected
+   try{
+    selected=await navigator.credentials.get({password:true,mediation:'required'})
+   }catch{
+    if(code.isConnected&&!code.value)fallback()
+    return
+   }finally{saved.disabled=false}
+   if(!code.isConnected||code.value||form.elements.username.value!==name)return
+   if(!selected?.password||selected.id.trim().toLowerCase()!==name.toLowerCase())return fallback()
+   code.value=selected.password
    manager=true
    saved.hidden=true
    form.autocomplete='on'
