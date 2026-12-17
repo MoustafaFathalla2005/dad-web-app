@@ -1,7 +1,7 @@
 // Network first. Only the static, public app shell is available offline.
-const shell='bayan-shell-v4'
+const shell='bayan-shell-v5'
 const assets=['/','/index.html','/app.js','/core.js','/style.css','/dad.svg','/shared/html.js',
- '/400.woff2','/700.woff2','/features/help/menu.css','/features/help/menu.js','/features/help/about.css','/features/help/about.js','/features/help/navigation.js',
+ '/400.woff2','/700.woff2','/features/help/manual.js','/features/help/personal.js','/features/help/personal.css','/features/help/menu.css','/features/help/menu.js','/features/help/about.css','/features/help/about.js','/features/help/navigation.js',
  '/features/community/panel.js','/features/study/search.js','/features/exams/attempt.js',
  '/features/admissions/landing.js','/features/admissions/queue.js','/features/experience/preferences.js',
  '/features/experience/tools.js','/features/experience/progress.js','/features/experience/screen.css']

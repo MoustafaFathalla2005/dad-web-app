@@ -47,8 +47,8 @@ with tempfile.TemporaryDirectory() as td:
    def login(role,user):
     tab.select_option('[name=role]',role)
     assert not tab.input_value('[name=username]') and not tab.input_value('[name=code]')
-    tab.click('[name=username]');tab.fill('[name=username]',user)
-    tab.click('[name=code]');tab.fill('[name=code]',pw)
+    tab.click('[name=username]');tab.locator('[name=username]').press_sequentially(user)
+    tab.click('[name=code]');tab.locator('[name=code]').press_sequentially(pw)
     tab.click('#login button')
     tab.wait_for_selector('#bell')
    tab.on('dialog',lambda d:d.accept())

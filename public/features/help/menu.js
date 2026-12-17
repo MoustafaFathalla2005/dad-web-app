@@ -37,25 +37,28 @@ const paths=[
 'M3 4h18v16H3ZM15 4v16M8 9l3 3-3 3'
 ]
 const icon=i=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[i]+'"/></svg>'
-export function groupsFor(db,can){
- return sections.map(([title,k,ids])=>[title,k,ids.filter(i=>pageVisible(db,can,i))]).filter(x=>x[2].length)
+export function ordered(items,order=[],key=x=>x){
+ const rank=x=>order.includes(key(x))?order.indexOf(key(x)):100
+ return [...items].sort((a,b)=>rank(a)-rank(b))
+}
+export function groupsFor(db,can,prefs={}){
+ return ordered(sections,prefs.order,x=>x[1]).map(([title,k,ids])=>[title,k,ordered(ids.filter(i=>pageVisible(db,can,i)),prefs.pages)]).filter(x=>x[2].length)
 }
 const normalize=s=>s.trim().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه')
-export function sidebar(db,can,page,brand){
- const groups=groupsFor(db,can)
- const key='bayan.nav.'+(db.isAdmin?'admin':db.faculty?'faculty':db.assistant?'assistant':'student')
- let opened=[]
- try{const value=JSON.parse(localStorage.getItem(key));if(Array.isArray(value))opened=value}catch{}
+export function sidebar(db,can,page,brand,prefs={}){
+ const groups=groupsFor(db,can,prefs)
+ const opened=prefs.opened||[]
  const link=i=>`<button type="button" data-op="nav" aria-label="${names[i]}" data-id="${i}" ${page===i?'class="active" aria-current="page"':''}>${icon(i)}<span class="linkName">${names[i]}</span>${i===22?'<span id="requestCount" hidden></span>':''}</button>`
- return `<aside class="rail" data-pref="${key}"><div class="railTop">${brand}<button class="shrink" type="button" aria-controls="routes">${icon(25)}</button><button class="menuSwitch" type="button" aria-expanded="false" aria-controls="routes">${icon(23)} الصفحات<span class="queueBadge" hidden></span></button></div>
+ return `<aside class="rail"><div class="railTop">${brand}<button class="shrink" type="button" aria-controls="routes">${icon(25)}</button><button class="menuSwitch" type="button" aria-expanded="false" aria-controls="routes">${icon(23)} الصفحات<span class="queueBadge" hidden></span></button></div>
  <nav id="routes" aria-label="صفحات الحساب">
  <label class="routeSearch">${icon(24)}<input type="search" placeholder="ابحث عن صفحة" aria-label="ابحث عن صفحة"></label>
+ <button type="button" data-op="quickMenu" aria-label="المفضلة وآخر الزيارات" class="quickMenu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 2l3 6.5L22 10l-5 5 1 7-6-3.5L6 22l1-7-5-5 7-1.5Z"/></svg><span class="linkName">اختصاراتي</span><kbd>Ctrl K</kbd></button>
  ${link(0)}<div class="sectionHead">الأقسام<button type="button" class="openAll">فتح الكل</button></div>
  ${groups.map(([title,k,ids])=>`<details data-section="${k}" ${opened.includes(k)||ids.includes(page)?'open':''}><summary aria-label="${title}">${icon(k)}<span class="groupName">${title}</span>${ids.includes(22)?'<span class="queueBadge" hidden></span>':''}<span class="turn"></span></summary><div><strong class="flyTitle">${title}</strong>${ids.map(link).join('')}</div></details>`).join('')}
  <p role="status" hidden>لا توجد صفحة بهذا الاسم</p></nav>
  <button type="button" class="exit" aria-label="خروج" data-op="logout">${icon(6)}<span>خروج</span></button></aside>`
 }
-export function wireMenu(){
+export function wireMenu(prefs={},commit=()=>{}){
  const rail=document.querySelector('.rail')
  if(!rail)return
  const toggle=rail.querySelector('.menuSwitch'),all=rail.querySelector('.openAll'),box=rail.querySelector('input')
@@ -63,7 +66,7 @@ export function wireMenu(){
  const links=[...rail.querySelectorAll('[data-op=nav]')]
  const shrink=rail.querySelector('.shrink')
  const narrow=()=>rail.classList.contains('compact')&&matchMedia('(min-width:1051px)').matches
- const pref=rail.dataset.pref+'.compact'
+
  const summaries=sections.map(d=>d.querySelector('summary'))
  const flyClose=()=>sections.forEach(closePanel)
  const compact=on=>{
@@ -74,14 +77,12 @@ export function wireMenu(){
   shrink.setAttribute('aria-expanded',String(!on))
   shrink.title=text
  }
- let saved=false
- try{saved=localStorage.getItem(pref)==='1'}catch{}
- compact(saved)
+ compact(!!prefs.compact)
  shrink.onclick=()=>{
   if(box.value){box.value='';box.oninput()}
   const next=!narrow()
   compact(next)
-  try{localStorage.setItem(pref,next?'1':'0')}catch{}
+  commit({compact:next})
  }
  const tip=document.createElement('span')
  tip.className='railTip'
@@ -89,7 +90,7 @@ export function wireMenu(){
  rail.append(tip)
  const hide=()=>tip.hidden=true
  hide()
- for(const item of [...summaries,links[0],rail.querySelector('.exit')]){
+ for(const item of [...summaries,links[0],rail.querySelector('.quickMenu'),rail.querySelector('.exit')]){
   const show=()=>{
    if(!narrow()||item.closest('[data-fly]'))return
    tip.textContent=item.getAttribute('aria-label')
@@ -117,10 +118,10 @@ export function wireMenu(){
  const save=()=>{
   state()
   if(box.value)return
-  try{localStorage.setItem(rail.dataset.pref,JSON.stringify(sections.filter(d=>d.open).map(d=>+d.dataset.section)))}catch{}
+  commit({opened:sections.filter(d=>d.open).map(d=>+d.dataset.section)})
  }
  sections.forEach((d,i)=>summaries[i].addEventListener('click',e=>{
-  if(!narrow()){setTimeout(save,0);return}
+  if(!narrow()){setTimeout(()=>{if(rail.isConnected)save()},0);return}
   e.preventDefault()
   hide()
   const shown=d.hasAttribute('data-fly')
@@ -146,6 +147,7 @@ export function wireMenu(){
    d.open=query?!d.hidden:before[i]
   })
   if(!query)before=null
+  rail.querySelector('.quickMenu').hidden=!!query
   all.hidden=!!query
   rail.querySelector('[role=status]').hidden=links.some(b=>!b.hidden)
   state()

@@ -1,3 +1,4 @@
+import {initMenu,localMenu,menuPatch,validIdentity} from './_menu.js'
 import {initAdmissions,catalog,localAdmissions,requestData,teamAdmissions} from './_admissions.js'
 import {community,changeCommunity,directory} from './_community.js'
 import {promisify} from "node:util"
@@ -29,7 +30,7 @@ function vault(id,value,decode=false){
 }
 const streams=new Map()
 let local
-export function useLocal(sql){local=sql;initAdmissions(sql);sql.exec("CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, data TEXT NOT NULL)")}
+export function useLocal(sql){local=sql;initMenu(sql);initAdmissions(sql);sql.exec("CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, data TEXT NOT NULL)")}
 async function rpc(name,body){
  const r=await fetch('https://hwidjpkbzakjzbquavsd.supabase.co/rest/v1/rpc/bayan_'+name,{method:'POST',headers:{apikey:env.BAYAN_KEY,'x-bayan-db':env.BAYAN_DATABASE_SECRET,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)})
  if(!r.ok)throw Error('db')
@@ -191,6 +192,20 @@ export default async function handler(req,res){
  let student=db.students.find(s=>s.id===u)
  if(u==='A'&&!member&&(!db.assistantHash||!login&&Number(until)<=db.assistantRevoked))return send({login:true},401)
  if(!guardian&&!manager&&u!=='A'&&(!student||student.disabled||!login&&Number(until)<=student.revoked))return send({login:true},401)
+ if(b.op==='myMenu'){
+  let patch
+  try{patch=menuPatch(b.patch)}catch{return send({error:'راجع إعدادات القائمة'},400)}
+  const menu=local?localMenu(local,principal,patch):await rpc('menu',{account_in:principal,patch_in:patch})
+  return send({menu})
+ }
+ if(b.op==='identity'){
+  if(u!=='T')return send({error:'للأدمن فقط'},403)
+  if(!validIdentity(b.identity))return send({error:'راجع اللون وصورة الشعار'},400)
+  const {scheme,logo}=b.identity
+  db.contacts={...directory(db.contacts),identity:{scheme,logo}}
+  if(!await write(row.v,JSON.stringify(db)))continue
+  return send({contacts:db.contacts})
+ }
  // A due exam needs a private copy for grading and optimistic writes.
  const nowDue=Date.now()
  if(batch&&!(nowDue<batch.next)){

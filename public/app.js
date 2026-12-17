@@ -3,6 +3,8 @@ import {landing,publicRequest,showTeacher,booking,sendBooking} from './features/
 import {admissionsPanel,paintQueue,updateBadge} from './features/admissions/queue.js'
 import {activatePreferences,preferenceBar,chooseMode,applyMode,installApp} from './features/experience/preferences.js'
 import {progressCard,certificatePicker,certificateSheets} from './features/experience/progress.js'
+import {manualLogin,hasManualLogin} from './features/help/manual.js'
+import {shortcuts,identityEditor,applyIdentity} from './features/help/personal.js'
 import {sidebar,wireMenu} from './features/help/menu.js'
 import {names,pageVisible} from './features/help/navigation.js'
 import {helpLink,aboutPage} from './features/help/about.js'
@@ -28,9 +30,19 @@ const tag=x=>'<span class="tag">'+esc(x)+'</span>'
 const pupils=()=>db.students.filter(s=>s.g===g&&(!batchId||batchNow()?.members.includes(s.id))), exams=()=>db.exams.filter(scoped), lessons=()=>db.lessons.filter(scoped)
 const student=id=>db.students.find(s=>s.id===id),test=id=>db.exams.find(e=>e.id===id)
 function notify(m){$('output').textContent=m;$('output').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('output').hidden=true,3500)}
+function privateFields(root){
+ for(const field of root.querySelectorAll('input[name=username],input[type=password],input[name=otp]')){
+  if(field.form)field.form.autocomplete='off'
+  field.autocomplete='off'
+  field.spellcheck=false
+  field.setAttribute('autocorrect','off')
+  field.setAttribute('autocapitalize','none')
+  field.removeAttribute('list')
+ }
+}
 function modal(title,html){dlg.innerHTML='<div class="row"><h2>'+esc(title)+'</h2>'+btn('إغلاق','dismiss')+'</div>'+html+'<p class="error"></p>';const f=dlg.querySelector('form:is(#lesson,#task,#exam,#slot)')
  if(f&&batchId)f.insertAdjacentHTML('afterbegin',tag('للمجموعة · '+batchNow().name))
- if(f&&db.isAdmin&&!batchId&&!f.querySelector("[name=owner]"))f.insertAdjacentHTML('afterbegin',ownerSelect());dlg.showModal()}
+ if(f&&db.isAdmin&&!batchId&&!f.querySelector("[name=owner]"))f.insertAdjacentHTML('afterbegin',ownerSelect());privateFields(dlg);dlg.showModal()}
 function example(){
  demo=empty();demo.permissions=['roll','slot','lesson'];demo.assistantHash='demo'
  act(demo,'T',{op:'add',g:6,fee:250,names:['سلمى حسن','عمر أحمد','نور علي','يوسف طارق','آية محمد','مريم شريف','كريم عادل','ملك خالد']})
@@ -43,13 +55,9 @@ function changeLoginRole(role){
  const box=$('#credentials')
  box.replaceChildren()
  if(!role)return
- box.innerHTML='<label>اسم المستخدم<input name="username" required readonly autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="48"></label><label>كلمة المرور<input type="password" required name="code" dir="ltr" readonly autocomplete="new-password"></label>'+(role==='T'?'<label>رمز التحقق إذا فعّلته<input name="otp" readonly autocomplete="off" dir="ltr" maxlength="24"></label>':'')+submit('تسجيل الدخول')+'<p role="alert" class="error" id="loginError"></p>'
- for(const field of box.querySelectorAll('input')){
-  field.value=''
-  field.addEventListener('focus',()=>{
-   if(field.readOnly){field.value='';field.readOnly=false}
-  },{once:true})
- }
+ box.innerHTML='<label>اسم المستخدم<input name="username" required readonly autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="48"></label><label>كلمة المرور<input type="password" required name="code" dir="ltr" readonly autocomplete="off"></label>'+(role==='T'?'<label>رمز التحقق إذا فعّلته<input name="otp" readonly autocomplete="off" dir="ltr" maxlength="24"></label>':'')+submit('تسجيل الدخول')+'<p role="alert" class="error" id="loginError"></p>'
+ privateFields(box)
+ manualLogin(box)
 }
 async function call(b,canRetry=true){
  if(demo){
@@ -110,14 +118,66 @@ function refreshRequests(){
  syncRequests().catch(()=>{if($('#requests'))$('#requests').textContent='تعذّر التحديث. أعد المحاولة.'})
 }
 setInterval(()=>{if(!document.hidden&&db?.teacher&&!dlg.open&&!$('#requests'))refreshRequests()},90000)
+let personal={},pendingMenu=Promise.resolve(),lastVisited=null
+function commitMenu(patch){
+ const current=personal
+ Object.assign(current,patch)
+ if(demo)return Promise.resolve(true)
+ const binding=pageBinding
+ pendingMenu=pendingMenu.then(async()=>{
+  if(!binding||binding!==pageBinding||current!==personal)return false
+  try{
+   const result=await call({op:'myMenu',patch})
+   if(!result.menu)throw Error()
+   return true
+  }catch{
+   if(binding===pageBinding)notify('تعذر حفظ التخصيص على حسابك. راجع الاتصال.')
+   return false
+  }
+ })
+ return pendingMenu
+}
+function openShortcuts(){
+ if(!db||db.login||dlg.open||location.hash==='#about'||!visible(0))return
+ const prefs=personal
+ shortcuts({db,can,prefs,modal,commit:async patch=>{
+  if(prefs!==personal)return false
+  const ok=await commitMenu(patch)
+  const current=$('.rail')
+  if(ok&&patch.pages&&current&&prefs===personal){
+   current.outerHTML=sidebar(db,can,page,brand,prefs)
+   wireMenu(prefs,commitMenu)
+   applyIdentity(publicInfo?.identity)
+   if(db.teacher)updateBadge(db.admissionCount||0)
+  }
+  return ok
+ },go:i=>{
+  if(!visible(i))return
+  dlg.close();dlg.replaceChildren();page=i;render();window.scrollTo(0,0)
+ }})
+}
+document.addEventListener('keydown',e=>{
+ if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&(e.code==='KeyK'||e.key.toLowerCase()==='k')&&!db?.login&&!dlg.open&&location.hash!=='#about'){
+  e.preventDefault()
+  openShortcuts()
+ }
+})
 function render(){
+ if(db.login){personal={};lastVisited=null}
+
  if(db.contacts)publicInfo=db.contacts
  if(location.hash==='#about'){
   app.innerHTML=aboutPage(db,can,grades,publicInfo)
+  applyIdentity(publicInfo?.identity)
   return
  }
  renderPage()
- wireMenu()
+ applyIdentity(publicInfo?.identity)
+ wireMenu(personal,commitMenu)
+ if(!db.login&&visible(page)&&lastVisited!==page){
+  if(lastVisited!==null&&personal.recent?.[0]!==page)commitMenu({recent:[page,...(personal.recent||[]).filter(i=>i!==page)].slice(0,5)})
+  lastVisited=page
+ }
  if(page===21&&db.isAdmin&&!demo)watchHealth()
  app.querySelector('main')?.insertAdjacentHTML('beforeend',(db.login?'':preferenceBar())+helpLink())
  if(db.teacher&&!demo){
@@ -132,6 +192,7 @@ async function readDirectory(){
  if(!res.ok||!data.contacts)throw Error('تعذّر قراءة بيانات التواصل')
  if(db.login){
   publicInfo=data.contacts
+  applyIdentity(publicInfo.identity)
   if($('#publicContacts'))$('#publicContacts').innerHTML=contactStrip(publicInfo,true)
  }
  return Math.round(performance.now()-start)
@@ -180,8 +241,8 @@ function renderPage(){
  if(!t&&page===0)content+=card('أدوات الطالب',btn('بطاقة الحضور QR','passQR')+btn('تدريب متكيف','adaptive')+btn('دعوة صديق','invite'))+coach(exams(),lessons())
  if(page===2&&db.teacher&&batchId&&dt===day())content=card(esc(batchNow().name),btn('مسح QR للحصة الحالية','scanQR')+'<p>أو سجّل يدويًا. اضغط حفظ الحضور بعد المراجعة.</p>')+content
  if(page===22)content=admissionsPanel()
- if(page===21)content=card('نظرة عامة',row('محاولات جارية',tag(db.students.reduce((sum,s)=>sum+Object.values(s.work||{}).filter(a=>!a.end).length,0)))+row('شكاوى مفتوحة',tag(db.complaints?.filter(c=>!c.closed).length||0))+btn('تحديث','refresh'))+card('النسخ الاحتياطي ومتابعة الخدمة','<p id="watch" role="status">جارٍ الفحص…</p>'+btn('قياس الاتصال بقاعدة البيانات','health')+'<p id="healthStatus" role="status">يقيس زمن قراءة بيانات التواصل من جهازك.</p>')+card('التواصل والحجز والدفع',contactForm(publicInfo))
- app.innerHTML=sidebar(db,can,page,brand)+'<section>'+banner+'<main>'+bell()+contextPicker()+'<header><div>'+tag(db.isAdmin?'الأدمن':db.teacher?'المعلم':db.assistant?'المساعد':'الطالب')+'<h1>'+names[page]+'</h1></div>'+(t?'<select id="grade" aria-label="الصف">'+db.levels.map(i=>'<option value="'+i+'" '+(g===i?'selected':'')+'>'+grades[i]+'</option>').join('')+'</select>':tag(grades[g]))+'</header>'+batchPicker()+content+'</main></section>'
+ if(page===21&&db.isAdmin)content=card('هوية المنصة',btn('ألوان المنصة والشعار','identity'))+card('نظرة عامة',row('محاولات جارية',tag(db.students.reduce((sum,s)=>sum+Object.values(s.work||{}).filter(a=>!a.end).length,0)))+row('شكاوى مفتوحة',tag(db.complaints?.filter(c=>!c.closed).length||0))+btn('تحديث','refresh'))+card('النسخ الاحتياطي ومتابعة الخدمة','<p id="watch" role="status">جارٍ الفحص…</p>'+btn('قياس الاتصال بقاعدة البيانات','health')+'<p id="healthStatus" role="status">يقيس زمن قراءة بيانات التواصل من جهازك.</p>')+card('التواصل والحجز والدفع',contactForm(publicInfo))
+ app.innerHTML=sidebar(db,can,page,brand,personal)+'<section>'+banner+'<main>'+bell()+contextPicker()+'<header><div>'+tag(db.isAdmin?'الأدمن':db.teacher?'المعلم':db.assistant?'المساعد':'الطالب')+'<h1>'+names[page]+'</h1></div>'+(t?'<select id="grade" aria-label="الصف">'+db.levels.map(i=>'<option value="'+i+'" '+(g===i?'selected':'')+'>'+grades[i]+'</option>').join('')+'</select>':tag(grades[g]))+'</header>'+batchPicker()+content+'</main></section>'
 }
 function history(s){
  const rows=Object.entries(s.days).filter(x=>x[1]).map(([k,v])=>{
@@ -259,6 +320,19 @@ async function update(b){
  let next=await call({g,...b})
  if(live)stopVideo();db=next;if(db.serverNow)clockSkew=db.serverNow-Date.now();dlg.close();dlg.innerHTML=''
  if(db.login||b.op==='login'){page=db.isAdmin&&!db.facultyActive&&!demo?14:0;weekOffset=0;allGroups=true;month=day().slice(0,7);dt=day();g=staff()||db.login||db.guardian?6:db.students[0].g;chosenChild=''}
+ if(b.op==='login'&&!db.login){
+  personal={}
+  lastVisited=null
+  if(!demo){
+   const binding=pageBinding
+   try{
+    const result=await call({op:'myMenu'})
+    if(result.login){db={login:true};render();return}
+    if(pageBinding!==binding)return
+    personal=result.menu||{}
+   }catch{if(pageBinding!==binding)return;notify('تعذر تحميل تخصيص القائمة')}
+  }
+ }
  if(first)latestSeq=db.inbox?.[0]?.seq||0
  render()
  if(!db.login&&first&&supportsPush()&&Notification.permission==='granted')deviceToggle(false,true).catch(()=>{})
@@ -298,6 +372,14 @@ document.onclick=async ev=>{
  let b=ev.target.closest('[data-op]');if(!b)return
  let {op,id}=b.dataset;b.disabled=true
  try{switch(op){
+ case 'identity':if(db.isAdmin&&!demo)identityEditor(publicInfo?.identity,modal,async identity=>{
+  const binding=pageBinding
+  const result=await call({op:'identity',identity})
+  if(!result.contacts||binding!==pageBinding)throw Error('تعذر الحفظ')
+  publicInfo=db.contacts=result.contacts
+  dlg.close();render();notify('تم حفظ هوية المنصة')
+ });break
+ case 'quickMenu':openShortcuts();break
  case 'adaptive':adaptive(modal,Math.min(2,Math.floor(g/4)));break
  case 'invite':{
   const {invite}=await call({op})
@@ -450,6 +532,12 @@ document.oninput=ev=>{
 document.onsubmit=async ev=>{
  ev.preventDefault();let f=ev.target,data=new FormData(f),b=Object.fromEntries(data),op=f.getAttribute('id')||f.className
  let button=ev.submitter,label=button?.textContent;if(button)button.disabled=true
+ if(op==='login'&&!demo&&!hasManualLogin(f)){
+  changeLoginRole(b.role)
+  $('#loginError').textContent='اكتب اسم المستخدم وكلمة المرور بنفسك.'
+  if(button)button.disabled=false
+  return
+ }
  if(op==='login'&&button){button.textContent='جارٍ تسجيل الدخول…';if($('#loginError'))$('#loginError').textContent=''}
  try{
  if(['mfaSetup','mfaOff','revokeAdmin','mfaConfirm'].includes(op)){await configureAdmin(op,b);return}
@@ -1092,7 +1180,7 @@ function reportCards(r){
 function familyHome(){
  const c=db.children.find(x=>x.id===chosenChild)||db.children[0]
  chosenChild=c?.id||''
- app.innerHTML='<main class="family"><div class="familybar">'+brand+bell()+btn(page===20?'تقرير الابن':'الشكاوى','familyTickets')+btn('تحديث','refresh')+btn('خروج','logout')+'</div>'+
+ app.innerHTML='<main class="family"><div class="familybar">'+brand+bell()+btn('اختصاراتي','quickMenu')+btn(page===20?'تقرير الابن':'الشكاوى','familyTickets')+btn('تحديث','refresh')+btn('خروج','logout')+'</div>'+
  (db.children.length>1?'<nav class="siblings" aria-label="أبنائي">'+db.children.map(x=>btn(esc(x.name)+' · '+grades[x.g],'child',x.id,x===c?'primary':'')).join('')+'</nav>':'')+
  (c?'<header><div><small>متابعة ولي الأمر · '+grades[c.g]+'</small><h1>'+esc(c.name)+'</h1></div>'+btn('طباعة التقرير','print')+'</header>'+(page===20?complaintsPage(db,c.id,c.g):weekly(c)+reportCards(c)):card('متابعة الأبناء','لا يوجد ابن نشط مرتبط بالحساب حاليًا. راجع الإدارة.'))+'</main>'
 }

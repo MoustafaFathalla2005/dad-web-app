@@ -1,0 +1,37 @@
+html .rail .quickMenu{color:var(--accent);min-height:44px}
+.rail .quickMenu kbd{font:12px Arial;direction:ltr;color:var(--quiet);margin-inline-start:auto;border:1px solid #ffffff40;border-radius:6px;padding:3px 6px}
+@media(min-width:1051px){.rail.compact .quickMenu kbd{display:none}}
+.personal{min-width:0}
+.personal h3{margin:15px 0 5px;font-size:16px;color:#26635d}
+.personalTools,.jumpRow,.sortRow,.palettes label{display:flex;align-items:center;gap:8px}
+.personalTools{flex-wrap:wrap;margin:9px 0}
+.personalTools button{font-size:15px;padding:8px 12px;width:auto;margin:0}
+#jumpList,#sortLists{max-height:48vh;overflow:auto;overscroll-behavior:contain}
+.jumpRow,.sortRow{border-bottom:1px solid #82959042;padding:4px;min-height:48px}
+.jumpRow button,.sortRow button{width:auto;margin:0;padding:7px 10px;background:transparent;border:0;color:inherit}
+.jumpRow [data-go],.sortRow b{flex:1;text-align:right}
+.jumpRow [data-star]{font:26px Arial;color:#927134}
+.jumpRow [aria-pressed=true]{color:#a66400}
+.jumpRow:focus-within,.jumpRow:hover,.sortRow:hover{background:#6387801c;border-radius:9px}
+.sortRow{cursor:grab}
+.sortRow span{font-size:24px;opacity:.6}
+.sortRow button{border:1px solid #859b9777;font-size:20px;line-height:1.2}
+.sortRow button:disabled{opacity:.25}
+.palettes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.palettes label{padding:10px;border-radius:12px;border:1px solid #839b9955}
+.palettes label:has(:checked){border-color:currentColor}
+.palettes input{width:auto;margin:0}
+.palettes span{background:#12564c;width:22px;height:22px;border-radius:50%}
+#logoPreview{display:block;object-fit:contain;margin:16px auto}
+[data-scheme=blue],[data-tone=blue]{--deep:#142e55;--main:#20548e;--light:#d5e8ff}
+[data-scheme=plum],[data-tone=plum]{--deep:#392646;--main:#6d3b7a;--light:#f3dfff}
+[data-scheme=umber],[data-tone=umber]{--deep:#46291f;--main:#85422a;--light:#ffe1cb}
+.palettes [data-tone]:not([data-tone=jade]){background:var(--main)}
+html[data-scheme]:not([data-scheme=jade]) :is(aside.rail,.rail .railTip,.rail [data-fly]>div){background:var(--deep);--accent:var(--light)}
+html[data-scheme]:not([data-scheme=jade]) :is(.pitch,.hero){background:linear-gradient(130deg,var(--main),var(--deep))}
+html[data-scheme]:not([data-scheme=jade]) :is(button.primary,#login button.primary){background:var(--main);border-color:var(--main);color:white}
+html[data-scheme]:not([data-scheme=jade]) .rail :is(button.active,details[data-fly] summary){background:var(--light);color:var(--deep)}
+html[data-scheme]:not([data-scheme=jade]):not([data-mode=dark]) :is(main>header h1,.portal #login h1,.benefits h2,.siteHead .brand){color:var(--main)}
+html[data-mode=dark] .personal :is(h3,[data-star]){color:#ffe3ab}
+html[data-mode=dark] .personal [data-star][aria-pressed=true]{color:#ffc35c}
+.personalTools [hidden]{display:none}

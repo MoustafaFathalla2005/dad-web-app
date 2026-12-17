@@ -40,7 +40,7 @@ export function community(db,u){
 export function changeCommunity(db,u,b){
  if(b.op==='contacts'){
   check(u==='T','تعديل التواصل للأدمن فقط')
-  db.contacts=settings(b)
+  db.contacts={...settings(b),...(db.contacts?.identity?{identity:db.contacts.identity}:{})}
   return
  }
  if(b.op==='resolve'){

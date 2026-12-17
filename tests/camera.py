@@ -18,7 +18,7 @@ def worker(role, root):
             page.select_option('[name=role]','S' if student else 'F')
             for field, value in [('username','pupil' if student else 'Fathalla Omar'),('code',(root/'sample.local').read_text())]:
                 page.click('[name='+field+']')
-                page.fill('[name='+field+']',value)
+                page.locator('[name='+field+']').press_sequentially(value)
             page.click('#login button')
             if page.is_visible('.menuSwitch[aria-expanded=false]'):page.click('.menuSwitch')
             target=page.locator('aside [data-id="3"]')

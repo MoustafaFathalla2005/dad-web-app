@@ -29,3 +29,7 @@ Migration 012 attaches booking rows to each new daily snapshot. Previous snapsho
 Attendance QR codes expire after two minutes. Matching a code only preselects a row in the current group. The existing roll endpoint persists the reviewed register. Invitations identify the student receiving a discretionary discount. Verify the booking and eligibility before applying the discount. No automated payouts.
 
 The family summary uses the last seven Cairo dates. Student coaching uses local text retrieval on missed questions after closure and grading. The separate adaptive practice session changes level after each answer and writes no exam grades.
+
+## Account preferences
+
+Apply 013_personal_menu before deploying. Authenticated menu requests use the validated session principal, including secondary teacher and assistant IDs. Store only section/page IDs and a compact flag. Page visibility is checked again when rendering shortcuts. The logo and palette are public identity data updated through the admin endpoint. Browser credential suggestions are ultimately controlled by the device. Keep the native password field, and test manual typing on desktop and touch before changing its behavior.
