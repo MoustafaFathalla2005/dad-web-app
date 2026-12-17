@@ -231,7 +231,7 @@ function renderPage(){
  if(!t&&(page===0||page===10))content=studentHome(p)+progressCard(p,exams(),db.tasks,lessons())
  if(t&&page===0)content=`<div class="hero">${art}<div><p>${new Date().toLocaleDateString('ar-EG',{dateStyle:'full',timeZone:'Africa/Cairo'})}</p><h1>${db.teacher?'أهلًا، '+(db.isAdmin?esc(db.admin):esc(db.instructor)):'لوحة المساعد'}</h1><p>${grades[g]} · ${esc(db.subject||'منصة بيان')}</p>${btn('جدول اليوم','nav',8)}</div></div>
  <div class="grid">${stat(1,t?'طلاب الصف':'أيام الحضور',t?a.length:Object.values(p.days).filter(v=>v==='حاضر').length)}${stat(2,t?'حضور اليوم':'أيام الغياب',t?present+' / '+a.length:Object.values(p.days).filter(v=>v==='غائب').length)}${can('grade')?stat(3,'الامتحانات',exams().length):stat(2,'المواعيد',db.slots.filter(x=>x.g===g).length)}${can('pay')?stat(5,'المحصّل · '+month,total+' ج'):stat(4,'الدروس',lessons().length)}</div>
- <div class="cols">${card('آخر النشاطات',list(events.slice(0,6),x=>row('<b>'+esc(student(x.s)?.name||x.actor||'المعلم')+'</b> · '+esc(x.label),'<small>'+date(x.at)+'</small>')))}<div>${can('grade')?card('الامتحانات الأخيرة',examList(exams().slice(0,3))):''}${card('آخر الدروس',list(lessons().slice(0,3),l=>row(esc(l.title),btn('قراءة','nav',l.review?7:4))))}</div></div>`
+ <div class="cols">${activityFeed(events)}<div>${can('grade')?card('الامتحانات الأخيرة',examList(exams().slice(0,3))):''}${card('آخر الدروس',list(lessons().slice(0,3),l=>row(esc(l.title),btn('قراءة','nav',l.review?7:4))))}</div></div>`
  if(db.isAdmin&&page===0)content=card('إعداد المنصة',row('المعلمون · '+db.teachers.filter(x=>x.active).length,btn('إدارة المعلمين','nav',14))+row('المساعدون · '+(db.members||[]).filter(m=>!m.disabled).length,btn('إدارة المساعدين','nav',9))+row('المحتوى الدراسي',btn('ملخص الصف','summary')))+content
  if(page===1)content=card('طلاب الصف · '+a.length+' / 50',(db.teacher&&!batchId?primary('＋ إنشاء حساب طالب','account')+btn('إضافة أسماء دفعة واحدة','add'):'')+'<input aria-label="بحث" id="search" placeholder="ابحث باسم الطالب">'+list(a,s=>row(esc(s.name)+'<br><small>'+(db.assistant||db.faculty&&!db.accounts?'':esc(s.username||'لم يصدر حساب'))+(s.disabled?' · موقوف':'')+'</small>',tag(s.days?.[dayKey(day())]||'لم يسجل')+btn('ملف الطالب','profile',s.id))))
  if(page===1&&(db.faculty||db.assistant))content+=linksPanel()
@@ -476,6 +476,7 @@ document.onclick=async ev=>{
  case 'inbox':await openInbox();break
  case 'seen':await openInbox(id);break
  case 'dismissNotice':await openInbox(id,'remove');break
+ case 'unreadOne':await openInbox(id,'unread');break
  case 'readOne':await openInbox(id,true);break
  case 'share':await beginCamera();break
  case 'ask':await call({op:'askPause',exam});$('#notice').textContent='تم إرسال الطلب. اضغط تحقق لمراجعة الرد.';break
@@ -947,6 +948,12 @@ function unlockAudio(){
  if(soundContext.state==='suspended')soundContext.resume().catch(()=>{})
 }
 document.addEventListener('pointerdown',unlockAudio,{once:true})
+function activityFeed(events){
+ const rows=list(events.slice(0,6),x=>'<div class="feedItem"><span aria-hidden="true">'+
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg></span><div><b>'+
+  esc(student(x.s)?.name||x.actor||'المعلم')+'</b> · '+esc(x.label)+'<small>'+date(x.at)+'</small></div></div>')
+ return '<details class="card feed"><summary>آخر النشاطات</summary>'+rows+'</details>'
+}
 function signalNew(){
  const seq=db.inbox?.[0]?.seq||0
  const fresh=seq>latestSeq&&db.inbox?.[0]?.unread
@@ -994,7 +1001,7 @@ async function deviceToggle(remove=false,renew=false){
 async function refreshInbox(seq,one=false){
  const current=db
  if(!demo){
-  const result=await call(seq?{op:one==='remove'?'dismissNotice':one?'readOne':'seen',seq:Number(seq)}:{op:'inbox'})
+  const result=await call(seq?{op:one==='remove'?'dismissNotice':one==='unread'?'unreadOne':one?'readOne':'seen',seq:Number(seq)}:{op:'inbox'})
   if(current!==db)return false
   if(result.login){db=result;dlg.close();render();return false}
   db.inbox=result.inbox
@@ -1018,7 +1025,7 @@ async function openInbox(seq,one=false){
  btn(localStorage.getItem('bayan-muted')?'تشغيل الرنة':'كتم الرنة','mute')+
  (supportsPush()?btn(deviceActive?'إيقاف إشعارات الجهاز':'تفعيل إشعارات الجهاز','device'):'')+'</div><small>'+
  (supportsPush()?'إشعارات الجهاز اختيارية وتعمل خلال صلاحية الجلسة.':'إشعارات الجهاز تحتاج متصفحًا داعمًا. على آيفون أضف المنصة إلى الشاشة الرئيسية وافتحها منها.')+'</small>'+
- (items.length?list(items,x=>row((x.unread?tag('جديد')+' ':'')+esc(x.title)+'<br><small>'+esc([grades[x.g],date(x.at)].filter(Boolean).join(' · '))+'</small>',(x.unread?btn('قراءة','readOne',x.seq):'')+btn('مسح','dismissNotice',x.seq))):'<p>لا توجد إشعارات حاليًا.</p>')+'</div>')
+ (items.length?list(items,x=>row((x.unread?tag('جديد')+' ':'')+esc(x.title)+'<br><small>'+esc([grades[x.g],date(x.at)].filter(Boolean).join(' · '))+'</small>',(x.unread?btn('قراءة','readOne',x.seq):btn('تحديد كغير مقروء','unreadOne',x.seq))+btn('مسح','dismissNotice',x.seq))):'<p>لا توجد إشعارات حاليًا.</p>')+'</div>')
 }
 navigator.serviceWorker?.addEventListener('message',e=>{
  if(!db||db.login||dlg.open)return
@@ -1149,7 +1156,7 @@ function reportCards(r){
 function familyHome(){
  const c=db.children.find(x=>x.id===chosenChild)||db.children[0]
  chosenChild=c?.id||''
- app.innerHTML='<main class="family"><div class="familybar">'+brand+bell()+btn('اختصاراتي','quickMenu')+btn(page===20?'تقرير الابن':'الشكاوى','familyTickets')+btn('تحديث','refresh')+btn('خروج','logout')+'</div>'+
+ app.innerHTML='<main class="family"><div class="familybar">'+brand+bell()+btn('★ المفضلة','quickMenu')+btn(page===20?'تقرير الابن':'الشكاوى','familyTickets')+btn('تحديث','refresh')+btn('خروج','logout')+'</div>'+
  (db.children.length>1?'<nav class="siblings" aria-label="أبنائي">'+db.children.map(x=>btn(esc(x.name)+' · '+grades[x.g],'child',x.id,x===c?'primary':'')).join('')+'</nav>':'')+
  (c?'<header><div><small>متابعة ولي الأمر · '+grades[c.g]+'</small><h1>'+esc(c.name)+'</h1></div>'+btn('طباعة التقرير','print')+'</header>'+(page===20?complaintsPage(db,c.id,c.g):weekly(c)+reportCards(c)):card('متابعة الأبناء','لا يوجد ابن نشط مرتبط بالحساب حاليًا. راجع الإدارة.'))+'</main>'
 }

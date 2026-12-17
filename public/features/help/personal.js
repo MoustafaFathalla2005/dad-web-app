@@ -12,7 +12,7 @@ export function shortcuts({db,can,prefs,modal,commit,go}){
  const favorites=()=>allowed(prefs.favorites)
  const recent=()=>allowed(prefs.recent)
  function open(){
-  modal('اختصاراتي',`<div class="personal"><input type="search" id="jumpSearch" placeholder="ابحث عن صفحة…" aria-label="بحث سريع"><div class="personalTools"><button id="arrange">ترتيب القائمة والمفضلة</button><button id="forget">مسح الأخيرة</button></div><div id="jumpList"></div><small role="status" id="jumpState"></small></div>`)
+  modal('المفضلة والاختصارات',`<div class="personal"><input type="search" id="jumpSearch" placeholder="ابحث عن صفحة…" aria-label="بحث سريع"><div class="personalTools"><button id="arrange">ترتيب القائمة والمفضلة</button><button id="forget">مسح الأخيرة</button></div><div id="jumpList"></div><small role="status" id="jumpState"></small></div>`)
   const box=$('#jumpSearch'),list=$('#jumpList')
   const draw=()=>{
    const q=fold(box.value)
@@ -22,7 +22,7 @@ export function shortcuts({db,can,prefs,modal,commit,go}){
    }).join(''):''
    $('#forget').hidden=!recent().length
    list.innerHTML=q?group('نتائج البحث',listing().filter(i=>fold(labels.get(i)).includes(q)))||'<p>لا توجد نتائج</p>':
-    (group('المفضلة',favorites())||'<p>اضغط ☆ بجوار أي صفحة لتثبيتها هنا.</p>')+group('آخر الزيارات',recent())+group('باقي الصفحات',listing().filter(i=>!favorites().includes(i)&&!recent().includes(i)))
+    '<section class="starShelf">'+(group('★ المفضلة',favorites())||'<h3>★ المفضلة</h3><p>اضغط ☆ بجوار أي صفحة لتثبيتها هنا.</p>')+'</section>'+group('آخر الزيارات',recent().filter(i=>!favorites().includes(i)))+group('باقي الصفحات',listing().filter(i=>!favorites().includes(i)&&!recent().includes(i)))
   }
   draw()
   box.focus()

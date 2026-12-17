@@ -52,7 +52,7 @@ export function sidebar(db,can,page,brand,prefs={}){
  return `<aside class="rail"><div class="railTop">${brand}<button class="shrink" type="button" aria-controls="routes">${icon(25)}</button><button class="menuSwitch" type="button" aria-expanded="false" aria-controls="routes">${icon(23)} الصفحات<span class="queueBadge" hidden></span></button></div>
  <nav id="routes" aria-label="صفحات الحساب">
  <label class="routeSearch">${icon(24)}<input type="search" placeholder="ابحث عن صفحة" aria-label="ابحث عن صفحة"></label>
- <button type="button" data-op="quickMenu" aria-label="المفضلة وآخر الزيارات" class="quickMenu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 2l3 6.5L22 10l-5 5 1 7-6-3.5L6 22l1-7-5-5 7-1.5Z"/></svg><span class="linkName">اختصاراتي</span><kbd>Ctrl K</kbd></button>
+ <button type="button" data-op="quickMenu" aria-label="المفضلة وآخر الزيارات" class="quickMenu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 2l3 6.5L22 10l-5 5 1 7-6-3.5L6 22l1-7-5-5 7-1.5Z"/></svg><span class="linkName">المفضلة</span><kbd>Ctrl K</kbd></button>
  ${link(0)}<div class="sectionHead">الأقسام<button type="button" class="openAll">فتح الكل</button></div>
  ${groups.map(([title,k,ids])=>`<details data-section="${k}" ${opened.includes(k)||ids.includes(page)?'open':''}><summary aria-label="${title}">${icon(k)}<span class="groupName">${title}</span>${ids.includes(22)?'<span class="queueBadge" hidden></span>':''}<span class="turn"></span></summary><div><strong class="flyTitle">${title}</strong>${ids.map(link).join('')}</div></details>`).join('')}
  <p role="status" hidden>لا توجد صفحة بهذا الاسم</p></nav>

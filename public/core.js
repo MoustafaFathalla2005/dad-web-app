@@ -390,6 +390,11 @@ export function dismissNotice(db,u,seq){
  db.dismissed??={}
  db.dismissed[key]=[seq,...(db.dismissed[key]||[])].slice(0,60)
 }
+// Positive IDs mark individual reads. Negative IDs reopen items below the read-all cursor.
+function isUnread(db,key,seq,seen){
+ const overrides=db.readItems?.[key]||[]
+ return seq>seen?!overrides.includes(seq):overrides.includes(-seq)
+}
 export function inbox(db,u){
  const hidden=new Set(db.dismissed?.[reader(db,u)]||[])
  return notices(db,u).filter(x=>{
@@ -426,7 +431,7 @@ function notices(db,u){
   const label=k==='assign'&&u==='T'?'تعديل تكليف مساعد':k==='account'?'إنشاء حساب طالب':x.label
   const title=[pupil?roster(db).find(t=>t.id===x.owner)?.subject:x.actor,
    pupil?null:student?.name,label].filter(Boolean).join(' · ')
-  result.push({seq:x.seq,at:x.at,title,unread:x.seq>seen&&!db.readItems?.[reader(db,u)]?.includes(x.seq),g:['assign','assistant','instructor'].includes(k)?undefined:x.g})
+  result.push({seq:x.seq,at:x.at,title,unread:isUnread(db,reader(db,u),x.seq,seen),g:['assign','assistant','instructor'].includes(k)?undefined:x.g})
  }
  return result
 }
@@ -435,10 +440,13 @@ export function markSeen(db,u,seq,one=false){
  check(inbox(db,u).some(x=>x.seq===seq))
  if(one){
   db.readItems??={}
-  db.readItems[key]=[seq,...(db.readItems[key]||[]).filter(n=>n!==seq)].slice(0,60)
+  const rest=(db.readItems[key]||[]).filter(n=>Math.abs(n)!==seq)
+  const unread=one==='unread'
+  if(unread!==(seq>(db.seen?.[key]||0)))rest.unshift(unread?-seq:seq)
+  db.readItems[key]=rest.slice(0,60)
   return
  }
- if(db.readItems)db.readItems[key]=(db.readItems[key]||[]).filter(n=>n>seq)
+ if(db.readItems)db.readItems[key]=(db.readItems[key]||[]).filter(n=>Math.abs(n)>seq)
  db.seen??={}
  db.seen[key]=Math.max(db.seen[key]||0,seq)
 }
@@ -525,7 +533,7 @@ function familyInbox(db,u){
   if(!x.seq||!['grade','markTask','submit','upload','roll','task','lesson','exam','slot','cancel','close','pay','installment','discount','cancelPayment'].includes(x.kind))continue
   const linked=children.filter(s=>x.s?s.id===x.s:s.g===x.g&&(!x.recipients||x.recipients.includes(s.id)))
   if(!linked.length)continue
-  out.push({seq:x.seq,at:x.at,unread:x.seq>(db.seen?.[u]||0)&&!db.readItems?.[u]?.includes(x.seq),title:linked.map(s=>s.name).join('، ')+' · '+x.label})
+  out.push({seq:x.seq,at:x.at,unread:isUnread(db,u,x.seq,db.seen?.[u]||0),title:linked.map(s=>s.name).join('، ')+' · '+x.label})
   if(out.length===60)break
  }
  return out

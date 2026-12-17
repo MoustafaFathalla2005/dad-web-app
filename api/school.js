@@ -270,9 +270,9 @@ export default async function handler(req,res){
  if(!await write(row.v,JSON.stringify(db)))continue
  return send({ok:true})
  }
- if(['inbox','seen','readOne','dismissNotice'].includes(b.op)){
+ if(['inbox','seen','readOne','unreadOne','dismissNotice'].includes(b.op)){
  if(b.op!=='inbox'){
- try{if(b.op==='dismissNotice')dismissNotice(db,u,b.seq);else markSeen(db,u,b.seq,b.op==='readOne')}catch{return send({error:'حدّث الإشعارات'},400)}
+ try{if(b.op==='dismissNotice')dismissNotice(db,u,b.seq);else markSeen(db,u,b.seq,b.op==='unreadOne'?'unread':b.op==='readOne')}catch{return send({error:'حدّث الإشعارات'},400)}
  if(!await write(row.v,JSON.stringify(db)))continue
  }
  return send({inbox:inbox(db,u)})

@@ -35,3 +35,19 @@ html[data-scheme]:not([data-scheme=jade]):not([data-mode=dark]) :is(main>header 
 html[data-mode=dark] .personal :is(h3,[data-star]){color:#ffe3ab}
 html[data-mode=dark] .personal [data-star][aria-pressed=true]{color:#ffc35c}
 .personalTools [hidden]{display:none}
+.starShelf{padding:10px 14px;border:1px solid #c290374d;background:#d69d3012;border-radius:16px;margin:6px 0 16px}
+.starShelf h3{margin:0 0 4px;color:inherit;font-size:18px}
+.starShelf p{font-size:15px;margin:0}
+.starShelf .jumpRow:last-child{border:0}
+html .rail .quickMenu svg{fill:#efb841;stroke:#a16b13}
+.feed{align-self:start}
+.feed summary{font-weight:700;cursor:pointer;font-size:19px}
+.feedItem{display:flex;align-items:center;gap:12px;padding:12px 0;font-size:16px;overflow-wrap:anywhere}
+.feedItem+.feedItem{border-top:1px solid #82959038}
+.feedItem span{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:#49978020}
+.feedItem small{display:block}
+.noticePanel .row{gap:10px;flex-wrap:wrap;padding:14px 0}
+.noticePanel .actions button{width:auto;margin:0;font-size:15px;padding:7px 12px}
+.noticePanel [data-op=dismissNotice]{background:#be504012;border-color:#bf594733}
+#login #savedLogin{font-size:15px;background:transparent;border:none;text-decoration:underline;text-underline-offset:4px;margin:0;padding:5px 0}
+#login #savedLogin[hidden]{display:none}

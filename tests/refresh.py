@@ -34,6 +34,8 @@ with tempfile.TemporaryDirectory() as td:
     assert not tab.input_value('[name=username]') and not tab.locator('[name=code]').count()
     tab.click('[name=username]');tab.locator('[name=username]').press_sequentially(user)
     tab.click('#login button.primary')
+    assert tab.input_value('[name=code]')==''
+    assert tab.locator('#savedLogin').is_visible()
     tab.click('[name=code]');tab.locator('[name=code]').press_sequentially(pw)
     tab.click('#login button.primary')
     tab.wait_for_selector('#bell')
@@ -65,6 +67,8 @@ with tempfile.TemporaryDirectory() as td:
     if role=='S':
      tab.click('.bellBtn')
      tab.locator('[data-op=readOne]').first.click()
+     tab.locator('[data-op=unreadOne]').first.click()
+     assert tab.locator('[data-op=readOne]').count()
      count=tab.locator('[data-op=dismissNotice]').count()
      assert count>0
      tab.locator('[data-op=dismissNotice]').first.click()
