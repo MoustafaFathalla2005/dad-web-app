@@ -25,7 +25,7 @@ function reports(courses){
  return card('حساب كل معلم','<p>الدورات الخاصة فقط، بما فيها المؤرشفة. الصافي = المحصّل − أجور الحصص المعتمدة − المصروفات الأخرى. الرصيد السالب دفعة مقدّمة.</p>'+([...groups.values()].map(r=>'<h3>'+esc(r.name)+' · '+esc([...r.subjects].join('، '))+' · '+r.n+' دورات</h3>'+summary(r)).join('')||'لا توجد دورات بعد.'))
 }
 export function mountPrograms(app,{call,notify,modal,independent,selected,select}){
- app.innerHTML='<main class="programs"><header><h1>الدورات والحصص الخاصة</h1><div class="actions">'+(!independent?'<button data-op="schoolBack">العودة للمدرسة</button>':'')+'<button data-op="logout">خروج</button></div></header><div id="workspace">جارٍ التحميل…</div></main>'
+ app.innerHTML='<main class="programs"><header><h1>التدريبات والحصص الخاصة</h1><div class="actions">'+(!independent?'<button data-op="schoolBack">→ الصفحة السابقة</button><button data-op="schoolHome">الرئيسية</button>':'')+'<button data-op="logout">خروج</button></div></header><div id="workspace">جارٍ التحميل…</div></main>'
  const root=app.querySelector('#workspace')
  let data,c,tab='sessions',busy=false
  const request=(action,values={})=>call({...values,op:'program',action,course:c?.id})
@@ -40,8 +40,8 @@ export function mountPrograms(app,{call,notify,modal,independent,selected,select
   select(c?.id||'home')
   const admin=data.admin
   if(!c){
-   root.innerHTML=(admin?'<div class="actions">'+button('＋ تصنيف جديد','create')+button('＋ معلم مستقل','teacher')+button('＋ مساعد مستقل','helper')+button('حسابات الدورات','people')+button('تقارير المعلمين','reports')+'</div><p>اختر معلمًا موجودًا أو أنشئ معلمًا مستقلًا لا يدخل صفوف المدرسة.</p>':'')+
-    '<div class="courseGrid">'+data.courses.map(x=>card(esc(x.title),'<b>'+esc(x.subject)+' · '+esc(x.kind)+'</b><p>'+esc(x.teacherName)+'</p><small>'+esc(x.start)+' ← '+esc(x.end)+'</small>'+row(x.archived?'مؤرشفة':'',button('فتح','open',x.id)))).join('')+'</div>'+(!data.courses.length?card('لا توجد دورات حاليًا',admin?'ابدأ بتصنيف جديد ثم أضف الطلاب.':'تظهر هنا الدورات التي خصصتها الإدارة لك.'):'')
+   root.innerHTML=(admin?'<section class="trainingStart"><div><h2>إدارة التدريبات</h2><p>أنشئ دورة أو دبلومة أو مجموعة أو حصة فردية.</p></div>'+button('＋ إضافة تدريب جديد','create')+'</section><div class="actions">'+button('＋ معلم مستقل','teacher')+button('＋ مساعد مستقل','helper')+button('حسابات الدورات','people')+button('تقارير المعلمين','reports')+'</div><p>اختر معلمًا موجودًا أو أنشئ معلمًا مستقلًا لا يدخل صفوف المدرسة.</p>':'')+
+    '<div class="courseGrid">'+data.courses.map(x=>card(esc(x.title),'<b>'+esc(x.subject)+' · '+esc(x.kind)+'</b><p>'+esc(x.teacherName)+'</p><small>'+esc(x.start)+' ← '+esc(x.end)+'</small>'+row(x.archived?'مؤرشفة':'',button('فتح','open',x.id)))).join('')+'</div>'+(!data.courses.length?card('لا توجد دورات حاليًا',admin?'اضغط على «إضافة تدريب جديد» ثم اختر المادة والمعلم.':'تظهر هنا الدورات التي خصصتها الإدارة لك.'):'')
    return
   }
   const teach=admin||c.role==='teacher',student=c.role==='student',active=!c.archived
@@ -97,9 +97,9 @@ export function mountPrograms(app,{call,notify,modal,independent,selected,select
   finally{busy=false;if(f)f.querySelector('.primary').disabled=false}
  }
  function courseForm(action){
-  if(!staff('teacher').length)return notify('أضف معلمًا مستقلًا أولًا')
+  if(!staff('teacher').length){notify('أضف المعلم أولًا ثم أنشئ التدريب');return root.querySelector('[data-work=teacher]').click()}
   const x=c||{}
-  form('بيانات التصنيف',action,field('اسم الدورة أو المجموعة','title','text',x.title)+field('المادة','subject','text',x.subject)+
+  form(action==='create'?'إضافة تدريب جديد':'تعديل التدريب',action,field('اسم التدريب أو المجموعة','title','text',x.title)+field('المادة','subject','text',x.subject)+
    field('النوع','kind','text',x.kind||'مجموعة','required list="kinds"')+'<datalist id="kinds"><option>دبلومة</option><option>مجموعة</option><option>فردي</option><option>سنة دراسية</option><option>دورة تدريبية</option></datalist>'+
    pick('المعلم','teacher',staff('teacher'),x.teacher)+'<b>المساعدون</b>'+staff('helper').map(p=>check('helpers',p,x.helpers?.includes(p.id))).join('')+
    field('من','start','date',x.start)+field('إلى','end','date',x.end)+pick('نظام السداد','mode',options({session:'عن كل حصة حضور',package:'اشتراك كامل'}),x.mode)+

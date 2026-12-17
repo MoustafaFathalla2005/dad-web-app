@@ -63,7 +63,7 @@ export function wireMenu(prefs={},commit=()=>{}){
  if(!rail)return
  const toggle=rail.querySelector('.menuSwitch'),all=rail.querySelector('.openAll'),box=rail.querySelector('input')
  const sections=[...rail.querySelectorAll('details')]
- const links=[...rail.querySelectorAll('[data-op=nav]')]
+ const links=[...rail.querySelectorAll('[data-op=nav],[data-op=programs]')]
  const shrink=rail.querySelector('.shrink')
  const narrow=()=>rail.classList.contains('compact')&&matchMedia('(min-width:1051px)').matches
 
@@ -141,7 +141,7 @@ export function wireMenu(prefs={},commit=()=>{}){
  box.oninput=()=>{
   const query=normalize(box.value)
   if(!before)before=sections.map(d=>d.open)
-  links.forEach(b=>b.hidden=!normalize(names[+b.dataset.id]).includes(query)&&!normalize(b.closest('details')?.querySelector('summary').textContent||'').includes(query))
+  links.forEach(b=>b.hidden=!normalize(b.dataset.op==='programs'?'التدريبات والحصص الخاصة الدورات تدريب':names[+b.dataset.id]).includes(query)&&!normalize(b.closest('details')?.querySelector('summary').textContent||'').includes(query))
   sections.forEach((d,i)=>{
    d.hidden=!d.querySelector('button:not([hidden])')
    d.open=query?!d.hidden:before[i]

@@ -56,8 +56,13 @@
 .resumeNotice{border-inline-start:4px solid #926326;border-radius:10px;background:#fff5de;color:#654412;padding:14px;margin:8px 0 14px}
 .resumeNotice p{margin:4px 0 0}
 
-.programEntry{margin:0 0 16px}
-.programEntry button,.programs [aria-pressed=true]{background:#126759;color:white;border-color:#126759}
+.trainingStart{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:clamp(18px,4vw,32px);background:linear-gradient(120deg,#105d56,#103b3b);color:white;border-radius:22px;margin-bottom:20px}
+.programs .trainingStart h2,.programs .trainingStart p{color:white;margin:0}
+.programs .trainingStart p{opacity:.9;margin-top:6px}
+html .programs .trainingStart button[data-work=create]{background:#ffdf9d;color:#163e36;border:0;padding:13px 20px;border-radius:14px;font-weight:800}
+.programs .trainingStart button:hover{transform:translateY(-2px)}
+.programs .courseGrid .card{border-block-start:4px solid #398979}
+.programs [aria-pressed=true]{background:#126759;color:white;border-color:#126759}
 .programs{max-width:1150px;margin:auto}
 .programs .actions,.programs header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
 .programs .row{flex-wrap:wrap;gap:8px}

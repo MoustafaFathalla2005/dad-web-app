@@ -193,8 +193,10 @@ function render(){
  }
  renderPage()
  if(!demo&&db.programAccess){
-  const target=app.querySelector('main>header')||app.querySelector('main')
-  target?.insertAdjacentHTML(target.matches('header')?'afterend':'afterbegin','<div class="programEntry">'+btn('الدورات والحصص الخاصة','programs')+'</div>')
+  const group=app.querySelector(db.isAdmin?'details[data-section="13"]>div':'details[data-section="8"]>div')
+  const link='<button type="button" data-op="programs" aria-label="التدريبات والحصص الخاصة"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m2 9 10-5 10 5-10 5zM6 11v6q6 5 12 0v-6M22 9v8"/></svg><span class="linkName">التدريبات والحصص الخاصة</span></button>'
+  if(group)group.insertAdjacentHTML('beforeend',link)
+  else if(!app.querySelector('aside'))app.querySelector('main')?.insertAdjacentHTML('beforeend',link)
  }
  applyIdentity(publicInfo?.identity)
  if(demo&&!db.login)app.querySelector('main')?.insertAdjacentHTML('afterbegin','<div class="trialLabel">تجربة معزولة · بيانات وهمية تُمسح عند الخروج أو التحديث</div>')
@@ -418,8 +420,9 @@ document.onclick=async ev=>{
   publicInfo=db.contacts=result.contacts
   dlg.close();render();notify('تم حفظ هوية المنصة')
  });break
- case 'programs':programRoute='home';render();break
- case 'schoolBack':programRoute='';render();break
+ case 'programs':programRoute='home';render();window.scrollTo(0,0);break
+ case 'schoolHome':page=0;programRoute='';render();window.scrollTo(0,0);break
+ case 'schoolBack':programRoute='';render();window.scrollTo(0,0);break
  case 'quickMenu':openShortcuts();break
  case 'adaptive':adaptive(modal,Math.min(2,Math.floor(g/4)));break
  case 'invite':{
