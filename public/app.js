@@ -7,6 +7,7 @@ import {admissionsPanel,paintQueue,updateBadge} from './features/admissions/queu
 import {activatePreferences,preferenceBar,chooseMode,applyMode,installApp} from './features/experience/preferences.js'
 import {progressCard,certificatePicker,certificateSheets} from './features/experience/progress.js'
 import {forgetRoute,rememberRoute,readRoute} from './features/help/reload.js'
+import {historyPanel,payrollPanel} from './payroll.js'
 import {mountPrograms} from './programs.js'
 let programRoute=''
 import {startLogin,readyToLogin} from './features/help/manual.js'
@@ -420,6 +421,9 @@ document.onclick=async ev=>{
   publicInfo=db.contacts=result.contacts
   dlg.close();render();notify('تم حفظ هوية المنصة')
  });break
+ case 'schoolPayroll':if(db.isAdmin&&!demo)await payrollPanel(month,call,modal);break
+ case 'hideHistory':localStorage.setItem('bayan.hideHistory','1');render();break
+ case 'showHistory':localStorage.removeItem('bayan.hideHistory');render();break
  case 'programs':programRoute='home';render();window.scrollTo(0,0);break
  case 'schoolHome':page=0;programRoute='';render();window.scrollTo(0,0);break
  case 'schoolBack':programRoute='';render();window.scrollTo(0,0);break
@@ -693,7 +697,7 @@ function levelBoxes(limit,selected){
  return '<div class="levelBoxes">'+limit.map(i=>'<label><input type="checkbox" name="levels" value="'+i+'" '+(selected.includes(i)?'checked':'')+'>'+grades[i]+'</label>').join('')+'</div>'
 }
 function teacherList(){
- return card('فريق التدريس',primary('＋ إضافة معلم','instructor')+'<p>لكل معلم حساب ومادة وصفوف محددة. لكل صف قائمة طلاب وحضور وشهرية مشتركة بين المواد. تظل الدروس والامتحانات والواجبات خاصة بكل معلم.</p>'+list(db.teachers,x=>row('<b>'+esc(x.name)+'</b> · '+esc(x.subject)+'<br><small>'+esc(x.username)+' · '+x.levels.length+' صفوف</small>',tag(x.active?'نشط':'غير نشط')+btn('إدارة المعلم','instructor',x.id))))
+ return card('فريق التدريس',primary('＋ إضافة معلم','instructor')+(!demo?btn('حسابات المعلمين الشهرية','schoolPayroll'):'')+'<p>لكل معلم حساب ومادة وصفوف محددة. لكل صف قائمة طلاب وحضور وشهرية مشتركة بين المواد. تظل الدروس والامتحانات والواجبات خاصة بكل معلم.</p>'+list(db.teachers,x=>row('<b>'+esc(x.name)+'</b> · '+esc(x.subject)+'<br><small>'+esc(x.username)+' · '+x.levels.length+' صفوف</small>',tag(x.active?'نشط':'غير نشط')+btn('إدارة المعلم','instructor',x.id))))
 }
 function teacherForm(id){
  const x=db.teachers.find(t=>t.id===id)
@@ -1093,7 +1097,7 @@ function ledger(){
  const c=batchNow(),people=db.students.filter(s=>s.g===g&&(!c||c.members.includes(s.id)||s.fees?.['due:'+c.id+':'+month]!==undefined))
  const sums=people.map(s=>balance(s)).reduce((a,x)=>({paid:a.paid+x.paid,left:a.left+x.left,cut:a.cut+x.cut}),{paid:0,left:0,cut:0})
  const costs=c&&db.isAdmin?db.expenses.filter(x=>x.batch===c.id&&x.month===month).reduce((sum,x)=>sum+x.amount,0):0
- const report=db.isAdmin?(c?row('مصروفات المجموعة',money(costs))+row('الصافي قبل المصروفات العامة',money(sums.paid-costs)):'')+btn('تقرير المنصة والمصروفات','statement'):''
+ const report=db.isAdmin?(c?row('مصروفات المجموعة',money(costs))+row('قبل الأجور والمصروفات العامة',money(sums.paid-costs)):'')+btn('تقرير المنصة والمصروفات','statement')+(!demo?primary('حسابات المعلمين الشهرية','schoolPayroll'):''):''
  return card('شهرية '+esc(c?.name||grades[g]),'<label>شهر الاستحقاق<input id="month" type="month" value="'+month+'"></label>'+
  '<p>حساب الصف العام مستقل عن حسابات المجموعات. سجّل الاشتراك في مكان واحد فقط. أدخل قيمة الدفعة الجديدة عند التحصيل.</p>'+
  '<div class="ledgerstats">'+[['المحصّل',sums.paid],['المتبقي',sums.left],['الخصومات',sums.cut]].map(([k,v])=>'<div>'+k+'<strong>'+money(v)+'</strong></div>').join('')+'</div>'+report+
@@ -1125,7 +1129,7 @@ function voucher(id,ref){
 function statement(){
  const expenses=db.expenses.filter(x=>x.month===month),spent=expenses.reduce((n,x)=>n+x.amount,0)
  const income=monthlyIncome(month)
- modal('تقرير كل الصفوف والمجموعات · '+month,row('التحصيل عن الشهر',money(income))+row('المصروفات',money(spent))+row('صافي التحصيل',money(income-spent))+
+ modal('تقرير كل الصفوف والمجموعات · '+month,row('التحصيل عن الشهر',money(income))+row('المصروفات',money(spent))+row('قبل أجور المعلمين',money(income-spent))+
  primary('إضافة مصروف','expense')+btn('تقرير السنة','annual')+btn('طباعة','print')+
  list(expenses,t=>row(esc(t.title)+(t.batch?' · '+esc(db.groups.find(c=>c.id===t.batch)?.name||'مجموعة سابقة'):'')+' · '+date(t.at),money(t.amount)+(!t.reversal&&!expenses.some(x=>x.reversal===t.id)?btn('عكس المصروف','reverseExpense',t.id):''))))
 }
@@ -1150,7 +1154,7 @@ function annual(){
  return {m,paid,spent}
  })
  const paid=series.reduce((n,x)=>n+x.paid,0),spent=series.reduce((n,x)=>n+x.spent,0)
- modal('حصيلة '+year+' حسب شهر الاستحقاق',row('إجمالي التحصيل',money(paid))+row('المصروفات',money(spent))+row('الصافي',money(paid-spent))+btn('طباعة أو حفظ PDF','print')+list(series,x=>row(x.m+' · تحصيل '+money(x.paid)+' · مصروفات '+money(x.spent),tag(money(x.paid-x.spent)))))
+ modal('حصيلة '+year+' حسب شهر الاستحقاق',row('إجمالي التحصيل',money(paid))+row('المصروفات',money(spent))+row('قبل أجور المعلمين',money(paid-spent))+btn('طباعة أو حفظ PDF','print')+list(series,x=>row(x.m+' · تحصيل '+money(x.paid)+' · مصروفات '+money(x.spent),tag(money(x.paid-x.spent)))))
 }
 
 let chosenChild=''
@@ -1289,8 +1293,8 @@ function securityPanel(){
  const s=db.security
  return card('حماية حساب الأدمن',row('التحقق بخطوتين',tag(s.enabled?'مفعّل':'غير مفعّل'))+
  (s.enabled?'<p>أكواد الاسترداد المتبقية · '+s.remaining+'</p>'+btn('إيقاف التحقق','mfaOff'):primary('ربط تطبيق المصادقة','mfaSetup'))+
- btn('إنهاء كل جلسات الأدمن','revokeAdmin')+'<p>تحديث الصفحة يتطلب تسجيل الدخول من جديد. لا تشارك رمز التطبيق أو أكواد الاسترداد.</p>')+
- card('آخر عمليات حساب الأدمن',list(s.history,x=>row(esc(x.action)+' · '+esc(x.device),date(x.at))))
+ btn('إنهاء كل جلسات الأدمن','revokeAdmin')+'<p>إنهاء الجلسات يتطلب تسجيل الدخول من جديد. لا تشارك رمز التطبيق أو أكواد الاسترداد.</p>')+
+ (localStorage.getItem('bayan.hideHistory')?btn('إظهار سجل الحساب','showHistory'):historyPanel(s.history,date))
 }
 function adminConfirm(op){
  modal(op==='mfaSetup'?'ربط تطبيق المصادقة':op==='mfaOff'?'إيقاف التحقق بخطوتين':'إنهاء كل جلسات الأدمن','<form id="'+op+'"><label>كلمة مرور الأدمن الحالية<input type="password" autocomplete="current-password" name="old" required maxlength="128"></label>'+

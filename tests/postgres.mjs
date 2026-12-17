@@ -5,7 +5,7 @@ const db=new PGlite()
 const sql=n=>fs.readFileSync('supabase/'+n+'.sql','utf8')
 try{
  await db.exec('create role anon;create role authenticated;create role service_role bypassrls;'+sql('001_bayan')+sql('002_files')+sql('003_server_access').replace('__SERVER_DIGEST__','fake')+'create or replace function bayan_private.server_allowed() returns boolean language sql as $$select true$$;')
- const obj={programs:[{id:'sample',sessions:[],ledger:[]}],privatePeople:[{id:'D:sample',role:'student'}],students:[{id:'a',work:{e:{start:1}},fees:{m:80},days:{d:'y'},submissions:{t:{score:10}}},{id:'b',work:{},fees:{},days:{}}],exams:[{id:'e'}],events:[{seq:1},{label:'old'}],lessons:[],teachers:[],assistants:[],tasks:[],slots:[],sequence:1}
+ const obj={schoolPayroll:{'2025-03':{rates:{F:8000},allocation:{},work:[],payments:[]}},programs:[{id:'sample',sessions:[],ledger:[]}],privatePeople:[{id:'D:sample',role:'student'}],students:[{id:'a',work:{e:{start:1}},fees:{m:80},days:{d:'y'},submissions:{t:{score:10}}},{id:'b',work:{},fees:{},days:{}}],exams:[{id:'e'}],events:[{seq:1},{label:'old'}],lessons:[],teachers:[],assistants:[],tasks:[],slots:[],sequence:1}
  await db.query('update bayan_private.school set body=$1',[JSON.stringify(obj)])
  await db.exec("insert into bayan_private.files values(gen_random_uuid(), 'test')")
  await db.exec(sql('004_recovery'))

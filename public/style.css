@@ -79,3 +79,19 @@ html .programs .trainingStart button[data-work=create]{background:#ffdf9d;color:
 .programForm textarea{width:100%}
 .programs button{margin:3px}
 @media(max-width:600px){.programs header h1{font-size:24px}.programs .card{padding:14px}.programs button{width:auto;font-size:15px}}
+.auditLog,.payPanel details{border:1px solid #779e923d;border-radius:15px;padding:14px;margin:12px 0;align-self:start}
+.auditLog summary,.payPanel summary{cursor:pointer;font-weight:700;line-height:1.9}
+.auditLog small,.teacherPay summary small{display:block;font-weight:400}
+.auditLog details{padding:10px 0;border-bottom:1px solid #779e923d}
+.auditLog details:last-child{border:0}
+.payStats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:8px;margin:12px 0}
+.payStats div{border-radius:14px;background:#58978518;padding:12px}
+.payStats strong{display:block;font-size:18px}
+.payStats div:last-child{background:#28846928}
+.payPanel form{padding:12px 0;display:flex;flex-wrap:wrap;align-items:end;gap:10px}
+.payPanel form label{flex:1 1 145px;min-width:0;margin:0}
+.payPanel form .payLine{display:flex;gap:9px;align-items:center;flex-basis:100%}
+.payPanel form .payLine input{width:20px;flex:none}
+.payPanel form button{width:auto;margin:0}
+.payPanel h3{margin-top:16px}
+.payPanel [role=alert]{color:#be5138}

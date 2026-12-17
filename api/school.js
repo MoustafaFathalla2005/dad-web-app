@@ -1,3 +1,4 @@
+import {payroll} from './_payroll.js'
 import {programs,overview} from './_programs.js'
 import {preparePart,verifyFile} from './_books.js'
 import {preview} from './_preview.js'
@@ -222,6 +223,13 @@ export default async function handler(req,res){
    return send({independent:true,levels:[],students:[],name:person.name})
   }
   if(b.op!=='program')return send({error:'حساب مخصص للدورات فقط'},403)
+ }
+ if(b.op==='payroll'){
+  if(u!=='T')return send({error:'للأدمن فقط'},403)
+  let report
+  try{report=payroll(db,u,b)}catch(e){return send({error:/^[ء-ي]/.test(e.message)?e.message:'راجع البيانات'},400)}
+  if(b.action!=='report'&&!await write(row.v,JSON.stringify(db)))continue
+  return send(report)
  }
  if(b.op==='program'){
   if(!independent&&!manager&&!member)return send({error:'غير متاح'},403)

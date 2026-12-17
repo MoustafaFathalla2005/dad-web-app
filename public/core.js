@@ -282,6 +282,7 @@ export function act(db,user,b){
  log('إضافة موعد '+b.title,b.target?db.students.find(s=>s.id===b.target):null);break}
  case 'cancel':{
  let i=db.slots.findIndex(x=>x.id===b.slot&&x.g===g);check(i>=0)
+ check(!db.schoolPayroll?.[db.slots[i].when.slice(0,7)]?.work.some(w=>w.id===b.slot),'تم اعتماد هذه الحصة ضمن الأجور')
  let [slot]=db.slots.splice(i,1);log('إلغاء موعد '+slot.title,slot.target?db.students.find(s=>s.id===slot.target):null);break}
  case 'add':check(Array.isArray(b.names)&&b.names.length&&db.students.filter(x=>x.g===g).length+b.names.length<=50,'الحد الأقصى ٥٠ طالبًا في الصف')
  for(let name of b.names){let s={name:str(name,70),id:id(),g,enrolledBy:user==='F'?scope.owner:undefined,fee:b.fee,days:{},fees:{},work:{},note:''};check(Number.isInteger(s.fee)&&s.fee>=0&&s.fee<=100000);db.students.push(s);log('انضم للصف',s)}break
