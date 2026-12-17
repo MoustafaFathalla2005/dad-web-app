@@ -3,6 +3,7 @@ import {landing,publicRequest,showTeacher,booking,sendBooking} from './features/
 import {admissionsPanel,paintQueue,updateBadge} from './features/admissions/queue.js'
 import {activatePreferences,preferenceBar,chooseMode,applyMode,installApp} from './features/experience/preferences.js'
 import {progressCard,certificatePicker,certificateSheets} from './features/experience/progress.js'
+import {sidebar,wireMenu} from './features/help/menu.js'
 import {names,pageVisible} from './features/help/navigation.js'
 import {helpLink,aboutPage} from './features/help/about.js'
 import {esc} from './shared/html.js'
@@ -116,6 +117,7 @@ function render(){
   return
  }
  renderPage()
+ wireMenu()
  if(page===21&&db.isAdmin&&!demo)watchHealth()
  app.querySelector('main')?.insertAdjacentHTML('beforeend',(db.login?'':preferenceBar())+helpLink())
  if(db.teacher&&!demo){
@@ -156,7 +158,7 @@ function renderPage(){
  <div class="grid">${stat(1,t?'طلاب الصف':'أيام الحضور',t?a.length:Object.values(p.days).filter(v=>v==='حاضر').length)}${stat(2,t?'حضور اليوم':'أيام الغياب',t?present+' / '+a.length:Object.values(p.days).filter(v=>v==='غائب').length)}${can('grade')?stat(3,'الامتحانات',exams().length):stat(2,'المواعيد',db.slots.filter(x=>x.g===g).length)}${can('pay')?stat(5,'المحصّل · '+month,total+' ج'):stat(4,'الدروس',lessons().length)}</div>
  <div class="cols">${card('آخر النشاطات',list(events.slice(0,6),x=>row('<b>'+esc(student(x.s)?.name||x.actor||'المعلم')+'</b> · '+esc(x.label),'<small>'+date(x.at)+'</small>')))}<div>${can('grade')?card('الامتحانات الأخيرة',examList(exams().slice(0,3))):''}${card('آخر الدروس',list(lessons().slice(0,3),l=>row(esc(l.title),btn('قراءة','nav',l.review?7:4))))}</div></div>`
  if(db.isAdmin&&page===0)content=card('إعداد المنصة',row('المعلمون · '+db.teachers.filter(x=>x.active).length,btn('إدارة المعلمين','nav',14))+row('المساعدون · '+(db.members||[]).filter(m=>!m.disabled).length,btn('إدارة المساعدين','nav',9))+row('المحتوى الدراسي',btn('ملخص الصف','summary')))+content
- if(page===1)content=card('طلاب الصف · '+a.length+' / 50',(db.teacher&&!batchId?primary('＋ إنشاء حساب طالب','account')+btn('إضافة أسماء دفعة واحدة','add'):'')+'<input aria-label="بحث" id="search" placeholder="ابحث باسم الطالب أو اسم المستخدم">'+list(a,s=>row(esc(s.name)+'<br><small>'+(db.faculty&&!db.accounts?'':esc(s.username||'لم يصدر حساب'))+(s.disabled?' · موقوف':'')+'</small>',tag(s.days?.[dayKey(day())]||'لم يسجل')+btn('ملف الطالب','profile',s.id))))
+ if(page===1)content=card('طلاب الصف · '+a.length+' / 50',(db.teacher&&!batchId?primary('＋ إنشاء حساب طالب','account')+btn('إضافة أسماء دفعة واحدة','add'):'')+'<input aria-label="بحث" id="search" placeholder="ابحث باسم الطالب">'+list(a,s=>row(esc(s.name)+'<br><small>'+(db.assistant||db.faculty&&!db.accounts?'':esc(s.username||'لم يصدر حساب'))+(s.disabled?' · موقوف':'')+'</small>',tag(s.days?.[dayKey(day())]||'لم يسجل')+btn('ملف الطالب','profile',s.id))))
  if(page===1&&(db.faculty||db.assistant))content+=linksPanel()
  if(page===16)content=guardianAdmin()
  if(page===17)content=(db.teacher?btn('شهادات تقدير','awards'):'')+reportPage()
@@ -179,7 +181,7 @@ function renderPage(){
  if(page===2&&db.teacher&&batchId&&dt===day())content=card(esc(batchNow().name),btn('مسح QR للحصة الحالية','scanQR')+'<p>أو سجّل يدويًا. اضغط حفظ الحضور بعد المراجعة.</p>')+content
  if(page===22)content=admissionsPanel()
  if(page===21)content=card('نظرة عامة',row('محاولات جارية',tag(db.students.reduce((sum,s)=>sum+Object.values(s.work||{}).filter(a=>!a.end).length,0)))+row('شكاوى مفتوحة',tag(db.complaints?.filter(c=>!c.closed).length||0))+btn('تحديث','refresh'))+card('النسخ الاحتياطي ومتابعة الخدمة','<p id="watch" role="status">جارٍ الفحص…</p>'+btn('قياس الاتصال بقاعدة البيانات','health')+'<p id="healthStatus" role="status">يقيس زمن قراءة بيانات التواصل من جهازك.</p>')+card('التواصل والحجز والدفع',contactForm(publicInfo))
- app.innerHTML='<aside>'+brand+names.map((n,i)=>!visible(i)?'':btn(icon(i)+n+(i===22?'<span id="requestCount" hidden></span>':''),'nav',i,page===i?'active':'')).join('')+btn(icon(6)+'خروج','logout')+'</aside><section>'+banner+'<main>'+bell()+contextPicker()+'<header><div>'+tag(db.isAdmin?'الأدمن':db.teacher?'المعلم':db.assistant?'المساعد':'الطالب')+'<h1>'+names[page]+'</h1></div>'+(t?'<select id="grade" aria-label="الصف">'+db.levels.map(i=>'<option value="'+i+'" '+(g===i?'selected':'')+'>'+grades[i]+'</option>').join('')+'</select>':tag(grades[g]))+'</header>'+batchPicker()+content+'</main></section>'
+ app.innerHTML=sidebar(db,can,page,brand)+'<section>'+banner+'<main>'+bell()+contextPicker()+'<header><div>'+tag(db.isAdmin?'الأدمن':db.teacher?'المعلم':db.assistant?'المساعد':'الطالب')+'<h1>'+names[page]+'</h1></div>'+(t?'<select id="grade" aria-label="الصف">'+db.levels.map(i=>'<option value="'+i+'" '+(g===i?'selected':'')+'>'+grades[i]+'</option>').join('')+'</select>':tag(grades[g]))+'</header>'+batchPicker()+content+'</main></section>'
 }
 function history(s){
  const rows=Object.entries(s.days).filter(x=>x[1]).map(([k,v])=>{
@@ -384,7 +386,7 @@ document.onclick=async ev=>{
  dlg.close();dlg.replaceChildren();db={login:true};render()
  if(device)navigator.serviceWorker.getRegistration().then(reg=>reg?.pushManager.getSubscription()).then(sub=>sub?.unsubscribe()).catch(()=>{})
  await exiting;break}
- case 'nav':page=+id;render();window.scrollTo(0,0);break
+ case 'nav':if(!visible(+id))break;page=+id;render();window.scrollTo(0,0);break
  case 'refresh':await update({op:'state'});break
  case 'instructor':teacherForm(id);break
  case 'assign':assignmentForm(id);break

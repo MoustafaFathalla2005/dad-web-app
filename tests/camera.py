@@ -20,6 +20,9 @@ def worker(role, root):
                 page.click('[name='+field+']')
                 page.fill('[name='+field+']',value)
             page.click('#login button')
+            if page.is_visible('.menuSwitch[aria-expanded=false]'):page.click('.menuSwitch')
+            target=page.locator('aside [data-id="3"]')
+            if not target.is_visible():target.locator('xpath=ancestor::details/summary').click()
             page.click('aside [data-id="3"]')
             if not student:page.select_option('#grade',value='0')
             if student:

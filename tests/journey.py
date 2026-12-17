@@ -53,6 +53,9 @@ with tempfile.TemporaryDirectory() as td:
     tab.wait_for_selector('#bell')
    tab.on('dialog',lambda d:d.accept())
    def nav(n):
+    if tab.is_visible('.menuSwitch[aria-expanded=false]'):tab.click('.menuSwitch')
+    target=tab.locator(f'aside [data-id="{n}"]')
+    if not target.is_visible():target.locator('xpath=ancestor::details/summary').click()
     tab.click(f'aside [data-id="{n}"]')
    def solve():
     nav(3)
@@ -79,6 +82,10 @@ with tempfile.TemporaryDirectory() as td:
    tab.wait_for_selector('dialog :text("تم استلام طلبك")')
    tab.click('[data-op=dismiss]')
    login('F','Fathalla Omar')
+   tab.wait_for_selector('.menuSwitch .queueBadge:text("1")')
+   tab.click('.menuSwitch')
+   tab.wait_for_selector('summary .queueBadge:text("1")')
+   tab.locator('summary:has(.queueBadge)').click()
    tab.wait_for_selector('#requestCount:text("1")')
    nav(22)
    tab.wait_for_selector('#requests :text("ولي أمر تجريبي")')

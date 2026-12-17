@@ -40,10 +40,21 @@ with tempfile.TemporaryDirectory() as td:
     locked(tab);login(role,user)
     assert not tab.locator('.chatLink,.webMail,[data-op=transfer]').count()
     sidebar=tab.locator('aside [data-op=nav]').evaluate_all('items=>items.map(x=>x.dataset.id)')
+    if role!='P':
+     if tab.is_visible('.menuSwitch'):tab.click('.menuSwitch')
+     tab.click('.openAll')
+     assert not tab.locator('.rail details:not([open])').count()
+     tab.locator('.rail summary').first.click()
+     assert tab.locator('.rail details:not([open])').count()==1
+     tab.fill('.routeSearch input','الإدارة')
+     if role!='T':assert not tab.locator('.rail button[data-op=nav]:visible').count()
+     tab.fill('.routeSearch input','')
+     assert tab.locator('.rail details:not([open])').count()==1
+     assert tab.evaluate("document.documentElement.scrollWidth<=innerWidth")
     tab.click('.helpFoot a')
     tab.wait_for_selector('.aboutPage')
     listed=tab.locator('.guide li a').evaluate_all("items=>items.map(x=>x.hash.slice(6))")
-    assert listed==(['0','20'] if role=='P' else sidebar),(role,listed,sidebar)
+    assert listed==(['0','20'] if role=='P' else sorted(sidebar,key=int)),(role,listed,sidebar)
     assert ('21' in listed)==(role=='T')
     if role=='A':assert '3' not in listed and '18' not in listed and '20' not in listed
     tab.click('.quickHelp')
@@ -58,11 +69,17 @@ with tempfile.TemporaryDirectory() as td:
      assert not tab.locator('#contacts').count()
 
     if role=='T':
+     if tab.is_visible('.menuSwitch[aria-expanded=false]'):tab.click('.menuSwitch')
+     target=tab.locator('aside [data-id="14"]')
+     if not target.is_visible():target.locator('xpath=ancestor::details/summary').click()
      tab.click('aside [data-id="14"]');tab.click('[data-op=instructor][data-id=F]')
      tab.click('.passwordChange summary')
      tab.fill('[name=custom]',secrets.token_urlsafe(22))
      tab.click('button[value=save]')
      tab.wait_for_selector('dialog[open]',state='detached')
+     if tab.is_visible('.menuSwitch[aria-expanded=false]'):tab.click('.menuSwitch')
+     target=tab.locator('aside [data-id="1"]')
+     if not target.is_visible():target.locator('xpath=ancestor::details/summary').click()
      tab.click('aside [data-id="1"]');tab.click('[data-op=account]')
      tab.fill('dialog [name=name]','Transient')
      tab.fill('dialog [name=username]','temporary')

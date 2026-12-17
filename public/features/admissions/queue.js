@@ -26,4 +26,9 @@ export function updateBadge(n){
  if(!badge)return
  badge.textContent=n?String(n):''
  badge.hidden=!n
+ for(const chip of document.querySelectorAll('.rail .queueBadge')){
+  chip.hidden=!n
+  chip.textContent=badge.textContent
+  chip.setAttribute('aria-label','طلبات جديدة '+n)
+ }
 }

@@ -1,0 +1,44 @@
+@media screen{
+.rail{--ink:#ddede9;--quiet:#accbc5;--accent:#ffda95;--shade:#ffffff10;display:flex;flex-direction:column;align-items:stretch;background:#103c39;padding:20px 14px;gap:14px;width:264px;scrollbar-width:thin;scrollbar-color:#567972 transparent}
+.rail+section{margin-right:264px}
+html[data-mode=dark] aside.rail{background:#101f2d;--quiet:#abc3d3;--accent:#90e7d2}
+.rail [hidden],.rail .menuSwitch{display:none!important}
+.rail .brand{padding:0 9px;font-size:26px;color:white}
+.rail .brand img{width:39px;height:39px}
+html .rail :is(button,summary){box-sizing:border-box;display:flex;align-items:center;gap:11px;width:100%;margin:0;padding:11px 10px;background:none;border:none;color:var(--ink);font:700 16px/1.5 T,Arial;cursor:pointer;box-shadow:none;border-radius:12px;white-space:normal;text-align:right}
+html .rail button svg,.rail svg{display:block;width:21px;height:21px;flex:none;margin:0;color:inherit}
+html .rail :is(button,summary):hover{background:var(--shade);color:white}
+.rail :focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.rail #routes{display:grid;gap:3px}
+.rail .routeSearch{display:flex;align-items:center;gap:9px;background:var(--shade);border:1px solid #ffffff24;border-radius:13px;padding:0 11px;color:var(--quiet);margin:0 0 10px}
+html .rail .routeSearch input{background:none;color:white;border:0;box-shadow:none;padding:10px 0;font:400 16px T,Arial;width:100%;min-width:0;margin:0}
+.rail input::placeholder{color:var(--quiet)}
+.rail .sectionHead{display:flex;align-items:center;justify-content:space-between;color:var(--quiet);padding:10px 10px 6px;font-size:14px}
+html .rail .openAll{color:var(--accent);padding:6px;width:auto;font-size:14px}
+html .rail details{border:none;background:none;padding:0;margin:0}
+.rail summary::-webkit-details-marker{display:none}
+.rail .turn{width:8px;height:8px;border-left:2px solid;border-bottom:2px solid;margin-inline-start:auto;transform:rotate(-45deg);transition:transform .15s}
+.rail [open] .turn{transform:rotate(135deg)}
+html .rail details[open] summary,.rail details:has(.active) summary{color:var(--accent)}
+.rail details>div{border-inline-start:1px solid #ffffff38;margin:1px 19px 9px 0;padding-right:7px}
+html .rail details button{font-size:15px;font-weight:400;padding:9px 8px}
+.rail details button svg{width:18px;height:18px;color:var(--quiet)}
+html .rail button.active,html[data-mode=dark] aside.rail button.active{background:#d3f5e9;color:#10443b;font-weight:700}
+.rail .active svg{color:inherit}
+html .rail .exit{margin-top:auto;color:#ffceba}
+.rail .queueBadge{display:inline-grid;place-content:center;min-width:21px;height:21px;padding:0 4px;background:#ffda95;color:#153934;font-size:14px;border-radius:16px}
+.rail details[open] .queueBadge,.rail .menuSwitch[aria-expanded=true] .queueBadge{display:none}
+.rail #routes p{padding:10px;color:white}
+}
+@media screen and (max-width:1050px){
+.rail{position:relative;width:100%;display:grid;grid-template-columns:1fr auto;gap:6px;padding:10px 4%;overflow:visible}
+.rail+section{margin:0}
+.railTop{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.rail .brand{padding:0;font-size:21px;gap:6px}
+.rail .brand img{width:32px;height:32px}
+html .rail .menuSwitch{display:flex!important;background:var(--shade);width:auto;padding:9px;gap:6px}
+html .rail .exit{grid-area:1/2;width:auto;padding:10px 6px;gap:5px;margin:0}
+.rail #routes{grid-column:1/-1;overflow-y:auto;overscroll-behavior:contain;max-height:68dvh;padding-block:8px}
+.rail:not(:has([aria-expanded=true])) #routes{display:none}
+}
+@media screen and (max-width:370px){.rail .exit span{position:absolute;clip-path:inset(50%)}}

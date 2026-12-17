@@ -4,6 +4,7 @@ export const names=['الرئيسية','الطلاب','الحضور والغيا
 
 export function pageVisible(db,can,i){
  if(!Number.isInteger(i)||i<0||i>=names.length||i===6||db.login)return false
+ if((db.assistant||db.faculty)&&db.levels?.length===0)return false
  if(i===22)return !!(db.isAdmin||db.faculty)
  if(db.guardian)return i===0||i===20
  if(db.isAdmin)return ![10,15].includes(i)

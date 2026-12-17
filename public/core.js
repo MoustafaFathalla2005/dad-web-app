@@ -356,7 +356,8 @@ export function view(db,u){
  if(!can('pay')||u==='F'&&!scope.lead.billing){delete s.fees;delete s.fee}
  if(assistant&&!can('grade')){s.work=can('monitor')?Object.fromEntries(Object.entries(s.work).map(([k,v])=>[k,{start:v.start,end:v.end}])):{};delete s.submissions}
  if(!staff)delete s.days
- if(u==='F'&&!scope.lead.accounts)delete s.username
+ if(assistant||u==='F'&&!scope.lead.accounts)delete s.username
+ if(assistant&&!can('monitor'))delete s.exceptions
  return s})
  check(staff||students.length,'انتهت الجلسة')
  let match=x=>staff?scope.resource(x):audience(x,students[0])
