@@ -156,7 +156,7 @@ export default async function handler(req,res){
  let h=hash(value)
  if(b.role==='T'&&name===cleanName(db.admin||'Moustafa Fathalla')){
  if(await verifyAdmin(db,value)){
- if(db.mfa&&!await verifyFactor(db,b.otp))return send({error:'أدخل رمزًا جديدًا من تطبيق المصادقة أو كود استرداد'},401)
+ if(db.mfa&&!await verifyFactor(db,b.otp))return send({needsFactor:true,error:'أدخل رمزًا جديدًا من تطبيق المصادقة أو كود استرداد'},401)
  u='T'
  }
  }else if(b.role==='F'&&name==='fathalla omar'&&db.facultyHash&&(db.facultySalt?await strong(value,db.facultySalt)===db.facultyHash:await matches(value,db.facultyHash)))u='F'

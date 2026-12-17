@@ -96,6 +96,7 @@ async function call(b,canRetry=true){
   return user==='P:sample'?guardianView(demo,user):view(demo,user)
  }
  if(x.demo)throw Error('الخادم غير متاح حاليًا')
+ if(b.op==='login'&&x.needsFactor)throw Object.assign(Error(x.error),{needsFactor:true})
  if(x.error)throw Error(x.error==='رمز الدخول غير صحيح'?'راجع نوع الحساب واسم المستخدم وكلمة المرور.':x.error)
  return x
 }
@@ -334,9 +335,6 @@ async function update(b,resume){
  // Both reads use the existing session. Never prefetch during a new login.
  const menuRead=resume?.liveAccount&&!demo?call({op:'myMenu',context:resume.context}).catch(()=>null):null
  let next=await call({g,...b})
- if(b.op==='login'&&!demo&&!next.login){
-  try{localStorage.setItem('bayan.localPicker','1')}catch{}
- }
  if(live)stopVideo();db=next;if(db.serverNow)clockSkew=db.serverNow-Date.now();dlg.close();dlg.innerHTML=''
  if(db.login||b.op==='login'){page=db.isAdmin&&!db.facultyActive&&!demo?14:0;weekOffset=0;allGroups=true;month=day().slice(0,7);dt=day();g=staff()||db.login||db.guardian?6:db.students[0].g;chosenChild=''}
  if(resume&&!db.login){
@@ -641,7 +639,10 @@ document.onsubmit=async ev=>{
  if(!db.login&&['installment','discount'].includes(op))voucher(b.id,b.ref)
  if(!db.login&&op==='expense')statement()
  if(!db.login&&op==='cohort'){batchId=b.batch||db.groups.at(-1).id;render()}
- }catch(e){if(op==='submit'&&$('#solve'))queueSave();if(op==='login')changeLoginRole(b.role,!!trialRole);error(e)}finally{if(f.id==='solve')f.inert=false;if(button){button.disabled=false;button.textContent=label}}
+ }catch(e){if(op==='submit'&&$('#solve'))queueSave();if(op==='login'){
+  if(e.needsFactor&&f.elements.otp){f.elements.otp.value='';f.elements.otp.focus()}
+  else changeLoginRole(b.role,!!trialRole)
+ }error(e)}finally{if(f.id==='solve')f.inert=false;if(button){button.disabled=false;button.textContent=label}}
 }
 activatePreferences()
 db={login:true}

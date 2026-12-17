@@ -36,8 +36,20 @@ with tempfile.TemporaryDirectory() as td:
     tab.click('#login button.primary')
     assert tab.input_value('[name=code]')==''
     assert tab.locator('#savedLogin').is_visible()
-    tab.click('[name=code]');tab.locator('[name=code]').press_sequentially(pw)
-    tab.click('#login button.primary')
+    if role=='T':
+     tab.evaluate('''()=>{navigator.credentials.get=async opts=>{
+      if(!opts.password||opts.mediation!=='required')throw Error()
+      return window.testChoice
+     }}''')
+     for choice in [None,dict(id='different',password='sample')]:
+      tab.evaluate('choice=>window.testChoice=choice',choice)
+      tab.click('#savedLogin')
+      assert not tab.input_value('[name=code]')
+     tab.evaluate('choice=>window.testChoice=choice',dict(id=user.upper(),password=pw))
+     tab.click('#savedLogin')
+    else:
+     tab.click('[name=code]');tab.locator('[name=code]').press_sequentially(pw)
+     tab.click('#login button.primary')
     tab.wait_for_selector('#bell')
    tab.select_option('[name=role]','S')
    for key in ['username']:

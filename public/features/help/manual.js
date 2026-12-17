@@ -68,33 +68,33 @@ export function startLogin(box,role,verify){
   })
   saved.onclick=async()=>{
    if(code.value||saved.disabled)return
-   const fallback=()=>{
+   const retry=message=>{
+    hint.textContent=message
     code.focus()
-    hint.textContent='اكتب كلمة المرور للمتابعة.'
    }
-   // This preference is local to the browser profile, never an authentication factor.
-   try{
-    if(localStorage.getItem('bayan.localPicker')!=='1')return fallback()
-   }catch{return fallback()}
-   if(!window.isSecureContext||!('PasswordCredential' in window)||!navigator.credentials?.get)return fallback()
+   if(!window.isSecureContext||!('PasswordCredential' in window)||!navigator.credentials?.get){
+    return retry('استخدم مدير كلمات المرور في المتصفح أو اكتب كلمة المرور.')
+   }
    saved.disabled=true
    hint.textContent=''
    let selected
    try{
     selected=await navigator.credentials.get({password:true,mediation:'required'})
-   }catch{
-    if(code.isConnected&&!code.value)fallback()
+   }catch(e){
+    if(code.isConnected&&!code.value)retry(e.name==='NotAllowedError'||e.name==='AbortError'?'':'تعذّر فتح مدير كلمات المرور.')
     return
    }finally{saved.disabled=false}
    if(!code.isConnected||code.value||form.elements.username.value!==name)return
-   if(!selected?.password||selected.id.trim().toLowerCase()!==name.toLowerCase())return fallback()
+   const normalize=value=>value.trim().replace(/\s+/g,' ').toLowerCase()
+   if(!selected?.password)return retry('لم يرسل المتصفح كلمة مرور. اختر حسابًا محفوظًا أو اكتبها يدويًا.')
+   if(normalize(selected.id)!==normalize(name))return retry('لم يتم اختيار كلمة مرور مطابقة لاسم المستخدم.')
    code.value=selected.password
    manager=true
    saved.hidden=true
    form.autocomplete='on'
    code.autocomplete='current-password'
    enable()
-   code.focus()
+   form.requestSubmit(form.querySelector('button.primary'))
   }
   accepted.set(form,()=>{
    reveal(false)
