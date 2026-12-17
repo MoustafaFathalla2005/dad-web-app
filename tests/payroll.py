@@ -74,6 +74,18 @@ with tempfile.TemporaryDirectory() as td:
    pay()
    assert tab.input_value('[name=amount]')=='70'
    assert tab.evaluate('document.documentElement.scrollWidth<=innerWidth')
+   tab.fill('[name=period]','2031-03')
+   tab.wait_for_timeout(350)
+   tab.click('.teacherPay>summary')
+   tab.select_option('[name=mode]',label='راتب شهري ونسبة')
+   tab.fill('[name=rate]','1500')
+   tab.fill('[name=percent]','12.5')
+   save('rate')
+   assert '1500' in tab.inner_text('.teacherPay')
+   tab.fill('[name=period]','2025-04')
+   tab.wait_for_timeout(350)
+   tab.click('.teacherPay>summary')
+   assert tab.input_value('[name=amount]')=='70'
    assert not errors,errors
    print('Admin log hide, restore, monthly wages, payout, reload OK')
    browser.close()

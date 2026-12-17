@@ -95,3 +95,7 @@ html .programs .trainingStart button[data-work=create]{background:#ffdf9d;color:
 .payPanel form button{width:auto;margin:0}
 .payPanel h3{margin-top:16px}
 .payPanel [role=alert]{color:#be5138}
+
+.contractFields{width:100%;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));align-items:end}
+.contractFields label[hidden]{display:none}
+.contractFields select,.contractFields input{width:100%;min-width:0}

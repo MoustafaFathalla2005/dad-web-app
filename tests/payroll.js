@@ -15,7 +15,7 @@ test('school payroll isolates months, teaching assignments, credits, payouts and
  run('approve',approve)
  assert.throws(()=>run('approve',approve))
  assert.throws(()=>run('approve',{when:month+'-03T11:00',minutes:30,title:'repeat',expected:8000}))
- run('rate',{rate:100})
+ assert.throws(()=>run('rate',{rate:100}))
  const p={amount:50,note:'cash',ref:'pay1'}
  run('payout',p)
  assert.throws(()=>run('payout',p))
@@ -23,7 +23,7 @@ test('school payroll isolates months, teaching assignments, credits, payouts and
  const r=run('report'),x=r.rows[1]
  assert.deepEqual([x.income,x.minutes,x.wages,x.paid,x.left,x.cost,x.net],[35000,90,12000,5000,7000,3000,20000])
  assert.equal(r.net,40000)
- assert.equal(run('report',{month:'2025-04'}).rows[1].rate,10000)
+ assert.equal(run('report',{month:'2025-04'}).rows[1].rate,8000)
  assert.equal(run('report',{month:'2025-04'}).wages,0)
  assert.equal(run('report',{month:'2025-02'}).rows[1].rate,null)
  db.expenses.push({id:'undo',reversal:'r',amount:-10,batch:'g',month})

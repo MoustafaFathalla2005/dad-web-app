@@ -1,3 +1,4 @@
+import {contract,basePay,commission,lessonPay,planAt,hourly,currentMonth,checkMonth} from './_contracts.js'
 import {check,cleanName,roster,day} from '../public/core.js'
 import {preparePart,verifyFile} from './_books.js'
 const uid=()=>crypto.randomUUID()
@@ -17,18 +18,55 @@ function access(c,id){
  if(c.helpers.includes(id))return 'helper'
  if(c.members.includes(id))return 'student'
 }
-export function totals(c){
+const plans=(db,c)=>db.trainingPlans?.[c.teacher]||{}
+const agreement=(db,c,m)=>planAt(plans(db,c),m)||hourly(c.rate)
+// One fixed component per training teacher/month. Freeze its course before structural changes.
+function fixedItems(db,now){
+ const fixed={...db.trainingFixed}
+ for(const [teacher,history] of Object.entries(db.trainingPlans||{})){
+  const first=Object.keys(history).sort()[0]
+  if(!first)continue
+  for(let m=first;m<=now;m=new Date(Date.UTC(+m.slice(0,4),+m.slice(5),1)).toISOString().slice(0,7)){
+   const key=teacher+'@'+m
+   if(fixed[key])continue
+   const value=basePay(planAt(history,m))
+   if(!value)continue
+   const anchor=db.programs.slice().reverse().find(c=>c.teacher===teacher&&!c.archived&&c.start.slice(0,7)<=m&&m<=c.end.slice(0,7))
+   if(anchor)fixed[key]={month:m,course:anchor.id,amount:value}
+   else if(m<now)fixed[key]={month:m,course:null,amount:0}
+  }
+ }
+ return fixed
+}
+function freeze(db){
+ db.trainingFixed=fixedItems(db,currentMonth())
+}
+export function totals(c,db={},fixed=fixedItems(db,currentMonth())){
  const done=c.sessions.filter(s=>s.done)
- const minutes=sum(done,s=>s.minutes), wages=sum(done,s=>s.wage)
+ const minutes=sum(done,s=>s.minutes)
+ const months={}
+ const line=m=>months[m]??={month:m,minutes:0,fixed:0,share:0,income:0,work:0}
+ for(const s of done){
+  const bucket=line(s.when.slice(0,7))
+  bucket.minutes+=s.minutes;bucket.work+=s.wage
+ }
+ for(const l of c.ledger)if(l.student)line(l.at.slice(0,7)).income+=l.amount
+ for(const x of Object.values(fixed))if(x.course===c.id)line(x.month).fixed+=x.amount
+ for(const row of Object.values(months)){
+  row.share=commission(agreement(db,c,row.month),row.income)
+  row.wages=row.work+row.fixed+row.share
+ }
+ const wages=sum(Object.values(months),x=>x.wages)
  const balances=c.members.map(id=>({id,due:c.mode==='package'?c.price:sum(done,s=>s.present.includes(id)?c.price:0),paid:sum(c.ledger.filter(l=>l.student===id),l=>l.amount)}))
  const paid=sum(balances,b=>b.paid),due=sum(balances,b=>b.due)
  const cost=sum(c.ledger.filter(l=>!l.student&&!l.payout),l=>l.amount)
  const disbursed=sum(c.ledger.filter(l=>l.payout),l=>l.amount)
- return {minutes,wages,disbursed,remaining:wages-disbursed,paid,due,cost,net:paid-cost-wages,balances}
+ return {months:Object.values(months).sort((a,b)=>b.month.localeCompare(a.month)),minutes,wages,disbursed,remaining:wages-disbursed,paid,due,cost,net:paid-cost-wages,balances}
 }
 export function overview(db,id){
  const people=directory(db),admin=id==='T'
  const label=k=>people.find(p=>p.id===k)?.name||'حساب غير نشط'
+ const now=currentMonth(),fixed=admin?fixedItems(db,now):{}
  const courses=(db.programs||[]).filter(c=>access(c,id)).map(c=>{
   const role=access(c,id),student=role==='student',teach=admin||role==='teacher'
   const info={id:c.id,title:c.title,kind:c.kind,subject:c.subject,description:c.description,start:c.start,end:c.end,archived:c.archived,teacherName:label(c.teacher),role}
@@ -36,8 +74,8 @@ export function overview(db,id){
    .map(({id:session,when,minutes,done,present,topic,roster})=>({id:session,when,minutes,done,topic,roster:student?undefined:roster,present:student?present.filter(p=>p===id):present}))
   const materials=c.materials.map(({key,answers,...m})=>({...m,answers:teach?answers:student?answers.filter(a=>a.student===id):[]}))
   const members=c.members.filter(k=>!student||k===id).map(k=>({id:k,name:label(k)}))
-  const finance=totals(c)
-  return {...info,sessions,materials,members,...(admin?{teacher:c.teacher,helpers:c.helpers,notes:c.notes,price:c.price,mode:c.mode,rate:c.rate,ledger:c.ledger,finance}:student?{balance:finance.balances.find(x=>x.id===id)}:{})}
+  const finance=totals(c,db,fixed)
+  return {...info,sessions,materials,members,...(admin?{teacher:c.teacher,helpers:c.helpers,notes:c.notes,price:c.price,mode:c.mode,rate:c.rate,agreement:agreement(db,c,now),history:plans(db,c),now,ledger:c.ledger,finance}:student?{balance:finance.balances.find(x=>x.id===id)}:{})}
  })
  return {admin,courses,people:admin?people:[]}
 }
@@ -83,6 +121,10 @@ export async function programs(db,id,b,io){
   if(c.ledger.length||c.sessions.some(s=>s.done))check(c.teacher===b.teacher&&c.price===price&&c.mode===b.mode,'ابدأ دورة جديدة لتغيير المعلم أو التسعير بعد تسجيل حركات')
   const kind=text(b.kind,45)
   check(kind!=='فردي'||c.members.length<=1)
+  if(db.trainingPlans){
+   freeze(db)
+   if(act==='edit'&&Object.values(db.trainingFixed).some(x=>x.course===c.id))check(c.teacher===b.teacher,'لا يمكن نقل تدريب استحق عنه راتب لمعلم آخر')
+  }
   Object.assign(c,{title:text(b.title),subject:text(b.subject),kind,teacher:b.teacher,helpers:[...new Set(b.helpers)],description:String(b.description||'').slice(0,1500),notes:String(b.notes||'').slice(0,1000),start,end,mode:b.mode,price,rate})
   if(act==='create')db.programs.unshift(c)
   return {selected:c.id}
@@ -95,9 +137,21 @@ export async function programs(db,id,b,io){
   check(Number.isInteger(b.index)&&item.file?.parts[b.index])
   return {read:true,data:await io.read(item.file.parts[b.index])}
  }
- if(act==='archive'){check(admin);c.archived=b.archived===true;return {}}
+ if(act==='archive'){check(admin);if(db.trainingPlans)freeze(db);c.archived=b.archived===true;return {}}
  check(!c.archived,'الدورة مؤرشفة')
- if(act==='enroll'){
+ if(act==='agreement'){
+  check(admin,'للأدمن فقط')
+  const m=b.effective
+  checkMonth(m)
+  const next=contract(b)
+  const list=db.programs.filter(x=>x.teacher===c.teacher)
+  check(!list.some(x=>x.sessions.some(s=>s.done&&s.when.startsWith(m))||x.ledger.some(l=>l.payout&&l.at.startsWith(m))),'اختر الشهر التالي بعد الاعتماد أو الصرف')
+  check(!db.trainingFixed?.[c.teacher+'@'+m],'تم تثبيت راتب هذا الشهر. اختر الشهر التالي')
+  db.trainingPlans??={}
+  db.trainingPlans[c.teacher]??={}
+  db.trainingPlans[c.teacher][m]=next
+  check(list.every(x=>totals(x,db).remaining>=0),'لا يمكن تخفيض الأجر عن المبلغ المصروف')
+ }else if(act==='enroll'){
   check(admin&&valid(b.student,'student')&&!c.members.includes(b.student)&&!(c.kind==='فردي'&&c.members.length))
   c.members.push(b.student)
  }else if(act==='session'){
@@ -114,12 +168,13 @@ export async function programs(db,id,b,io){
   check(role!=='student'&&!s.done&&s.when.slice(0,10)<=day(),'راجع تاريخ الحصة أو حالة تسجيلها')
   check(Array.isArray(b.present)&&b.present.every(k=>c.members.includes(k)))
   s.present=[...new Set(b.present)]
-  if(b.complete){check(teach);s.done=true;s.roster=[...c.members];s.wage=Math.round(c.rate*s.minutes/60)}
+  if(b.complete){check(teach);s.done=true;s.roster=[...c.members];s.wage=lessonPay(agreement(db,c,s.when.slice(0,7)),s.minutes)}
  }else if(act==='payout'){
   check(admin,'للأدمن فقط')
   const value=amount(b.amount),ref=text(b.ref,50)
   check(!c.ledger.some(l=>l.payout&&l.ref===ref),'هذه الدفعة مسجّلة بالفعل')
-  check(value>0&&value<=totals(c).remaining,'راجع المتبقي للمعلم')
+  check(value>0&&value<=totals(c,db).remaining,'راجع المتبقي للمعلم')
+  if(db.trainingPlans)freeze(db)
   c.ledger.push({id:uid(),payout:true,ref,amount:value,note:text(b.note),at:day()})
  }else if(act==='entry'){
   check(admin&&(!b.student||c.members.includes(b.student)))

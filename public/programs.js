@@ -1,3 +1,4 @@
+import {describe,fields,wireContracts} from './contracts.js'
 import {esc} from './shared/html.js'
 import {prepareMaterial,downloadMaterial} from './features/study/uploads.js'
 const money=n=>(n/100).toLocaleString('ar-EG',{maximumFractionDigits:2})+' ج.م'
@@ -61,7 +62,9 @@ export function mountPrograms(app,{call,notify,modal,independent,selected,select
    body+=c.materials.map(m=>row('<small>'+types[m.kind]+'</small><br><b>'+esc(m.title)+'</b>',button('فتح','item',m.id))).join('')||'<p>لا توجد مواد منشورة.</p>'
   }
   if(tab==='finance'){
-   body+=summary(c.finance)+'<p>'+money(c.price)+(c.mode==='session'?' للحصة التي حضرها الطالب':' للاشتراك كاملًا')+' · أجر الساعة '+money(c.rate)+'</p>'
+   body+=summary(c.finance)+'<p>'+money(c.price)+(c.mode==='session'?' للحصة التي حضرها الطالب':' للاشتراك كاملًا')+' · '+describe(c.agreement)+'</p>'
+   if(active)body+=button('نظام أجر المعلم','agreement')
+   body+='<details><summary>تفاصيل الأجر حسب الشهر</summary>'+c.finance.months.map(x=>row(esc(x.month)+' · '+duration(x.minutes),'حصص '+money(x.work)+' · ثابت '+money(x.fixed)+' · نسبة '+money(x.share)+' · الإجمالي '+money(x.wages))).join('')+'</details>'
    if(active)body+=button('تحصيل دفعة','payment')+button('مصروف آخر','expense')
    if(active&&c.finance.remaining>0)body+=button('تسجيل صرف للمعلم','payout')
    body+=c.finance.balances.map(x=>row(studentName(x.id),'دفع '+money(x.paid)+' · المتبقي '+money(x.due-x.paid))).join('')+'<h3>سجل الحركات</h3>'+c.ledger.map(l=>row(esc(l.at)+' · '+(l.payout?'صرف للمعلم':l.student?studentName(l.student):'مصروف')+' · '+esc(l.note),money(l.amount))).join('')
@@ -104,7 +107,7 @@ export function mountPrograms(app,{call,notify,modal,independent,selected,select
    field('النوع','kind','text',x.kind||'مجموعة','required list="kinds"')+'<datalist id="kinds"><option>دبلومة</option><option>مجموعة</option><option>فردي</option><option>سنة دراسية</option><option>دورة تدريبية</option></datalist>'+
    pick('المعلم','teacher',staff('teacher'),x.teacher)+'<b>المساعدون</b>'+staff('helper').map(p=>check('helpers',p,x.helpers?.includes(p.id))).join('')+
    field('من','start','date',x.start)+field('إلى','end','date',x.end)+pick('نظام السداد','mode',options({session:'عن كل حصة حضور',package:'اشتراك كامل'}),x.mode)+
-   cash('السعر للطالب بالجنيه','price',x.price)+cash('أجر المعلم في الساعة','rate',x.rate)+'<small>أي تغيير يسري على الحصص التي لم تُعتمد بعد.</small>'+area('وصف للطلاب','description',x.description)+area('ملاحظات الإدارة فقط','notes',x.notes))
+   cash('السعر للطالب بالجنيه','price',x.price)+cash('أجر الساعة الافتراضي قبل تحديد الاتفاق','rate',x.rate)+'<small>بعد الحفظ اختر الحسابات ← نظام أجر المعلم لتعيين الراتب أو النسبة أو أجر الحصة.</small>'+area('وصف للطلاب','description',x.description)+area('ملاحظات الإدارة فقط','notes',x.notes))
  }
  function showItem(m){
   const body='<p style="white-space:pre-wrap">'+esc(m.body)+'</p>'+(m.url?'<a href="'+esc(m.url)+'" target="_blank" rel="noopener noreferrer">فتح الرابط</a>':'')+(m.file?'<button type="button" id="grab">تنزيل الملف</button>':'')
@@ -149,6 +152,10 @@ export function mountPrograms(app,{call,notify,modal,independent,selected,select
    const s=c.sessions.find(x=>x.id===id)
    if(s.done||c.archived)return modal(s.topic,c.members.filter(p=>!s.roster||s.roster.includes(p.id)).map(p=>row(esc(p.name),s.present.includes(p.id)?'حاضر':'غائب')).join('')||'لا يوجد طلاب')
    form('كشف الحضور','attendance',c.members.map(p=>check('present',p,s.present.includes(p.id))).join('')+(c.role==='helper'?'':check('complete',{id:1,name:'اعتماد تنفيذ الحصة نهائيًا واحتساب الأجر'},false)),{session:id})
+  }
+  if(k==='agreement'){
+   const f=form('نظام أجر '+c.teacherName,'agreement','<p>يشمل كل تدريبات هذا المعلم فقط. الراتب يُحتسب مرة واحدة في أقدم تدريب ساري، والنسبة على تحصيل كل تدريب.</p>'+fields(c.agreement,c.now)+'<small>بعد اعتماد الحصص أو تسجيل صرف، اختر الشهر التالي. الاتفاقات المحفوظة</small>'+Object.entries(c.history).sort().map(([m,p])=>row(esc(m),describe(p))).join(''))
+   wireContracts(f)
   }
   if(k==='payout')form('تسجيل صرف للمعلم','payout','<p>'+esc(c.teacherName)+' · المتبقي '+money(c.finance.remaining)+'</p><small>سجّل المبلغ المدفوع فعليًا فقط. لا يتم تحويل أموال أو خصم الأجر مرة أخرى من الصافي.</small>'+cash('المبلغ بالجنيه','amount',c.finance.remaining)+field('طريقة الدفع أو رقم الإيصال','note'),{ref:crypto.randomUUID()})
   if(k==='payment'||k==='expense')form(k==='payment'?'دفعة طالب':'مصروف بخلاف أجر المعلم','entry',(k==='payment'?pick('الطالب','student',c.members):'')+cash('المبلغ','amount')+field('البيان','note'))

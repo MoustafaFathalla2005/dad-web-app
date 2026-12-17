@@ -1,3 +1,4 @@
+import {basePay,commission,contract,hourly,lessonPay,checkMonth,currentMonth} from './_contracts.js'
 import {check,roster,day,grades} from '../public/core.js'
 const sum=(items,key)=>items.reduce((n,x)=>n+x[key],0)
 const cents=value=>{
@@ -28,7 +29,7 @@ function sources(db,month){
 }
 function rateFor(book,month,id){
  for(const m of Object.keys(book).filter(k=>k<=month).sort().reverse()){
-  if(Object.hasOwn(book[m].rates,id))return book[m].rates[id]
+  if(Object.hasOwn(book[m].rates,id))return typeof book[m].rates[id]==='number'?hourly(book[m].rates[id]):book[m].rates[id]
  }
  return null
 }
@@ -43,8 +44,10 @@ export function payroll(db,user,b){
  const build=t=>{
   const work=data.work.filter(w=>w.teacher===t.id),payments=data.payments.filter(p=>p.teacher===t.id)
   const entries=lines.filter(x=>(x.owner||data.allocation[x.id])===t.id)
-  const minutes=sum(work,'minutes'),wages=sum(work,'wage'),paid=sum(payments,'amount'),income=sum(entries,'income'),cost=sum(entries,'cost')
-  return {id:t.id,name:t.name,subject:t.subject,rate:rate(t.id),minutes,wages,paid,left:wages-paid,income,cost,net:income-cost-wages,work,payments,slots:available.filter(s=>(s.owner||'F')===t.id).map(s=>({id:s.id,title:s.title,when:s.when,duration:s.duration}))}
+  const minutes=sum(work,'minutes'),paid=sum(payments,'amount'),income=sum(entries,'income'),cost=sum(entries,'cost')
+  const plan=rate(t.id),fixed=basePay(plan),share=commission(plan,income)
+  const wages=sum(work,'wage')+fixed+share
+  return {id:t.id,name:t.name,subject:t.subject,plan,locked:!!(payments.length||work.length||month<currentMonth()&&plan),fixed,share,rate:plan?.rate??null,minutes,wages,paid,left:wages-paid,income,cost,net:income-cost-wages,work,payments,slots:available.filter(s=>(s.owner||'F')===t.id).map(s=>({id:s.id,title:s.title,when:s.when,duration:s.duration}))}
  }
  if(action!=='report'){
   const t=teachers.find(t=>t.id===teacher)
@@ -58,10 +61,14 @@ export function payroll(db,user,b){
     else delete data.allocation[id]
    }
   }else if(action==='rate'){
-   data.rates[teacher]=cents(b.rate)
+   const next=contract(b)
+   if(rate(teacher)||next.mode!=='hour')checkMonth(month)
+   if(month<currentMonth())check(!Object.keys(book).some(k=>k>month&&Object.hasOwn(book[k].rates,teacher)),'لا يمكن تغيير شهر سابق')
+   check(!build(t).locked,'اختر شهرًا جديدًا بعد آخر حصة أو دفعة')
+   data.rates[teacher]=next
   }else if(action==='approve'){
-   const hourly=rate(teacher)
-   check(hourly!==null&&hourly===b.expected,'راجع أجر الساعة واحفظه قبل الاعتماد')
+   const plan=rate(teacher)
+   check(plan&&plan.rate===b.expected&&(b.expectedMode||'hour')===plan.mode,'راجع أجر الساعة واحفظه قبل الاعتماد')
    let id,minutes,title,when
    if(b.slot){
     const s=available.find(s=>s.id===b.slot&&(s.owner||'F')===teacher)
@@ -76,10 +83,11 @@ export function payroll(db,user,b){
    const cairo=new Intl.DateTimeFormat('sv-SE',{timeZone:'Africa/Cairo',dateStyle:'short',timeStyle:'short'}).format(new Date()).replace(' ','T')
    check(when<=cairo&&start+minutes<=Date.parse(cairo+'Z')/60000,'لا تعتمد حصة قبل انتهائها')
    check(!Object.values(book).some(m=>m.work.some(w=>w.teacher===teacher&&Date.parse(w.when+'Z')/60000<start+minutes&&Date.parse(w.when+'Z')/60000+w.minutes>start)),'توجد حصة معتمدة في نفس الوقت')
-   data.work.push({id,teacher,when,title,minutes,rate:hourly,wage:Math.round(hourly*minutes/60),manual:!b.slot})
+   data.work.push({id,teacher,when,title,minutes,rate:plan.rate,mode:plan.mode,wage:lessonPay(plan,minutes),manual:!b.slot})
   }else if(action==='payout'){
    const amount=cents(b.amount),ref=note(b.ref)
    check(!data.payments.some(p=>p.ref===ref),'تم تسجيل الدفعة')
+   check(month<=currentMonth(),'لا يتم تسجيل صرف لشهر قادم')
    check(amount>0&&amount<=build(t).left,'المبلغ أكبر من المتبقي أو غير صالح')
    data.payments.push({teacher,ref,amount,note:note(b.note),at:day()})
   }else check(false)
