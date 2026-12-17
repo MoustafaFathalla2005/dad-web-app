@@ -22,8 +22,9 @@ export function totals(c){
  const minutes=sum(done,s=>s.minutes), wages=sum(done,s=>s.wage)
  const balances=c.members.map(id=>({id,due:c.mode==='package'?c.price:sum(done,s=>s.present.includes(id)?c.price:0),paid:sum(c.ledger.filter(l=>l.student===id),l=>l.amount)}))
  const paid=sum(balances,b=>b.paid),due=sum(balances,b=>b.due)
- const cost=sum(c.ledger.filter(l=>!l.student),l=>l.amount)
- return {minutes,wages,paid,due,cost,net:paid-cost-wages,balances}
+ const cost=sum(c.ledger.filter(l=>!l.student&&!l.payout),l=>l.amount)
+ const disbursed=sum(c.ledger.filter(l=>l.payout),l=>l.amount)
+ return {minutes,wages,disbursed,remaining:wages-disbursed,paid,due,cost,net:paid-cost-wages,balances}
 }
 export function overview(db,id){
  const people=directory(db),admin=id==='T'
@@ -114,6 +115,12 @@ export async function programs(db,id,b,io){
   check(Array.isArray(b.present)&&b.present.every(k=>c.members.includes(k)))
   s.present=[...new Set(b.present)]
   if(b.complete){check(teach);s.done=true;s.roster=[...c.members];s.wage=Math.round(c.rate*s.minutes/60)}
+ }else if(act==='payout'){
+  check(admin,'للأدمن فقط')
+  const value=amount(b.amount),ref=text(b.ref,50)
+  check(!c.ledger.some(l=>l.payout&&l.ref===ref),'هذه الدفعة مسجّلة بالفعل')
+  check(value>0&&value<=totals(c).remaining,'راجع المتبقي للمعلم')
+  c.ledger.push({id:uid(),payout:true,ref,amount:value,note:text(b.note),at:day()})
  }else if(act==='entry'){
   check(admin&&(!b.student||c.members.includes(b.student)))
   const value=amount(b.amount)

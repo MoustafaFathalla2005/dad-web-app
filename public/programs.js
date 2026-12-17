@@ -13,14 +13,14 @@ const roles={teacher:'معلم',helper:'مساعد',student:'طالب'}
 const types={lesson:'درس',task:'واجب',exam:'امتحان'}
 const options=obj=>Object.entries(obj).map(([id,name])=>({id,name}))
 const row=(l,r='')=>'<div class="row"><div>'+l+'</div><div class="actions">'+r+'</div></div>'
-const summary=f=>'<div class="programStats">'+[['الساعات المعتمدة',duration(f.minutes)],['المستحق على الطلاب',money(f.due)],['المحصّل',money(f.paid)],['الرصيد المتبقي',money(f.due-f.paid)],['أجر المعلم المستحق',money(f.wages)],['المصروفات',money(f.cost)],['صافي المحصّل',money(f.net)]].map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('')+'</div>'
+const summary=f=>'<div class="programStats">'+[['الساعات المعتمدة',duration(f.minutes)],['المستحق على الطلاب',money(f.due)],['المحصّل',money(f.paid)],['الرصيد المتبقي',money(f.due-f.paid)],['أجر المعلم المستحق',money(f.wages)],['صُرف للمعلم',money(f.disbursed)],['المتبقي للمعلم',money(f.remaining)],['مصروفات أخرى',money(f.cost)],['صافي المحصّل',money(f.net)]].map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('')+'</div>'
 function reports(courses){
  const groups=new Map()
  for(const c of courses){
   if(!groups.has(c.teacher))groups.set(c.teacher,{name:c.teacherName,subjects:new Set(),n:0})
   const r=groups.get(c.teacher)
   r.subjects.add(c.subject);r.n++
-  for(const k of ['due','paid','cost','net','minutes','wages'])r[k]=(r[k]||0)+c.finance[k]
+  for(const k of ['due','paid','cost','net','minutes','wages','disbursed','remaining'])r[k]=(r[k]||0)+c.finance[k]
  }
  return card('حساب كل معلم','<p>الدورات الخاصة فقط، بما فيها المؤرشفة. الصافي = المحصّل − أجور الحصص المعتمدة − المصروفات الأخرى. الرصيد السالب دفعة مقدّمة.</p>'+([...groups.values()].map(r=>'<h3>'+esc(r.name)+' · '+esc([...r.subjects].join('، '))+' · '+r.n+' دورات</h3>'+summary(r)).join('')||'لا توجد دورات بعد.'))
 }
@@ -63,7 +63,8 @@ export function mountPrograms(app,{call,notify,modal,independent,selected,select
   if(tab==='finance'){
    body+=summary(c.finance)+'<p>'+money(c.price)+(c.mode==='session'?' للحصة التي حضرها الطالب':' للاشتراك كاملًا')+' · أجر الساعة '+money(c.rate)+'</p>'
    if(active)body+=button('تحصيل دفعة','payment')+button('مصروف آخر','expense')
-   body+=c.finance.balances.map(x=>row(studentName(x.id),'دفع '+money(x.paid)+' · المتبقي '+money(x.due-x.paid))).join('')+'<h3>سجل الحركات</h3>'+c.ledger.map(l=>row(esc(l.at)+' · '+(l.student?studentName(l.student):'مصروف')+' · '+esc(l.note),money(l.amount))).join('')
+   if(active&&c.finance.remaining>0)body+=button('تسجيل صرف للمعلم','payout')
+   body+=c.finance.balances.map(x=>row(studentName(x.id),'دفع '+money(x.paid)+' · المتبقي '+money(x.due-x.paid))).join('')+'<h3>سجل الحركات</h3>'+c.ledger.map(l=>row(esc(l.at)+' · '+(l.payout?'صرف للمعلم':l.student?studentName(l.student):'مصروف')+' · '+esc(l.note),money(l.amount))).join('')
   }
   root.innerHTML='<div class="actions">'+button('كل الدورات','open')+(admin?(!active?'':button('تعديل','edit'))+button(active?'أرشفة':'استعادة','archive'):'')+button('تحديث','reload')+'</div>'+
    card(esc(c.title)+(active?'':' · مؤرشفة'),'<b>'+esc(c.subject)+' · '+esc(c.teacherName)+'</b><p>'+esc(c.description)+'</p><small>'+esc(c.start)+' ← '+esc(c.end)+'</small>'+(admin?'<p>'+esc(c.notes)+'</p>':'')+(student?'<p>المدفوع '+money(c.balance.paid)+' · المتبقي '+money(c.balance.due-c.balance.paid)+'</p>':''))+
@@ -103,7 +104,7 @@ export function mountPrograms(app,{call,notify,modal,independent,selected,select
    field('النوع','kind','text',x.kind||'مجموعة','required list="kinds"')+'<datalist id="kinds"><option>دبلومة</option><option>مجموعة</option><option>فردي</option><option>سنة دراسية</option><option>دورة تدريبية</option></datalist>'+
    pick('المعلم','teacher',staff('teacher'),x.teacher)+'<b>المساعدون</b>'+staff('helper').map(p=>check('helpers',p,x.helpers?.includes(p.id))).join('')+
    field('من','start','date',x.start)+field('إلى','end','date',x.end)+pick('نظام السداد','mode',options({session:'عن كل حصة حضور',package:'اشتراك كامل'}),x.mode)+
-   cash('السعر للطالب بالجنيه','price',x.price)+cash('أجر المعلم في الساعة','rate',x.rate)+area('وصف للطلاب','description',x.description)+area('ملاحظات الإدارة فقط','notes',x.notes))
+   cash('السعر للطالب بالجنيه','price',x.price)+cash('أجر المعلم في الساعة','rate',x.rate)+'<small>أي تغيير يسري على الحصص التي لم تُعتمد بعد.</small>'+area('وصف للطلاب','description',x.description)+area('ملاحظات الإدارة فقط','notes',x.notes))
  }
  function showItem(m){
   const body='<p style="white-space:pre-wrap">'+esc(m.body)+'</p>'+(m.url?'<a href="'+esc(m.url)+'" target="_blank" rel="noopener noreferrer">فتح الرابط</a>':'')+(m.file?'<button type="button" id="grab">تنزيل الملف</button>':'')
@@ -149,6 +150,7 @@ export function mountPrograms(app,{call,notify,modal,independent,selected,select
    if(s.done||c.archived)return modal(s.topic,c.members.filter(p=>!s.roster||s.roster.includes(p.id)).map(p=>row(esc(p.name),s.present.includes(p.id)?'حاضر':'غائب')).join('')||'لا يوجد طلاب')
    form('كشف الحضور','attendance',c.members.map(p=>check('present',p,s.present.includes(p.id))).join('')+(c.role==='helper'?'':check('complete',{id:1,name:'اعتماد تنفيذ الحصة نهائيًا واحتساب الأجر'},false)),{session:id})
   }
+  if(k==='payout')form('تسجيل صرف للمعلم','payout','<p>'+esc(c.teacherName)+' · المتبقي '+money(c.finance.remaining)+'</p><small>سجّل المبلغ المدفوع فعليًا فقط. لا يتم تحويل أموال أو خصم الأجر مرة أخرى من الصافي.</small>'+cash('المبلغ بالجنيه','amount',c.finance.remaining)+field('طريقة الدفع أو رقم الإيصال','note'),{ref:crypto.randomUUID()})
   if(k==='payment'||k==='expense')form(k==='payment'?'دفعة طالب':'مصروف بخلاف أجر المعلم','entry',(k==='payment'?pick('الطالب','student',c.members):'')+cash('المبلغ','amount')+field('البيان','note'))
   if(types[k])form(types[k],'material',field('العنوان','title')+area('الشرح أو التعليمات','body','','required')+field('رابط اختياري','url','url','','pattern="https://.+"')+field('ملف اختياري حتى ٣٠ ميجابايت','material','file','','accept=".pdf,.docx,.pptx,.xlsx,.jpg,.jpeg,.png"')+(k==='exam'?area('كل سؤال في سطر، ثم ٤ اختيارات ورقم الإجابة','questions','','required placeholder="٢ + ٢ | ٣ | ٤ | ٥ | ٦ | 2"'):'') ,{kind:k})
   if(k==='item')showItem(c.materials.find(x=>x.id===id))

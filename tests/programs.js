@@ -30,6 +30,16 @@ test('independent teachers, helpers, internal and online enrollments, accounting
  await admin('entry',{amount:30,note:'paper'})
  const f=totals(db.programs[0])
  assert.deepEqual([f.due,f.paid,f.wages,f.cost,f.net,f.minutes],[40000,30000,12000,3000,15000,90])
+ const pay={amount:50,note:'cash',ref:'one'}
+ for(const actor of [t,h,b])await assert.rejects(act(actor,'payout',pay))
+ await admin('payout',pay)
+ await assert.rejects(admin('payout',pay))
+ await assert.rejects(admin('payout',{...pay,ref:'two',amount:71}))
+ assert.equal(totals(db.programs[0]).remaining,7000)
+ await admin('payout',{...pay,ref:'two',amount:70})
+ await admin('edit',{...settings,rate:150})
+ assert.equal(totals(db.programs[0]).remaining,0)
+ assert.equal(totals(db.programs[0]).net,15000)
  for(const actor of [t,h,b])assert(!overview(db,actor).courses[0].finance)
  await act(t,'material',{kind:'exam',body:'choose',title:'exam',questions:'2+2|2|3|4|5|3'})
  const item=db.programs[0].materials[0].id
