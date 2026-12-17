@@ -7,6 +7,8 @@ import {admissionsPanel,paintQueue,updateBadge} from './features/admissions/queu
 import {activatePreferences,preferenceBar,chooseMode,applyMode,installApp} from './features/experience/preferences.js'
 import {progressCard,certificatePicker,certificateSheets} from './features/experience/progress.js'
 import {forgetRoute,rememberRoute,readRoute} from './features/help/reload.js'
+import {mountPrograms} from './programs.js'
+let programRoute=''
 import {startLogin,readyToLogin} from './features/help/manual.js'
 import {shortcuts,identityEditor,applyIdentity} from './features/help/personal.js'
 import {sidebar,wireMenu} from './features/help/menu.js'
@@ -171,21 +173,29 @@ function openShortcuts(){
  }})
 }
 document.addEventListener('keydown',e=>{
- if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&(e.code==='KeyK'||e.key.toLowerCase()==='k')&&!db?.login&&!dlg.open&&location.hash!=='#about'){
+ if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&(e.code==='KeyK'||e.key.toLowerCase()==='k')&&!db?.login&&!db?.independent&&!programRoute&&!dlg.open&&location.hash!=='#about'){
   e.preventDefault()
   openShortcuts()
  }
 })
 function render(){
- if(db.login){personal={};lastVisited=null;trialRole=''}
+ if(db.login){programRoute='';personal={};lastVisited=null;trialRole=''}
 
  if(db.contacts)publicInfo=db.contacts
+ if(!db.login&&(db.independent||programRoute&&db.programAccess&&!demo)){
+  mountPrograms(app,{call,notify,modal,independent:db.independent,selected:programRoute,select:id=>programRoute=id})
+  return
+ }
  if(location.hash==='#about'){
   app.innerHTML=aboutPage(db,can,grades,publicInfo)
   applyIdentity(publicInfo?.identity)
   return
  }
  renderPage()
+ if(!demo&&db.programAccess){
+  const target=app.querySelector('main>header')||app.querySelector('main')
+  target?.insertAdjacentHTML(target.matches('header')?'afterend':'afterbegin','<div class="programEntry">'+btn('الدورات والحصص الخاصة','programs')+'</div>')
+ }
  applyIdentity(publicInfo?.identity)
  if(demo&&!db.login)app.querySelector('main')?.insertAdjacentHTML('afterbegin','<div class="trialLabel">تجربة معزولة · بيانات وهمية تُمسح عند الخروج أو التحديث</div>')
  wireMenu(personal,commitMenu)
@@ -215,7 +225,7 @@ async function readDirectory(){
 function renderPage(){
  const banner=location.port==='32777'?'<div class="demo">بيئة تدريب محلية معزولة · لا تستخدم بيانات حقيقية</div>':demo?'<div class="demo">نسخة تجريبية ببيانات وهمية · التحديث يمسح التغييرات · لا تدخل بيانات حقيقية</div>':''
  if(db.login){
-  app.innerHTML=banner+landing(brand,art,`<form id="login" autocomplete="off"><h1>أهلًا بك</h1><p class="muted">منصة المعلم والطلاب</p> ${'<label>تسجيل الدخول بصفة<select name="role" autocomplete="off" required><option value="" selected disabled>اختر نوع الحساب</option><option value="T">الأدمن</option><option value="F">المعلم</option><option value="A">المساعد</option><option value="S">الطالب</option><option value="P">ولي الأمر</option></select></label><div id="credentials"></div><p><small>'+(location.hostname==='127.0.0.1'||location.hostname==='localhost'?'نسخة محلية · الحسابات والبيانات منفصلة عن الموقع العام.':'الطلاب يحصلون على بيانات الدخول من المعلم.')+'</small></p>'}</form>`)
+  app.innerHTML=banner+landing(brand,art,`<form id="login" autocomplete="off"><h1>أهلًا بك</h1><p class="muted">منصة المعلم والطلاب</p> ${'<label>تسجيل الدخول بصفة<select name="role" autocomplete="off" required><option value="" selected disabled>اختر نوع الحساب</option><option value="T">الأدمن</option><option value="F">المعلم</option><option value="A">المساعد</option><option value="S">الطالب</option><option value="P">ولي الأمر</option><option value="D">الدورات والحصص الخاصة</option></select></label><div id="credentials"></div><p><small>'+(location.hostname==='127.0.0.1'||location.hostname==='localhost'?'نسخة محلية · الحسابات والبيانات منفصلة عن الموقع العام.':'الطلاب يحصلون على بيانات الدخول من المعلم.')+'</small></p>'}</form>`)
   if(!navigator.onLine)$('#login').insertAdjacentHTML('afterbegin','<p role="alert">أنت غير متصل بالإنترنت. أعد الاتصال لتسجيل الدخول.</p>')
   if(!demo){if(catalogue.length)showTeacher(catalogue);else getCourses().catch(()=>{})}
   else $('[data-op=bookSeat]').hidden=true
@@ -336,7 +346,9 @@ async function update(b,resume){
  const menuRead=resume?.liveAccount&&!demo?call({op:'myMenu',context:resume.context}).catch(()=>null):null
  let next=await call({g,...b})
  if(live)stopVideo();db=next;if(db.serverNow)clockSkew=db.serverNow-Date.now();dlg.close();dlg.innerHTML=''
- if(db.login||b.op==='login'){page=db.isAdmin&&!db.facultyActive&&!demo?14:0;weekOffset=0;allGroups=true;month=day().slice(0,7);dt=day();g=staff()||db.login||db.guardian?6:db.students[0].g;chosenChild=''}
+ if(db.login||b.op==='login'){page=db.isAdmin&&!db.facultyActive&&!demo?14:0;weekOffset=0;allGroups=true;month=day().slice(0,7);dt=day();g=staff()||db.login||db.guardian||db.independent?6:db.students[0].g;chosenChild=''}
+ if(resume&&!db.login)programRoute=resume.programRoute||''
+ if(db.independent){g=6;page=0;render();return}
  if(resume&&!db.login){
   page=visible(resume.page)?resume.page:0
   g=db.guardian?6:db.levels.includes(resume.g)?resume.g:db.levels[0]??6
@@ -406,6 +418,8 @@ document.onclick=async ev=>{
   publicInfo=db.contacts=result.contacts
   dlg.close();render();notify('تم حفظ هوية المنصة')
  });break
+ case 'programs':programRoute='home';render();break
+ case 'schoolBack':programRoute='';render();break
  case 'quickMenu':openShortcuts();break
  case 'adaptive':adaptive(modal,Math.min(2,Math.floor(g/4)));break
  case 'invite':{
@@ -826,7 +840,7 @@ function pauseExam(){
 }
 dlg.addEventListener('close',()=>{if(!dlg.open){clearTimeout(draftTimeout);if($('#solve'))persistDraft();stopVideo();dlg.innerHTML=''}})
 window.addEventListener('pagehide',()=>{
- if(!db?.login&&pageBinding)rememberRoute({liveAccount:!demo,binding:pageBinding,page,g,batch:batchId,context:db.context,term:manualTerm,child:chosenChild,month,week:weekOffset})
+ if(!db?.login&&pageBinding)rememberRoute({programRoute,liveAccount:!demo&&!db.independent,binding:pageBinding,page,g,batch:batchId,context:db.context,term:manualTerm,child:chosenChild,month,week:weekOffset})
  else forgetRoute()
  leaving=true
  const form=$('#solve')

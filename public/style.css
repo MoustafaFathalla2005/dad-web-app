@@ -55,3 +55,22 @@
 
 .resumeNotice{border-inline-start:4px solid #926326;border-radius:10px;background:#fff5de;color:#654412;padding:14px;margin:8px 0 14px}
 .resumeNotice p{margin:4px 0 0}
+
+.programEntry{margin:0 0 16px}
+.programEntry button,.programs [aria-pressed=true]{background:#126759;color:white;border-color:#126759}
+.programs{max-width:1150px;margin:auto}
+.programs .actions,.programs header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.programs .row{flex-wrap:wrap;gap:8px}
+.programs .row .actions{margin:0}
+.programs .card,.programForm{overflow-wrap:anywhere;min-width:0}
+.courseGrid,.programStats{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));margin:20px 0}
+.programStats{grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr))}
+.programStats div{padding:12px;background:#53988118;border-radius:14px}
+.programStats b{display:block;font-size:19px}
+.programForm .tick{display:flex;align-items:center;gap:8px}
+.programForm .tick input{width:20px;height:20px;flex:none}
+.programForm label[hidden]{display:none}
+.programForm #partStatus{color:#a64624}
+.programForm textarea{width:100%}
+.programs button{margin:3px}
+@media(max-width:600px){.programs header h1{font-size:24px}.programs .card{padding:14px}.programs button{width:auto;font-size:15px}}

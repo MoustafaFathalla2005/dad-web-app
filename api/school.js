@@ -1,3 +1,4 @@
+import {programs,overview} from './_programs.js'
 import {preparePart,verifyFile} from './_books.js'
 import {preview} from './_preview.js'
 import {initMenu,localMenu,menuPatch,validIdentity} from './_menu.js'
@@ -154,7 +155,12 @@ export default async function handler(req,res){
  if(name==='admin'&&value==='0000')return send({error:'بيانات العرض التجريبي لا تفتح جلسة حقيقية'},401)
  if(!name||value.length>128)return send({error:'راجع بيانات الدخول'},400)
  let h=hash(value)
- if(b.role==='T'&&name===cleanName(db.admin||'Moustafa Fathalla')){
+ if(b.role==='D'){
+  const person=db.privatePeople?.find(p=>p.username===name&&!p.disabled)
+  if(!person||!await matches(value,person.hash))return send({error:'رمز الدخول غير صحيح'},401)
+  u=person.id
+ }
+ else if(b.role==='T'&&name===cleanName(db.admin||'Moustafa Fathalla')){
  if(await verifyAdmin(db,value)){
  if(db.mfa&&!await verifyFactor(db,b.otp))return send({needsFactor:true,error:'أدخل رمزًا جديدًا من تطبيق المصادقة أو كود استرداد'},401)
  u='T'
@@ -174,7 +180,7 @@ export default async function handler(req,res){
  if(guardian&&await matches(value,guardian.hash))u='P:'+guardian.id
  }
  else if(b.role==='S'){const learner=db.students.find(s=>!s.disabled&&s.username===name);if(learner&&await matches(value,learner.hash))u=learner.id}
- if(!u||b.role!==(guardian?'P':['T','F','A'].includes(u)?u:'S'))return send({error:'رمز الدخول غير صحيح'},401)
+ if(!u||b.role!==(u.startsWith('D:')?'D':guardian?'P':['T','F','A'].includes(u)?u:'S'))return send({error:'رمز الدخول غير صحيح'},401)
  }
  if(login&&b.preview!==undefined){
   if(u!=='T'||!['S','P','A'].includes(b.preview))return send({error:'للمسؤول فقط'},403)
@@ -204,6 +210,32 @@ export default async function handler(req,res){
  if(u!=='T'&&u!=='F'&&b.op==='assign')return send({error:'غير متاح'},403)
  let student=db.students.find(s=>s.id===u)
  if(u==='A'&&!member&&(!db.assistantHash||!login&&Number(until)<=db.assistantRevoked))return send({login:true},401)
+ const independent=u?.startsWith('D:')
+ if(independent){
+  const person=db.privatePeople?.find(p=>p.id===u)
+  if(!person?.hash||person.disabled||!login&&Number(until)<=person.revoked)return send({login:true},401)
+  if(login||b.op==='state'){
+   if(login){
+    const session=u+'.'+Math.max(Date.now()+28800000,(person.revoked||0)+1)
+    cookie(session+'.'+signed(session),28800)
+   }
+   return send({independent:true,levels:[],students:[],name:person.name})
+  }
+  if(b.op!=='program')return send({error:'حساب مخصص للدورات فقط'},403)
+ }
+ if(b.op==='program'){
+  if(!independent&&!manager&&!member)return send({error:'غير متاح'},403)
+  const actor=independent||u==='T'?u:member?'A:'+member.id:'F:'+scope.owner
+  const io={mac,issue:async()=>{const code=token(),salt=token();return {code,hash:'scrypt:'+salt+':'+await strong(code,salt)}},
+   store:(id,data)=>local?local.prepare('insert into files values(?,?)').run(id,data):rpc('file_add',{file_id:id,file_data:data}),
+   read:id=>local?local.prepare('select data from files where id=?').get(id)?.data:rpc('file_read',{file_id:id})}
+  let result
+  try{result=await programs(db,actor,b,io)}catch(e){return send({error:/^[ء-ي]/.test(e.message)?e.message:'راجع البيانات المدخلة'},400)}
+  if(result.part)return send(result.part)
+  if(b.action==='file')return send({data:result.data})
+  if(!result.read&&!await write(row.v,JSON.stringify(db)))continue
+  return send({...overview(db,actor),...result})
+ }
  if(!guardian&&!manager&&u!=='A'&&(!student||student.disabled||!login&&Number(until)<=student.revoked))return send({login:true},401)
  if(b.op==='materialPart'){
   if(u!=='T')return send({error:'للأدمن فقط'},403)
