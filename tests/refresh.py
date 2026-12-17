@@ -69,6 +69,21 @@ with tempfile.TemporaryDirectory() as td:
      assert not tab.locator('#contacts').count()
 
     if role=='T':
+     tab.set_viewport_size({'width':1280,'height':820})
+     tab.click('.shrink')
+     assert tab.locator('.rail').bounding_box()['width']==78
+     tab.locator('.rail summary').first.hover()
+     tab.wait_for_selector('.railTip:visible')
+     tab.locator('.rail summary').first.click()
+     tab.click('aside [data-id="4"]')
+     assert tab.is_visible('.rail.compact')
+     tab.locator('.rail summary').last.click()
+     tab.wait_for_selector('.flyTitle:visible')
+     tab.keyboard.press('Escape')
+     assert not tab.locator('[data-fly]').count()
+     tab.click('.shrink')
+     assert tab.locator('.rail').bounding_box()['width']==264
+     tab.set_viewport_size({'width':390,'height':840})
      if tab.is_visible('.menuSwitch[aria-expanded=false]'):tab.click('.menuSwitch')
      target=tab.locator('aside [data-id="14"]')
      if not target.is_visible():target.locator('xpath=ancestor::details/summary').click()

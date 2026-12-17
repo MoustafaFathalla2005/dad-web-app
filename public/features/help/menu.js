@@ -33,7 +33,8 @@ const paths=[
 'M2 12h5l3-8 4 16 3-8h5',
 'M3 5h18v14H3ZM3 5l9 8 9-8',
 'M3 5h18M3 12h18M3 19h18',
-'M10 3a7 7 0 1 0 .01 0M15 15l6 6'
+'M10 3a7 7 0 1 0 .01 0M15 15l6 6',
+'M3 4h18v16H3ZM15 4v16M8 9l3 3-3 3'
 ]
 const icon=i=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[i]+'"/></svg>'
 export function groupsFor(db,can){
@@ -45,14 +46,14 @@ export function sidebar(db,can,page,brand){
  const key='bayan.nav.'+(db.isAdmin?'admin':db.faculty?'faculty':db.assistant?'assistant':'student')
  let opened=[]
  try{const value=JSON.parse(localStorage.getItem(key));if(Array.isArray(value))opened=value}catch{}
- const link=i=>`<button type="button" data-op="nav" data-id="${i}" ${page===i?'class="active" aria-current="page"':''}>${icon(i)}${names[i]}${i===22?'<span id="requestCount" hidden></span>':''}</button>`
- return `<aside class="rail" data-pref="${key}"><div class="railTop">${brand}<button class="menuSwitch" type="button" aria-expanded="false" aria-controls="routes">${icon(23)} الصفحات<span class="queueBadge" hidden></span></button></div>
+ const link=i=>`<button type="button" data-op="nav" aria-label="${names[i]}" data-id="${i}" ${page===i?'class="active" aria-current="page"':''}>${icon(i)}<span class="linkName">${names[i]}</span>${i===22?'<span id="requestCount" hidden></span>':''}</button>`
+ return `<aside class="rail" data-pref="${key}"><div class="railTop">${brand}<button class="shrink" type="button" aria-controls="routes">${icon(25)}</button><button class="menuSwitch" type="button" aria-expanded="false" aria-controls="routes">${icon(23)} الصفحات<span class="queueBadge" hidden></span></button></div>
  <nav id="routes" aria-label="صفحات الحساب">
  <label class="routeSearch">${icon(24)}<input type="search" placeholder="ابحث عن صفحة" aria-label="ابحث عن صفحة"></label>
  ${link(0)}<div class="sectionHead">الأقسام<button type="button" class="openAll">فتح الكل</button></div>
- ${groups.map(([title,k,ids])=>`<details data-section="${k}" ${opened.includes(k)||ids.includes(page)?'open':''}><summary>${icon(k)}${title}${ids.includes(22)?'<span class="queueBadge" hidden></span>':''}<span class="turn"></span></summary><div>${ids.map(link).join('')}</div></details>`).join('')}
+ ${groups.map(([title,k,ids])=>`<details data-section="${k}" ${opened.includes(k)||ids.includes(page)?'open':''}><summary aria-label="${title}">${icon(k)}<span class="groupName">${title}</span>${ids.includes(22)?'<span class="queueBadge" hidden></span>':''}<span class="turn"></span></summary><div><strong class="flyTitle">${title}</strong>${ids.map(link).join('')}</div></details>`).join('')}
  <p role="status" hidden>لا توجد صفحة بهذا الاسم</p></nav>
- <button type="button" class="exit" data-op="logout">${icon(6)}<span>خروج</span></button></aside>`
+ <button type="button" class="exit" aria-label="خروج" data-op="logout">${icon(6)}<span>خروج</span></button></aside>`
 }
 export function wireMenu(){
  const rail=document.querySelector('.rail')
@@ -60,11 +61,56 @@ export function wireMenu(){
  const toggle=rail.querySelector('.menuSwitch'),all=rail.querySelector('.openAll'),box=rail.querySelector('input')
  const sections=[...rail.querySelectorAll('details')]
  const links=[...rail.querySelectorAll('[data-op=nav]')]
+ const shrink=rail.querySelector('.shrink')
+ const narrow=()=>rail.classList.contains('compact')&&matchMedia('(min-width:1051px)').matches
+ const pref=rail.dataset.pref+'.compact'
+ const summaries=sections.map(d=>d.querySelector('summary'))
+ const flyClose=()=>sections.forEach(closePanel)
+ const compact=on=>{
+  flyClose()
+  rail.classList.toggle('compact',on)
+  const text=on?'توسيع الشريط':'طي الشريط'
+  shrink.setAttribute('aria-label',text)
+  shrink.setAttribute('aria-expanded',String(!on))
+  shrink.title=text
+ }
+ let saved=false
+ try{saved=localStorage.getItem(pref)==='1'}catch{}
+ compact(saved)
+ shrink.onclick=()=>{
+  if(box.value){box.value='';box.oninput()}
+  const next=!narrow()
+  compact(next)
+  try{localStorage.setItem(pref,next?'1':'0')}catch{}
+ }
+ const tip=document.createElement('span')
+ tip.className='railTip'
+ tip.setAttribute('aria-hidden','true')
+ rail.append(tip)
+ const hide=()=>tip.hidden=true
+ hide()
+ for(const item of [...summaries,links[0],rail.querySelector('.exit')]){
+  const show=()=>{
+   if(!narrow()||item.closest('[data-fly]'))return
+   tip.textContent=item.getAttribute('aria-label')
+   tip.hidden=false
+   tip.style.top=Math.min(innerHeight-48,Math.max(6,item.getBoundingClientRect().top+4))+'px'
+  }
+  item.addEventListener('mouseenter',show)
+  item.addEventListener('focus',show)
+  item.addEventListener('mouseleave',hide)
+  item.addEventListener('blur',hide)
+ }
+ rail.addEventListener('scroll',()=>{hide();flyClose()})
  const state=()=>{all.textContent=sections.every(d=>d.open)?'طي الكل':'فتح الكل'}
  state()
  const expand=open=>toggle.setAttribute('aria-expanded',String(open))
  toggle.onclick=()=>expand(toggle.getAttribute('aria-expanded')!=='true')
  rail.onkeydown=e=>{
+  if(e.key==='Escape'&&narrow()){
+   const current=rail.querySelector('[data-fly] summary')
+   current?.focus();flyClose();hide();return
+  }
   if(e.key==='Escape'&&!box.value){expand(false);toggle.focus()}
   if(e.key==='Enter'&&e.target===box){e.preventDefault();links.find(x=>!x.hidden)?.click()}
  }
@@ -73,7 +119,18 @@ export function wireMenu(){
   if(box.value)return
   try{localStorage.setItem(rail.dataset.pref,JSON.stringify(sections.filter(d=>d.open).map(d=>+d.dataset.section)))}catch{}
  }
- sections.forEach(d=>d.querySelector('summary').addEventListener('click',()=>setTimeout(save,0)))
+ sections.forEach((d,i)=>summaries[i].addEventListener('click',e=>{
+  if(!narrow()){setTimeout(save,0);return}
+  e.preventDefault()
+  hide()
+  const shown=d.hasAttribute('data-fly')
+  flyClose()
+  if(shown)return
+  d.dataset.fly=String(d.open)
+  d.open=true
+  const panel=d.querySelector('div')
+  panel.style.top=Math.max(8,Math.min(d.getBoundingClientRect().top,innerHeight-panel.offsetHeight-12))+'px'
+ }))
  all.onclick=()=>{
   const open=!sections.every(d=>d.open)
   sections.forEach(d=>d.open=open)
@@ -93,5 +150,22 @@ export function wireMenu(){
   rail.querySelector('[role=status]').hidden=links.some(b=>!b.hidden)
   state()
  }
- if(!toggle.offsetWidth)rail.querySelector('[aria-current]')?.scrollIntoView({block:'nearest'})
+ if(!narrow()&&!toggle.offsetWidth)rail.querySelector('[aria-current]')?.scrollIntoView({block:'nearest'})
+}
+function closePanel(d){
+ if(!d.hasAttribute('data-fly'))return
+ d.open=d.dataset.fly==='true'
+ d.removeAttribute('data-fly')
+}
+if(typeof document!=='undefined'){
+ const closeOutside=e=>{
+  for(const d of document.querySelectorAll('.rail [data-fly]'))if(!d.contains(e.target))closePanel(d)
+ }
+ window.addEventListener('resize',()=>{
+  document.querySelectorAll('.rail [data-fly]').forEach(closePanel)
+  const tip=document.querySelector('.railTip')
+  if(tip)tip.hidden=true
+ })
+ document.addEventListener('pointerdown',closeOutside)
+ document.addEventListener('focusin',closeOutside)
 }
