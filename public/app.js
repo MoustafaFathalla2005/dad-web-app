@@ -1,16 +1,17 @@
-import {contactStrip,contactForm,transferInfo,complaintsPage} from './community.js'
-import {questionStats,order,answersOf,pendingDraft} from './attempt.js'
-import {studyIndex,excerpts} from './study.js'
+import {names,pageVisible} from './features/help/navigation.js'
+import {helpLink,aboutPage} from './features/help/about.js'
+import {esc} from './shared/html.js'
+import {contactStrip,contactForm,transferInfo,complaintsPage} from './features/community/panel.js'
+import {questionStats,order,answersOf,pendingDraft} from './features/exams/attempt.js'
+import {studyIndex,excerpts} from './features/study/search.js'
 import {learningReport,insights,finishDue,permissions,allowed,act,view,day,empty,grades} from './core.js'
 const $=s=>document.querySelector(s),app=$('#app'),dlg=$('dialog')
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 const date=x=>new Date(x).toLocaleString('ar-EG',{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Cairo'})
 let db,g=6,page=0,month=day().slice(0,7),dt=day(),demo,user,profile,exam,timer
 const paths=['M3 10L12 3L21 10V21H14V14H10V21H3Z','M3 21Q3 13 10 13T17 21M10 3a4 4 0 1 0 .01 0M17 5Q24 9 17 12M19 15L22 20','M3 5H21V21H3ZM7 3V7M17 3V7M3 10H21M8 15L11 18L16 13','M5 3H19V21H5ZM9 8H15M9 12H15M9 16H12','M2 4Q7 2 12 6Q17 2 22 4V20Q17 18 12 21Q7 18 2 20ZM12 6V21','M2 5H22V19H2ZM2 10H22M6 15H10','M10 4H3V20H10M8 12H22L17 7M22 12L17 17']
 const icon=i=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" aria-hidden="true"><path d="'+(paths[i]||[null,null,null,null,null,null,null,paths[4],paths[2],paths[1],paths[3],paths[0],paths[3],paths[1],paths[1],paths[2],paths[1],paths[3],paths[4],paths[4],paths[3],paths[0]][i])+'"/></svg>'
 const brand='<div class="brand"><img src="/dad.svg?v=2" alt="" width="50" height="50">بيان</div>'
 const art=`<svg class="art" viewBox="0 0 340 220" aria-hidden="true"><circle cx="153" cy="126" r="98" fill="#216057"/><circle cx="145" cy="109" r="72" fill="#f0bb62"/><path fill="#fff2d3" d="M39 104Q99 86 155 141Q210 86 272 104L295 179Q215 169 155 201Q97 170 17 179Z"/><path fill="#deaa5c" d="M17 179Q90 169 155 201Q216 169 295 179L292 189Q214 180 155 208Q86 180 18 188Z"/><path fill="#fffaf0" d="M51 89Q113 88 155 141V201Q95 152 36 163ZM260 89Q192 91 155 141V201Q209 154 275 163Z"/><path d="M56 113Q104 112 137 146M54 126Q100 124 137 158M51 139Q93 136 136 170M248 114Q203 115 173 146M251 127Q204 127 173 158M255 139Q208 139 173 170" fill="none" stroke="#cda571" stroke-width="3"/><path d="M170 141Q174 49 288 13Q282 67 242 83L258 84Q215 116 178 125" fill="#80cbb2"/><path d="M166 161Q197 92 268 37" fill="none" stroke="#15463f" stroke-width="4"/><path fill="#ffe2a0" d="M43 26l5 14 13 4-13 4-5 14-4-14-13-4 13-4zM303 97l4 10 10 4-10 3-4 11-4-11-10-3 10-4z"/></svg>`
-const names=['الرئيسية','الطلاب','الحضور والغياب','الامتحانات','الدروس','الشهرية','خروج','المراجعات','جدول المواعيد','المساعدون','صفحتي ودرجاتي','الصفوف','الواجبات','حساب الإدارة','المعلمون','مساعدو مادتي','أولياء الأمور','تقارير التقدم','بنك الأسئلة','كتب المدرسة','الشكاوى','التواصل وصحة المنصة']
 const btn=(label,op,id='',cl='')=>`<button type="button" class="${cl}" data-op="${op}" data-id="${id}">${label}</button>`
 const primary=(l,o,i)=>btn(l,o,i,'primary'),submit=l=>'<button class="primary">'+l+'</button>'
 const row=(l,r='')=>'<div class="row line"><div>'+l+'</div><div class="actions">'+r+'</div></div>'
@@ -44,7 +45,7 @@ function changeLoginRole(role){
   },{once:true})
  }
 }
-async function call(b){
+async function call(b,canRetry=true){
  if(demo){
  finishDue(demo)
  if(b.op==='logout')user=null
@@ -60,6 +61,12 @@ async function call(b){
  if(!r.headers.get('content-type')?.includes('application/json'))throw Error('الخادم غير متاح حاليًا. أعد المحاولة.')
  const x=await r.json()
  if(leaving||binding!==pageBinding)throw Error('انتهت الصفحة')
+ // Retry only an explicitly rejected version conflict, never a payment or submission.
+ if(r.status===409&&canRetry&&['offer','start'].includes(b.op)&&live){
+  const current=live
+  await new Promise(resolve=>setTimeout(resolve,250+Math.random()*350))
+  if(live===current&&pageBinding===binding&&!leaving)return call(b,false)
+ }
  if(x.login&&b.op!=='login')pageBinding=''
  if(x.demo){example();return {login:true}}
  if(x.error)throw Error(x.error==='رمز الدخول غير صحيح'?'راجع نوع الحساب واسم المستخدم وكلمة المرور.':x.error)
@@ -68,12 +75,16 @@ async function call(b){
 const demoFiles={}
 const staff=()=>db.teacher||db.assistant
 const can=op=>(db.teacher&&(op!=='pay'||db.billing))||db.assistant&&allowed(db,op)
-const visible=i=>i===20?!db.assistant:i===21?db.isAdmin:i===16?db.isAdmin:i===17?!db.assistant||can('grade'):i===18?can('grade'):i===19?true:db.isAdmin?![6,10,15].includes(i):db.faculty?(i===5?db.billing:i===15?true:![6,9,10,13,14].includes(i)):db.assistant?[0,1,2,4,7,8,11].includes(i)||i===3&&can('monitor')||[3,12].includes(i)&&can('grade')||i===5&&can('pay'):[0,3,4,7,8,10,12].includes(i)
+const visible=i=>pageVisible(db,can,i)
 let publicInfo,clockSkew=0
 function render(){
- renderPage()
  if(db.contacts)publicInfo=db.contacts
- app.querySelector('main')?.insertAdjacentHTML('beforeend',contactStrip(publicInfo,db.login))
+ if(location.hash==='#about'){
+  app.innerHTML=aboutPage(db,can,grades,publicInfo)
+  return
+ }
+ renderPage()
+ app.querySelector('main')?.insertAdjacentHTML('beforeend',helpLink())
 }
 async function readDirectory(){
  const start=performance.now()
@@ -82,7 +93,7 @@ async function readDirectory(){
  if(!res.ok||!data.contacts)throw Error('تعذّر قراءة بيانات التواصل')
  if(db.login){
   publicInfo=data.contacts
-  $('.contactStrip')?.replaceWith(document.createRange().createContextualFragment(contactStrip(publicInfo,true)))
+  if($('#publicContacts'))$('#publicContacts').innerHTML=contactStrip(publicInfo,true)
  }
  return Math.round(performance.now()-start)
 }
@@ -215,16 +226,37 @@ function error(e){
  const target=dlg.open?dlg.querySelector('.error'):$('#loginError')
  if(target)target.textContent=message;else notify(message)
 }
+function handleHelpRoute(){
+ if(dlg.open){window.history.replaceState(null,'',location.pathname+location.search);return}
+ const target=location.hash
+ if(target!=='#about'){
+  window.history.replaceState(null,'',location.pathname+location.search)
+  if(/^#page-\d+$/.test(target)){
+   const id=Number(target.slice(6))
+   if(visible(id))page=id
+  }
+ }
+ render()
+ window.scrollTo(0,0)
+}
+window.addEventListener('hashchange',handleHelpRoute)
 document.onclick=async ev=>{
+ if(ev.target.closest('a.quickHelp')){
+  ev.preventDefault()
+  $('#publicContacts').focus({preventScroll:true})
+  $('#publicContacts').scrollIntoView({block:'start'})
+  return
+ }
  let b=ev.target.closest('[data-op]');if(!b)return
  let {op,id}=b.dataset;b.disabled=true
  try{switch(op){
+ case 'retryContacts':await readDirectory();break
  case 'health':{
   const ms=await readDirectory()
   if($('#healthStatus'))$('#healthStatus').textContent='نجحت القراءة خلال '+ms+' مللي ثانية · '+new Date().toLocaleTimeString('ar-EG')
   break}
  case 'shareSchool':{
-  const url=location.origin+'/'
+  const url=['localhost','127.0.0.1'].includes(location.hostname)?'https://bayan-arabic-school.vercel.app/':location.origin+'/'
   if(navigator.share)await navigator.share({title:'بيان',text:publicInfo.headline,url})
   else {await navigator.clipboard.writeText(url);notify('تم نسخ رابط المنصة')}
   break}
@@ -250,7 +282,7 @@ document.onclick=async ev=>{
  case 'pdfQuestions':{
   const file=await call({op:'pdf',lesson:id})
   if(!file.data)throw Error('تعذّر تحميل الملف')
-  const {lessonText}=await import('./lesson-text.js')
+  const {lessonText}=await import('./features/study/lesson-text.js')
   const parsed=await lessonText(file.data).catch(()=>{throw Error('تعذّرت قراءة النص. استخدم ملفًا نصيًا غير مشفر أو أضف شرح الدرس يدويًا.')})
   suggestBank(id,parsed)
   break}
@@ -525,8 +557,11 @@ function cameraPanel(sharing){
  if(demo)return '<p>الكاميرا متاحة في النسخة المتصلة فقط</p>'
  return '<div class="video"><p id="liveState" role="status"></p><video autoplay muted playsinline hidden></video><canvas hidden width="384" height="256"></canvas>'+btn('إيقاف البث','stopVideo')+(sharing?btn('طلب إذن للإكمال دون كاميرا','ask')+btn('تحقق من الإذن','check')+'<p id="notice"></p>':'')+'</div>'
 }
-function gate(){
- modal(test(exam).title,'<p>للبدء شارك الفيديو مع المعلم والأدمن'+(db.hasMonitor?' والمساعد المفوّض':'')+'. لا صوت ولا تسجيل داخل المنصة. لا تبدأ قبل موافقة ولي الأمر.</p><p>إيقاف الكاميرا يوقف الحل دون إيقاف المؤقت حتى العودة أو الموافقة على الإعفاء. اطلب الإعفاء قبل البدء إذا لم ترغب بالمشاركة.</p><div class="actions">'+primary('فتح الكاميرا وبدء الامتحان','share')+btn('طلب إعفاء','ask')+btn('تحقق من الإذن','check')+'</div><p id="notice"></p>')
+function gate(paused=false){
+ const work=pupils()[0]?.work[exam]
+ const resume=work&&!work.end
+ const note=paused&&resume?'<div class="resumeNotice" role="alert"><strong>توقّف الحل مؤقتًا، والوقت مستمر.</strong><p>ارجع من نفس التبويب بعد عودة الاتصال، وافتح الكاميرا لاستعادة إجاباتك. انتظر تأكيد الحفظ قبل التسليم.</p></div>':''
+ modal(test(exam).title,note+'<p>للبدء شارك الفيديو مع المعلم والأدمن'+(db.hasMonitor?' والمساعد المفوّض':'')+'. لا صوت ولا تسجيل داخل المنصة. لا تبدأ قبل موافقة ولي الأمر.</p><p>إيقاف الكاميرا يوقف الحل دون إيقاف المؤقت حتى العودة أو الموافقة على الإعفاء. اطلب الإعفاء قبل البدء إذا لم ترغب بالمشاركة.</p><div class="actions">'+primary(resume?'إعادة تشغيل الكاميرا ومتابعة الحل':'فتح الكاميرا وبدء الامتحان','share')+btn('طلب إعفاء','ask')+btn('تحقق من الإذن','check')+'</div><p id="notice"></p>')
 }
 async function checkPermit(){
  let r=await call({op:'pulse',exam})
@@ -565,7 +600,7 @@ function stopVideo(){
 }
 function pauseExam(){
  stopVideo()
- if($('#solve')){clearTimeout(draftTimeout);persistDraft();gate()}
+ if($('#solve')){clearTimeout(draftTimeout);persistDraft();gate(true)}
 }
 dlg.addEventListener('close',()=>{if(!dlg.open){clearTimeout(draftTimeout);if($('#solve'))persistDraft();stopVideo();dlg.innerHTML=''}})
 window.addEventListener('pagehide',()=>{
@@ -582,7 +617,7 @@ window.addEventListener('pagehide',()=>{
 })
 window.addEventListener('pageshow',ev=>{
  if(ev.persisted){location.reload();return}
- if(db?.login&&$('#login')){$('#login').reset();$('#credentials')?.replaceChildren()}
+ if(db?.login&&$('#login')&&!$('#credentials input'))$('#login').reset()
 })
 function session(id){
  stopVideo()
@@ -622,7 +657,15 @@ async function beginCamera(){
  if(live!==s)return
  await saving;await launchExam()
  if(live===s)poll(s)
- }catch(e){if(live===s)stopVideo();throw Error('تعذّر البدء. تحقق من إذن الكاميرا والاتصال أو اطلب إعفاءً.')}
+ }catch(e){
+  if(live!==s)return
+  stopVideo()
+  if($('#notice'))$('#notice').textContent=''
+  if(!s.stream)throw Error('تعذّر فتح الكاميرا. تحقق من الإذن أو اطلب إعفاءً.')
+  if(!navigator.onLine)throw Error('انقطع الإنترنت. أعد تشغيل الكاميرا عند عودة الاتصال.')
+  if(/^[ء-ي]/.test(e.message))throw e
+  throw Error('تعذّر الاتصال بعد تشغيل الكاميرا. أعد المحاولة من نفس التبويب.')
+ }
 }
 async function watch(id){
  if(demo)return

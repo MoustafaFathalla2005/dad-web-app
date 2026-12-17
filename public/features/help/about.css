@@ -1,0 +1,32 @@
+.helpFoot,.aboutTop,.guideHead,.aboutTop strong,.aboutActions,.contactRow{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.helpFoot,.aboutTop,.guideHead{justify-content:space-between}
+.helpFoot{border-top:1px solid #ccdcd5;max-width:950px;margin:32px auto 8px;padding-top:16px;color:#526d65;font-size:15px}
+.login:has(+.helpFoot){margin-bottom:28px}
+.helpFoot a,.aboutPage a,.aboutPage summary,.aboutActions button{color:#075c52;font:700 17px/1.7 T,Arial,sans-serif;text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1px;cursor:pointer}
+.aboutPage{max-width:1000px;font-size:17px;line-height:1.8}
+.aboutTop{padding:0 0 18px;border-bottom:1px solid #c9ddd4;margin-bottom:22px}
+.aboutTop strong{font-size:26px;gap:8px}
+.aboutPage h1,.aboutPage h2{margin:0}
+.aboutPage h2{font-size:21px}
+.guide,.helpNotes,.aboutContacts{border:1px solid #d6e1db;border-radius:18px;margin-top:22px;background:white;padding:clamp(16px,3vw,30px)}
+.guideHead span{color:#17584b;background:#e9f5ec;border-radius:30px;padding:3px 14px;font-weight:bold}
+.guide>p,.guide li p,.helpNotes p,.aboutContacts p{color:#47665e;margin:5px 0;font-size:16px}
+.guide ul{display:grid;grid-template-columns:1fr 1fr;column-gap:32px;padding:0;list-style:none;margin:16px 0 0}
+.guide li,.helpNotes details,.contactRow,.aboutActions{border-top:1px solid #e2eae6;padding:13px 0}
+.aboutPage details{box-shadow:none;border-radius:0;background:transparent;margin:8px 0 0}
+.aboutPage summary{padding:0}
+.aboutPage .contactRow{gap:8px 18px;overflow-wrap:anywhere}
+.contactRow svg{color:#28776c}
+.aboutPage .contactRow a{max-width:100%;font:16px/1.9 Arial,sans-serif}
+.aboutPage .contactRow .webMail{font:700 15px/1.8 T,Arial,sans-serif}
+.aboutActions{gap:12px 26px}
+.aboutActions button,.aboutActions button:hover{border:0;background:none;padding:0;margin:0;box-shadow:none;width:auto;color:#075c52}
+.aboutActions>*{display:inline-flex;align-items:center;gap:7px}
+.aboutPage a:hover,.aboutPage summary:hover,.helpFoot a:hover{color:#894915}
+.aboutPage :focus-visible,.helpFoot a:focus-visible{outline:3px solid #cb973a;outline-offset:4px}
+@media(max-width:660px){.guide ul{grid-template-columns:1fr}.helpFoot{justify-content:center;gap:5px 20px}.aboutActions{align-items:start;flex-direction:column}.aboutPage .contactRow{gap:7px}.aboutPage .contactRow .webMail{flex-basis:100%}}
+@media print{.helpFoot,.aboutActions,.aboutTop a{display:none}}
+.aboutPage .quickHelp{display:inline-block;padding:4px 0}
+.aboutPage #publicContacts{scroll-margin:16px}
+.aboutPage .aboutTop a{font-size:16px}
+@media(max-width:430px){.guideHead{gap:6px}.guideHead span{font-size:14px}.aboutPage h2{font-size:19px}}

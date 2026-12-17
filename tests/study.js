@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {studyIndex,excerpts} from '../public/study.js'
+import {studyIndex,excerpts} from '../public/features/study/search.js'
 import {performance} from 'node:perf_hooks'
 
 const sample=[

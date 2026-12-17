@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {empty,inbox,act} from '../public/core.js'
 import {community,changeCommunity} from '../api/_community.js'
-import {pendingDraft,order,questionStats} from '../public/attempt.js'
+import {pendingDraft,order,questionStats} from '../public/features/exams/attempt.js'
 
 test('complaints use server identities and current family and teaching assignments',()=>{
  const db={...empty(),facultyHash:'enabled',teachers:[{id:'math',levels:[0],name:'Other',hash:'active'}],

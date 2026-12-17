@@ -54,7 +54,7 @@ with tempfile.TemporaryDirectory() as td:
     nav(3)
     tab.click('main [data-op=start]')
     tab.wait_for_selector('#solve')
-   tab.wait_for_selector('[data-op=transfer]')
+   tab.wait_for_selector('.helpFoot')
    login('S','child')
    solve()
    sequence=tab.locator('#solve label').all_text_contents()
@@ -122,9 +122,16 @@ with tempfile.TemporaryDirectory() as td:
    assert tab.input_value('#contacts [name=link]')=='https://ipn.eg/S/moustafafathalla_/instapay/1Boao2'
    tab.fill('#contacts [name=emails]','test@example.org')
    tab.click('#contacts button')
+   tab.wait_for_selector('output:text("تم الحفظ")')
+   tab.click('.helpFoot a')
    tab.wait_for_selector('a[href="mailto:test@example.org"]')
    tab.reload()
    tab.wait_for_selector('a[href="mailto:test@example.org"]')
+   from urllib.parse import urlparse,parse_qs
+   link=urlparse(tab.get_attribute('.webMail','href'))
+   assert link.hostname=='mail.google.com' and parse_qs(link.query)['to']==['test@example.org']
+   wa=urlparse(tab.get_attribute('.chatLink','href'))
+   assert wa.hostname=='wa.me' and wa.path=='/201203647599'
    tab.click('[data-op=transfer]')
    assert '01203647599' in tab.inner_text('dialog')
    assert tab.get_attribute('dialog .payDirect','href')=='https://ipn.eg/S/moustafafathalla_/instapay/1Boao2'

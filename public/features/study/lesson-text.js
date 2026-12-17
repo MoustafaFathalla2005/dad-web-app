@@ -1,6 +1,6 @@
 // Read only the text layer in the teacher's browser. Never upload the file to an AI service.
 export async function lessonText(base64){
- const {getDocument,GlobalWorkerOptions}=await import('./pdf.js')
+ const {getDocument,GlobalWorkerOptions}=await import('/pdf.js')
  GlobalWorkerOptions.workerSrc='/pdf.worker.js'
  const data=Uint8Array.from(atob(base64),c=>c.charCodeAt(0))
  const job=getDocument({data,isEvalSupported:false,disableFontFace:true,useWasm:false})

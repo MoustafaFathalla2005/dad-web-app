@@ -38,6 +38,25 @@ with tempfile.TemporaryDirectory() as td:
     tab.wait_for_selector('#bell')
    for role,user in [('T','Moustafa Fathalla'),('F','Fathalla Omar'),('S','child'),('P','family'),('A','helper')]:
     locked(tab);login(role,user)
+    assert not tab.locator('.chatLink,.webMail,[data-op=transfer]').count()
+    sidebar=tab.locator('aside [data-op=nav]').evaluate_all('items=>items.map(x=>x.dataset.id)')
+    tab.click('.helpFoot a')
+    tab.wait_for_selector('.aboutPage')
+    listed=tab.locator('.guide li a').evaluate_all("items=>items.map(x=>x.hash.slice(6))")
+    assert listed==(['0','20'] if role=='P' else sidebar),(role,listed,sidebar)
+    assert ('21' in listed)==(role=='T')
+    if role=='A':assert '3' not in listed and '18' not in listed and '20' not in listed
+    tab.click('.quickHelp')
+    assert tab.get_attribute('.chatLink','href').startswith('https://wa.me/201203647599?')
+    assert tab.is_visible('[data-op=transfer]')
+    assert tab.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    tab.click('.guide a[href="#page-0"]')
+    tab.wait_for_selector('#bell')
+    if role!='T':
+     tab.evaluate("location.hash='page-21'")
+     tab.wait_for_url(url)
+     assert not tab.locator('#contacts').count()
+
     if role=='T':
      tab.click('aside [data-id="14"]');tab.click('[data-op=instructor][data-id=F]')
      tab.click('.passwordChange summary')

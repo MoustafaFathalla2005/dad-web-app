@@ -31,6 +31,15 @@ def worker(role, root):
                     if (root/'received').exists():break
                     page.wait_for_timeout(250)
                 assert (root/'received').exists(), 'No remote frames'
+                page.context.set_offline(True)
+                page.fill('#solve textarea','pending answer')
+                page.wait_for_selector('.resumeNotice')
+                page.context.set_offline(False)
+                page.click('[data-op=share]')
+                page.wait_for_selector('#solve')
+                assert page.input_value('#solve textarea')=='pending answer'
+                page.wait_for_selector('#saveState:text("أكّد"),#saveState:text("الخادم")')
+                print('Camera reconnect and offline answer restored',flush=True)
             else:
                 for _ in range(100):
                     if (root/'started').exists():break

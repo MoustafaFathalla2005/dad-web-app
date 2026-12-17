@@ -33,9 +33,9 @@ http.createServer(async(req,res)=>{
  req.body=JSON.parse(body||'{}');return handler(req,res)
  }
  if(path==='/')path='/index.html'
- if(!/^\/[a-zA-Z0-9.-]+\.(html|css|js|webmanifest|woff2|svg|ico|png)$/.test(path))throw Error()
+ if(!/^\/(?:(?:features\/(?:help|exams|community|study)|shared)\/)?[a-zA-Z0-9.-]+\.(html|css|js|webmanifest|woff2|svg|ico|png)$/.test(path))throw Error()
  const data=fs.readFileSync('public'+path)
  res.setHeader('Content-Type',({webmanifest:'application/manifest+json',html:'text/html',css:'text/css',js:'text/javascript',woff2:'font/woff2',svg:'image/svg+xml',ico:'image/x-icon',png:'image/png'})[path.split('.').pop()])
  res.end(data)
  }catch{res.writeHead(404).end()}
-}).listen(Number(process.env.PORT||3210),'127.0.0.1',()=>console.log('http://127.0.0.1:3210'))
+}).listen(Number(process.env.PORT||3210),'127.0.0.1',()=>console.log('http://127.0.0.1:'+(process.env.PORT||3210)))
