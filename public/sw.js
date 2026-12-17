@@ -1,10 +1,10 @@
 // Network first. Only the static, public app shell is available offline.
-const shell='bayan-shell-v1'
+const shell='bayan-shell-v2'
 const assets=['/','/index.html','/app.js','/core.js','/style.css','/dad.svg','/shared/html.js',
  '/400.woff2','/700.woff2','/features/help/about.css','/features/help/about.js','/features/help/navigation.js',
  '/features/community/panel.js','/features/study/search.js','/features/exams/attempt.js',
  '/features/admissions/landing.js','/features/admissions/queue.js','/features/experience/preferences.js',
- '/features/experience/progress.js','/features/experience/screen.css']
+ '/features/experience/tools.js','/features/experience/progress.js','/features/experience/screen.css']
 self.addEventListener('install',ev=>ev.waitUntil(caches.open(shell).then(cache=>cache.addAll(assets))))
 self.addEventListener('activate',ev=>ev.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('bayan-shell-')&&k!==shell).map(k=>caches.delete(k))))))
 self.addEventListener('fetch',ev=>{

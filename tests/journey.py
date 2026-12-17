@@ -6,6 +6,8 @@ with tempfile.TemporaryDirectory() as td:
  root=Path(td)
  for n in ('api','public'):shutil.copytree(src/n,root/n)
  for n in ('server.js','package.json'):shutil.copyfile(src/n,root/n)
+ school=root/'api/school.js'
+ school.write_text(school.read_text('utf8').replace("import('qrcode')","import('"+(src/'node_modules/qrcode/lib/index.js').as_uri()+"')"),encoding='utf8')
  # Keepalive requests during navigation can bypass browser route handlers.
  # Reject drafts in the isolated server until the first reload is complete.
  blocked=root/'pause-drafts'
@@ -20,6 +22,8 @@ with tempfile.TemporaryDirectory() as td:
  h=hashlib.sha256(pw.encode()).hexdigest()
  sid='e1d07f52-2f4a-4815-8bb3-08b514a873c3'
  data=dict(students=[dict(id=sid,name='Child',username='child',hash=h,g=0,days={},fees={},work={})],exams=[],lessons=[],events=[],facultyHash=h,guardians=[dict(id='family',username='family',hash=h,children=[sid],name='Parent')],assistants=[dict(id='assistant',username='helper',hash=h,links=[dict(lead='F',levels=[0],limit=[0],permissions=['roll'],cap=['roll'])])])
+ data['students'][0]['fee']=100
+ data['groups']=[dict(id='alpha',g=0,owner='F',name='Alpha',members=[sid],fee=0)]
  data['students'][0]['exceptions']={'e':'yes'}
  data['exams']=[dict(id='e',title='Exam',g=0,minutes=10,shuffle=True,q=[dict(text='Q',options=list('abcd'),key=1),dict(text='essay',options=[])])]
  db=sqlite3.connect(root/'bayan.sqlite')
@@ -62,6 +66,10 @@ with tempfile.TemporaryDirectory() as td:
    assert tab.get_attribute('html','data-mode')=='dark'
    tab.click('[data-op=theme]')
    tab.click('[data-op=mode][data-id=light]')
+   tab.click('[data-op=mode][data-id=type]')
+   assert tab.get_attribute('html','data-large')=='true'
+   tab.click('[data-op=mode][data-id=type]')
+   tab.click('[data-op=dismiss]')
    tab.click('[data-op=bookSeat]')
    tab.select_option('#requestSeat [name=grade]','0')
    tab.fill('#requestSeat [name=firstName]','ولي أمر تجريبي')
@@ -85,6 +93,8 @@ with tempfile.TemporaryDirectory() as td:
    tab.wait_for_selector('.admissionStatus select')
    assert tab.input_value('.admissionStatus select')=='confirmed' and tab.input_value('.admissionStatus [name=slot]')
    tab.select_option('#grade','0')
+   nav(21)
+   tab.wait_for_selector('#watch:text("محلية")')
    nav(17)
    tab.click('[data-op=awards]')
    tab.click('[data-op=selectAwards]')
@@ -99,6 +109,64 @@ with tempfile.TemporaryDirectory() as td:
    assert tab.evaluate("""async()=>{const keys=await caches.keys();const cache=await caches.open(keys.find(k=>k.startsWith('bayan-shell-')));const entries=await cache.keys();return entries.length>10&&entries.every(r=>!r.url.includes('/api/'))}""")
    print('Booking to teacher and admin, preferences, certificate and PWA shell OK',flush=True)
    login('S','child')
+   tab.click('[data-op=adaptive]')
+   for i in range(5):
+    tab.locator('#choices button').first.click()
+    tab.locator('#choices button').last.click()
+   tab.wait_for_selector('dialog h2:text("نتيجة التدريب")')
+   tab.click('[data-op=dismiss]')
+   tab.click('[data-op=invite]')
+   invite=tab.inner_text('dialog h2[dir=ltr]')
+   assert len(invite)==10
+   tab.click('[data-op=dismiss]')
+   tab.click('[data-op=passQR]')
+   tab.wait_for_selector('.qrCard')
+   image=tab.get_attribute('.qrCard','src')
+   tab.reload()
+   login('F','Fathalla Omar')
+   tab.select_option('#grade','0')
+   nav(2)
+   assert not tab.locator('[data-op=scanQR]').count()
+   tab.select_option('#batchPicker','alpha')
+   tab.evaluate('''async src=>{
+    const img=new Image();img.src=src;await img.decode()
+    const c=document.createElement('canvas');c.width=c.height=300
+    const ctx=c.getContext('2d')
+    navigator.mediaDevices.getUserMedia=async()=>{setInterval(()=>ctx.drawImage(img,0,0),100);return c.captureStream(10)}
+   }''',image)
+   tab.click('[data-op=scanQR]')
+   tab.wait_for_selector('#qrHint:text("✓")')
+   tab.click('[data-op=dismiss]')
+   assert tab.input_value('#roll select')=='حاضر'
+   tab.click('#roll button.primary')
+   tab.wait_for_timeout(400)
+   tab.reload()
+   login('F','Fathalla Omar')
+   tab.select_option('#grade','0')
+   nav(2)
+   tab.select_option('#batchPicker','alpha')
+   assert tab.input_value('#roll select')=='حاضر'
+   tab.reload()
+   login('S','child')
+   tab.reload()
+   login('T','Moustafa Fathalla')
+   tab.select_option('#grade','0')
+   nav(5)
+   tab.click('[data-op=discount]')
+   tab.fill('#discount [name=amount]','10')
+   tab.fill('#discount [name=invite]','0000000000' if invite!='0000000000' else 'FFFFFFFFFF')
+   tab.click('#discount button')
+   tab.wait_for_selector('dialog .error:text("كود الدعوة")')
+   tab.fill('#discount [name=invite]',invite)
+   tab.click('#discount button')
+   tab.wait_for_selector('#discount',state='detached')
+   from contextlib import closing
+   with closing(sqlite3.connect(root/'bayan.sqlite')) as sql:
+    fees=json.loads(sql.execute('select body from school').fetchone()[0])['students'][0]['fees']
+    assert [t['amount'] for k,t in fees.items() if k.startswith('txn:') and t.get('invite')==invite]==[10]
+   tab.reload()
+   login('S','child')
+   print('QR read, attendance, adaptive, watch and invite OK',flush=True)
    solve()
    sequence=tab.locator('#solve label').all_text_contents()
    tab.context.set_offline(True)
@@ -152,6 +220,7 @@ with tempfile.TemporaryDirectory() as td:
    assert not tab.locator('aside [data-id="21"]').count()
    tab.reload()
    login('P','family')
+   tab.wait_for_selector('text=آخر ٧ أيام')
    tab.click('[data-op=familyTickets]')
    tab.wait_for_selector('.ticket :text("reply")')
    tab.reload()

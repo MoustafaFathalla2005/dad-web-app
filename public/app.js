@@ -1,3 +1,4 @@
+import {weekly,coach,adaptive,scan} from './features/experience/tools.js'
 import {landing,publicRequest,showTeacher,booking,sendBooking} from './features/admissions/landing.js'
 import {admissionsPanel,paintQueue,updateBadge} from './features/admissions/queue.js'
 import {activatePreferences,preferenceBar,chooseMode,applyMode,installApp} from './features/experience/preferences.js'
@@ -115,6 +116,7 @@ function render(){
   return
  }
  renderPage()
+ if(page===21&&db.isAdmin&&!demo)watchHealth()
  app.querySelector('main')?.insertAdjacentHTML('beforeend',(db.login?'':preferenceBar())+helpLink())
  if(db.teacher&&!demo){
   if(page===22||db.admissionCount===undefined)refreshRequests()
@@ -173,8 +175,10 @@ function renderPage(){
  if(page===11)content=overview();if(page===12)content=taskList();if(page===13)content=securityPanel()+settings();if(page===14)content=teacherList();if(page===15)content=assignList()
  if(page===5)content=ledger()
  if(page===20)content=btn('تحديث الشكاوى','refresh')+complaintsPage(db,p?.id,g)
+ if(!t&&page===0)content+=card('أدوات الطالب',btn('بطاقة الحضور QR','passQR')+btn('تدريب متكيف','adaptive')+btn('دعوة صديق','invite'))+coach(exams(),lessons())
+ if(page===2&&db.teacher&&batchId&&dt===day())content=card(esc(batchNow().name),btn('مسح QR للحصة الحالية','scanQR')+'<p>أو سجّل يدويًا. اضغط حفظ الحضور بعد المراجعة.</p>')+content
  if(page===22)content=admissionsPanel()
- if(page===21)content=card('نظرة عامة',row('محاولات جارية',tag(db.students.reduce((sum,s)=>sum+Object.values(s.work||{}).filter(a=>!a.end).length,0)))+row('شكاوى مفتوحة',tag(db.complaints?.filter(c=>!c.closed).length||0))+btn('تحديث','refresh'))+card('حالة الخدمة',btn('قياس الاتصال بقاعدة البيانات','health')+'<p id="healthStatus" role="status">يقيس زمن قراءة بيانات التواصل من جهازك.</p>')+card('التواصل والحجز والدفع',contactForm(publicInfo))
+ if(page===21)content=card('نظرة عامة',row('محاولات جارية',tag(db.students.reduce((sum,s)=>sum+Object.values(s.work||{}).filter(a=>!a.end).length,0)))+row('شكاوى مفتوحة',tag(db.complaints?.filter(c=>!c.closed).length||0))+btn('تحديث','refresh'))+card('النسخ الاحتياطي ومتابعة الخدمة','<p id="watch" role="status">جارٍ الفحص…</p>'+btn('قياس الاتصال بقاعدة البيانات','health')+'<p id="healthStatus" role="status">يقيس زمن قراءة بيانات التواصل من جهازك.</p>')+card('التواصل والحجز والدفع',contactForm(publicInfo))
  app.innerHTML='<aside>'+brand+names.map((n,i)=>!visible(i)?'':btn(icon(i)+n+(i===22?'<span id="requestCount" hidden></span>':''),'nav',i,page===i?'active':'')).join('')+btn(icon(6)+'خروج','logout')+'</aside><section>'+banner+'<main>'+bell()+contextPicker()+'<header><div>'+tag(db.isAdmin?'الأدمن':db.teacher?'المعلم':db.assistant?'المساعد':'الطالب')+'<h1>'+names[page]+'</h1></div>'+(t?'<select id="grade" aria-label="الصف">'+db.levels.map(i=>'<option value="'+i+'" '+(g===i?'selected':'')+'>'+grades[i]+'</option>').join('')+'</select>':tag(grades[g]))+'</header>'+batchPicker()+content+'</main></section>'
 }
 function history(s){
@@ -292,9 +296,21 @@ document.onclick=async ev=>{
  let b=ev.target.closest('[data-op]');if(!b)return
  let {op,id}=b.dataset;b.disabled=true
  try{switch(op){
+ case 'adaptive':adaptive(modal,Math.min(2,Math.floor(g/4)));break
+ case 'invite':{
+  const {invite}=await call({op})
+  if(invite)modal('دعوة صديق','<p>شارك الكود مع صديقك ليكتبه عند الحجز. الإدارة تراجع الاستحقاق قبل أي خصم.</p><h2 dir="ltr">'+esc(invite)+'</h2>')
+  break
+ }
+ case 'passQR':{
+  const {image}=await call({op})
+  if(image)modal('بطاقة حضور مؤقتة','<img class="qrCard" alt="رمز الحضور" src="'+esc(image)+'"><p>اعرض الرمز للمعلم خلال دقيقتين. افتح البطاقة مجددًا للتجديد.</p>')
+  break
+ }
+ case 'scanQR':await scan(modal,call,batchId,g);break
  case 'loadRequests':await syncRequests();break
  case 'theme':chooseMode(modal);break
- case 'mode':applyMode(id);dlg.close();break
+ case 'mode':applyMode(id);chooseMode(modal);break
  case 'installApp':await installApp(modal);break
  case 'bookSeat':{
   const teachers=await getCourses()
@@ -915,12 +931,13 @@ function moneyForm(op,id){
  const s=student(id),expense=op==='expense',max=expense?10000000:balance(s).left
  modal(expense?'مصروف للمنصة':(op==='discount'?'خصم · ':'دفعة جديدة · ')+s.name,'<form id="'+op+'"><input type="hidden" name="ref" value="'+crypto.randomUUID()+'">'+
  (expense?'<label>نوع المصروف<select name="batch"><option value="">عام للمنصة</option>'+db.groups.filter(x=>x.g===g).map(x=>'<option value="'+x.id+'" '+(batchId===x.id?'selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select></label><label>البيان<input required name="title" maxlength="150"></label>':'<input type="hidden" name="id" value="'+s.id+'"><p>'+esc(batchNow()?.name||grades[g])+' · متبقي '+money(max)+'</p>')+
+ (op==='discount'&&db.isAdmin?'<label>كود دعوة صاحب الخصم (اختياري)<input name="invite" pattern="[a-fA-F0-9]{10}" maxlength="10"></label>':'')+
  '<label>المبلغ بالجنيه · '+month+'<input required type="number" min="1" max="'+max+'" name="amount"></label>'+submit('تأكيد التسجيل')+'</form>')
 }
 function historyMoney(id){
  const s=student(id),tx=transactions(s).filter(t=>t.key===balance(s).key).sort((a,b)=>b.no-a.no)
  const opening=balance(s).paid-tx.reduce((n,t)=>n+(t.kind==='discount'?0:t.amount),0)
- modal('سجل '+s.name+' · '+month,(opening?row('مدفوع سابق قبل تفعيل الإيصالات',money(opening)):'')+list(tx,t=>row(kindName(t)+' #'+t.no+' · '+money(t.amount)+'<br>'+date(t.at)+' · '+esc(t.actor),
+ modal('سجل '+s.name+' · '+month,(opening?row('مدفوع سابق قبل تفعيل الإيصالات',money(opening)):'')+list(tx,t=>row(kindName(t)+(t.invite?' · دعوة '+esc(t.invite):'')+' #'+t.no+' · '+money(t.amount)+'<br>'+date(t.at)+' · '+esc(t.actor),
  btn('الإيصال','voucher',id+':'+t.ref)+(db.isAdmin&&!t.reversal&&!tx.some(x=>x.reversal===t.ref)?btn('عكس القيد','cancelPayment',id+':'+t.ref):''))))
 }
 function voucher(id,ref){
@@ -1075,7 +1092,7 @@ function familyHome(){
  chosenChild=c?.id||''
  app.innerHTML='<main class="family"><div class="familybar">'+brand+bell()+btn(page===20?'تقرير الابن':'الشكاوى','familyTickets')+btn('تحديث','refresh')+btn('خروج','logout')+'</div>'+
  (db.children.length>1?'<nav class="siblings" aria-label="أبنائي">'+db.children.map(x=>btn(esc(x.name)+' · '+grades[x.g],'child',x.id,x===c?'primary':'')).join('')+'</nav>':'')+
- (c?'<header><div><small>متابعة ولي الأمر · '+grades[c.g]+'</small><h1>'+esc(c.name)+'</h1></div>'+btn('طباعة التقرير','print')+'</header>'+(page===20?complaintsPage(db,c.id,c.g):reportCards(c)):card('متابعة الأبناء','لا يوجد ابن نشط مرتبط بالحساب حاليًا. راجع الإدارة.'))+'</main>'
+ (c?'<header><div><small>متابعة ولي الأمر · '+grades[c.g]+'</small><h1>'+esc(c.name)+'</h1></div>'+btn('طباعة التقرير','print')+'</header>'+(page===20?complaintsPage(db,c.id,c.g):weekly(c)+reportCards(c)):card('متابعة الأبناء','لا يوجد ابن نشط مرتبط بالحساب حاليًا. راجع الإدارة.'))+'</main>'
 }
 function progressReport(id){
  const s=student(id)
@@ -1267,3 +1284,15 @@ function practicePlan(s){
  if(!picks.size||!canStudy())return ''
  return card('خطة مراجعة مقترحة',list([...picks.values()].slice(0,3),({e,match})=>row(esc(e.title)+' · '+tag(s.work[e.id].score+' / '+e.q.length),btn('راجع '+esc(match.title),'extract',match.id))))
 }
+
+async function watchHealth(){
+ const el=$('#watch')
+ if(!el||!db?.isAdmin||document.hidden)return
+ const start=performance.now()
+ try{
+  const v=await call({op:'watch'})
+  el.textContent=(v.local?'قاعدة محلية · فحص النسخ متاح على السحابة':(v.healthy?'النسخة سليمة':'تنبيه · راجع النسخة الاحتياطية')+' · '+date(v.at))+' · استجابة '+Math.round(performance.now()-start)+' مللي ثانية'
+  el.classList.toggle('error',!v.local&&!v.healthy)
+ }catch{el.textContent='تعذر فحص الخدمة. تحقق من الاتصال ومن آخر نسخة.';el.classList.add('error')}
+}
+setInterval(watchHealth,120000)

@@ -321,7 +321,7 @@ export function act(db,user,b){
  if(amount===0)return
  fees[key]=next;fees['discount:'+key]=discount;fees['due:'+key]=fee
  const actor=user==='T'?db.admin||'Moustafa Fathalla':user==='A'?db.operator?.username||'المساعد':scope.lead.name
- fees['txn:'+ref]={ref,no:db.receiptNo=(db.receiptNo||0)+1,key,month:b.month,batch:batch?.id,group:batch?.name,actor,at:now,kind,amount,balance:fee-next-discount,reversal:b.op==='cancelPayment'?b.original:undefined}
+ fees['txn:'+ref]={ref,...(user==='T'&&kind==='discount'&&b.invite?{invite:b.invite}:{}),no:db.receiptNo=(db.receiptNo||0)+1,key,month:b.month,batch:batch?.id,group:batch?.name,actor,at:now,kind,amount,balance:fee-next-discount,reversal:b.op==='cancelPayment'?b.original:undefined}
  log((reduced?'خصم ':'حركة مالية ')+amount+' ج.م · '+b.month)
  }
  else if(b.op==='note'){if(scope.owner==='F')p.note=str(b.note,1500);else{p.notes??={};p.notes[scope.owner]=str(b.note,1500)};log('تحديث الملاحظات')}
@@ -371,7 +371,7 @@ export function view(db,u){
  bank:can('grade')?(db.bank||[]).filter(scope.resource):[],groups,expenses:admin?db.expenses||[]:[],inbox:inbox(db,u),contexts,context:assistant?scope.owner:undefined,billing:admin||u==='F'&&!!scope.lead.billing,accounts:admin||u==='F'&&!!scope.lead.accounts,delegated,teachers:admin?roster(db):[],levels:staff?scope.levels:[students[0].g],instructor:u==='F'?scope.lead.name:undefined,subject:staff&&!admin?scope.lead?.subject:undefined,
  members:admin?(db.assistants||[]).map(m=>({id:m.id,username:m.username,disabled:m.disabled,links:linksOf(m)})):[],facultyActive:admin&&!!db.facultyHash,hasMonitor:!staff&&((db.assistants||[]).some(x=>!x.disabled&&linksOf(x).some(l=>l.levels.includes(students[0]?.g)&&l.permissions.includes('monitor')))||!!db.assistantHash&&canMonitor(db)),isAdmin:u==='T',faculty:u==='F',teacher,assistant,admin:admin?db.admin||'Moustafa Fathalla':undefined,assistantName:assistant?db.operator?.username||db.assistantName||'assistant':undefined,tasks:assistant&&!can('grade')?[]:(db.tasks||[]).filter(match).map(safe),permissions:assistant?db.operator?.permissions||db.permissions||[]:[],assistantActive:admin&&!!db.assistantHash,students,events,
  slots:(db.slots||[]).filter(x=>match(x)&&(staff||!x.target||x.target===u)).map(safe),
- lessons:db.lessons.filter(match).map(safe),exams:assistant&&!can('grade')&&!can('monitor')?[]:db.exams.filter(match).map(e=>assistant&&!can('grade')?{...e,q:[],count:e.q.length}:staff?e:{...safe(e),q:students[0].work[e.id]?e.q.map(({key,...q})=>q):[],count:e.q.length})}
+ lessons:db.lessons.filter(match).map(safe),exams:assistant&&!can('grade')&&!can('monitor')?[]:db.exams.filter(match).map(e=>assistant&&!can('grade')?{...e,q:[],count:e.q.length}:staff?e:{...safe(e),...(e.closed&&students[0].work[e.id]?.end&&!students[0].work[e.id].pending?{missed:e.q.flatMap((q,i)=>q.options.length&&q.key!==students[0].work[e.id].answers?.[i]?[i]:[])}:{}),q:students[0].work[e.id]?e.q.map(({key,...q})=>q):[],count:e.q.length})}
 }
 function canMonitor(db){return allowed(db,'monitor')}
 

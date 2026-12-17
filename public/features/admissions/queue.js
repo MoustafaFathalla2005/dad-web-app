@@ -9,6 +9,7 @@ export function paintQueue(target,requests,db,grades){
   const teacher=db.isAdmin?db.teachers.find(t=>t.id===x.owner)?.name:db.instructor
   return `<article class="ticket"><strong>${esc(x.name)} · ${grades[x.grade]}</strong>
    <p>${esc(teacher||'معلم سابق')} · ${times[x.time]} · ${new Date(x.created).toLocaleString('ar-EG')}</p>
+   ${x.referral?'<p>دعوة · '+esc(x.referral)+'</p>':''}
    <a dir="ltr" href="tel:${esc(x.phone)}">${esc(x.phone)}</a> · <a href="https://wa.me/2${esc(x.phone)}" target="_blank" rel="noopener noreferrer">واتساب</a>
    <form class="admissionStatus"><input type="hidden" name="item" value="${esc(x.id)}"><input type="hidden" name="previous" value="${x.state}">
    <label>حالة الطلب<select name="state">${Object.entries(statuses).map(([value,label])=>'<option value="'+value+'" '+(value===x.state?'selected':'')+'>'+label+'</option>').join('')}</select></label>

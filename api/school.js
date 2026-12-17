@@ -62,7 +62,9 @@ async function gradeBatch(batch,now){
 const attempts=new Map()
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store')
- function send(data,status=200){res.statusCode=status;res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data))}
+ function send(data,status=200){
+  if(status>=500&&!local)console.error(JSON.stringify({event:'bayan_service_failure',status}))
+  res.statusCode=status;res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data))}
  try{
  
  if(!local&&env.VERCEL_ENV==='preview')return send({error:'المعاينة معزولة عن قاعدة البيانات الفعلية'},503)
@@ -263,6 +265,25 @@ export default async function handler(req,res){
  if(!await write(row.v,JSON.stringify(db)))continue
  }
  if(login){const revoked=guardian?.revoked??instructor?.revoked??member?.revoked??(u==='T'?db.adminRevoked:u==='F'?db.facultyRevoked:u==='A'?db.assistantRevoked:student?.revoked);let x=(instructor?'F:'+instructor.id:member?'A:'+member.id:u)+'.'+Math.max(Date.now()+28800000,(revoked||0)+1);cookie(x+'.'+signed(x),28800)}
+ const referralFor=id=>mac('invite:'+id).slice(0,10).toUpperCase()
+ if(b.op==='invite'&&student)return send({invite:referralFor(student.id)})
+ if(b.op!=='discount')delete b.invite
+ if(b.op==='discount'&&b.invite){
+  if(u!=='T'||!db.students.some(s=>s.id===b.id&&!s.disabled&&referralFor(s.id)===String(b.invite).toUpperCase()))return send({error:'كود الدعوة لا يطابق الطالب صاحب الخصم'},400)
+  b.invite=String(b.invite).toUpperCase()
+ }
+ if(b.op==='watch'&&u==='T')return send(local?{local:true}:await rpc('watch',{}))
+ if(b.op==='passQR'&&student){
+  const {default:qr}=await import('qrcode')
+  const exp=Date.now()+120000
+  return send({image:await qr.toDataURL('B1.'+exp+'.'+mac('attendance:'+student.id+':'+exp),{width:300,margin:4})})
+ }
+ if(b.op==='scanQR'&&manager){
+  const [prefix,exp,sign]=String(b.ticket).split('.')
+  const group=db.groups?.find(x=>x.id===b.group&&x.g===b.g&&(u==='T'||scope.resource(x)))
+  const pupil=group&&prefix==='B1'&&Number(exp)>Date.now()&&Number(exp)<=Date.now()+120000&&db.students.find(s=>!s.disabled&&s.g===b.g&&group.members.includes(s.id)&&mac('attendance:'+s.id+':'+exp)===sign)
+  return send({match:pupil?.id||null})
+ }
  if(['admissions','admissionStatus'].includes(b.op))return await teamAdmissions(b,u,scope,storeAdmissions,send)
  if(['contacts','complaint','resolve'].includes(b.op)){
   try{changeCommunity(db,u,b)}catch(e){return send({error:e.message},400)}

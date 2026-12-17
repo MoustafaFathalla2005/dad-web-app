@@ -1,8 +1,9 @@
+import {controls} from '../experience/preferences.js'
 import {esc} from '../../shared/html.js'
 export const times={flexible:'أي وقت مناسب',morning:'صباحًا',afternoon:'بعد الظهر',evening:'مساءً'}
 export function landing(brand,art,form){
  return `<main class="welcome">
- <div class="siteHead">${brand}<nav><a href="#about">حول بيان</a><button type="button" data-op="installApp">تثبيت التطبيق</button><button type="button" data-op="theme" aria-label="تبديل المظهر">المظهر</button></nav></div>
+ <div class="siteHead">${brand}<nav><a href="#about">حول بيان</a>${controls()}</nav></div>
  <div class="portal">
  <section class="pitch"><div class="pitchText"><div class="kicker">دروس اللغة العربية</div>
  <h1>من أول حرف<br>إلى آخر امتحان<span>.</span></h1>
@@ -35,6 +36,7 @@ export function booking(teachers,grades,modal){
  <label>المعلم والمادة<select required name="owner"><option value="">اختر الصف أولًا</option></select></label>
  <label>الفترة المفضلة<select name="time">${Object.entries(times).map(([key,label])=>'<option value="'+key+'">'+label+'</option>').join('')}</select></label>
  <label>اسم ولي الأمر أو المتقدّم البالغ<input required minlength="2" maxlength="55" name="firstName" autocomplete="given-name"></label>
+ <label>كود الدعوة (اختياري)<input name="referral" dir="ltr" maxlength="10" pattern="[a-fA-F0-9]{10}"></label>
  <label>موبايل للتواصل في مصر<input dir="ltr" required name="phone" autocomplete="tel" type="tel" maxlength="20" placeholder="01xxxxxxxxx"></label>
  <input hidden tabindex="-1" autocomplete="off" name="website">
  <label class="consent"><input type="checkbox" name="consent" required> أوافق على مشاركة الاسم والرقم مع الإدارة والمعلم المختار للتواصل بخصوص الحجز.</label>

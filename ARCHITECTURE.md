@@ -21,3 +21,11 @@
 Apply supabase/011_admissions.sql before deploying the admission routes. Public course listings expose only opted-in teachers and the primary teacher by default. api/_admissions.js validates requests and derives staff scope from the signed-in account. Keep request details out of school snapshots. Confirmation sets an appointment and does not enroll a student or send a message.
 
 public/features/admissions separates the public form from the staff queue. public/features/experience contains appearance, installation and progress controls. The service worker caches only public static assets. Keep API calls and private files outside the cache. Test changes with tests/admissions.js, tests/postgres.mjs and tests/journey.py.
+
+## Recovery, health and learning tools
+
+Migration 012 attaches booking rows to each new daily snapshot. Previous snapshots predate that archive. tests/restore.sql checks the latest snapshot using temporary tables and rolls back. These copies share the source database. Keep independent encrypted exports as well. The admin screen checks snapshot freshness and integrity while open. Server 5xx events log only the status.
+
+Attendance QR codes expire after two minutes. Matching a code only preselects a row in the current group. The existing roll endpoint persists the reviewed register. Invitations identify the student receiving a discretionary discount. Verify the booking and eligibility before applying the discount. No automated payouts.
+
+The family summary uses the last seven Cairo dates. Student coaching uses local text retrieval on missed questions after closure and grading. The separate adaptive practice session changes level after each answer and writes no exam grades.

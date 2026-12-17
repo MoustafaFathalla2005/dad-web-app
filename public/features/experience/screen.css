@@ -33,13 +33,13 @@
 .award{text-align:center;margin:20px 0;background:#fffcf2;color:#103f3c;border:6px double #b18c45;padding:35px 14px;overflow-wrap:anywhere}
 .award h2{font-size:34px}
 .award h1{color:#92631b}
-[data-mode=read] body,[data-mode=read] body :is(p,label,button,input,select,textarea,small,li,.paper,a){font-size:20px;line-height:1.95}
-[data-mode=read] body{background:#fbf3df}
+[data-large=true] body,[data-large=true] body :is(p,label,button,input,select,textarea,small,li,.paper,a){font-size:20px;line-height:1.95}
+
 [data-mode=dark]{color-scheme:dark}
-[data-mode=dark] body{background:#102622;color:#e1f2eb}
-[data-mode=dark] :is(.portal,.card,.guide,.helpNotes,.aboutContacts,dialog,.stat,fieldset,.ticket,.paper,.row,.bankLine,details,.familybar,table,th,td,.line,.relations,.siblings,.video){background:#193831;color:#e1f2eb;border-color:#41655c}
-[data-mode=dark] :is(h1,h2,h3,p,label,small,strong,.muted,summary,a,.brand,.helpFoot,.aboutPage a,.aboutPage summary,.benefits p,.portal #login small,.guide li p,.guide>p,.helpNotes p,.aboutContacts p){color:#dceee4}
-[data-mode=dark] :is(input,textarea,select,button:not(.primary,.reserve,.bellBtn)){background:#264a42;color:#f3faf4;border-color:#53756b}
+[data-mode=dark] body{background:#0d141e;color:#e1f2eb}
+[data-mode=dark] :is(.portal,.card,.guide,.helpNotes,.aboutContacts,dialog,.stat,fieldset,.ticket,.paper,.row,.bankLine,details,.familybar,table,th,td,.line,.relations,.siblings,.video){background:#172230;color:#e1f2eb;border-color:#344457}
+[data-mode=dark] :is(h1,h2,h3,p,label,small,strong,.muted,summary,a,.brand,.helpFoot,.aboutPage a,.aboutPage summary,.benefits p,.portal #login small,.guide li p,.guide>p,.helpNotes p,.aboutContacts p){color:#e4edf6}
+[data-mode=dark] :is(input,textarea,select,button:not(.primary,.reserve,.bellBtn)){background:#1d2d3e;color:#f3faf4;border-color:#40566d}
 [data-mode=dark] :is(.preferences,.siteHead) button{padding:6px 11px}
 [data-mode=dark] .award :is(h1,h2,p){color:#103f3c}
 [data-mode=dark] .resumeNotice :is(p,strong){color:#654412}
@@ -67,3 +67,21 @@
  .award{break-after:page;break-inside:avoid;margin:0;padding:10mm;height:165mm;display:flex;flex-direction:column;align-items:center;justify-content:center}
  .award:last-child{break-after:auto}
 }
+.qrScan{width:100%;max-height:45vh}.qrCard{width:min(100%,300px);display:block;margin:auto}
+.preferences,.siteHead nav{gap:9px}
+:is(.siteHead nav,.preferences) .toolIcon{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:#fff;border:1px solid #cbdcd6;color:#11554c;padding:0!important}
+.toolIcon svg,.modes svg,.modeNote svg{margin:0;flex:none}
+.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:18px 0}
+.modes button{display:grid;justify-items:center;gap:10px;font-size:16px;padding:15px 4px;margin:0}
+.modes button[aria-pressed=true],.toolIcon:hover{background:#d4f5ea!important;color:#104c44!important;border-color:#35917c!important;box-shadow:inset 0 0 0 1px #35917c}
+.modeNote{display:flex;gap:9px;font-size:15px;color:#47605f}
+[data-mode=dark] :is(aside,.pitch){background:linear-gradient(135deg,#18374a,#123e42)}
+[data-mode=dark] :is(.portal #login,.benefits article,.batchbar,.cols section,.card,.ticket,.aboutPage section){background:#172230;color:#e4edf6;border-color:#344457}
+[data-mode=dark] :is(.row,.line,.benefits,.pitchText){background:transparent}
+[data-mode=dark] :is(.primary,#login button.primary,aside button.active){background:#82e1cb;color:#092b2a;border-color:#82e1cb}
+[data-mode=dark] :is(.tag,.stat strong,.siteHead a,.portal #login h1,.benefits h2,.brand){color:#98ead7}
+[data-mode=dark] :is(.tag,.toolIcon){background:#203949;border-color:#395669}
+[data-mode=dark] :is(.benefits p,#login label,.modeNote,.muted,small){color:#b9cbde}
+[data-mode=dark] dialog::backdrop{background:#030910b8}
+@media(max-width:390px){.siteHead nav{gap:5px}.siteHead nav .toolIcon{width:36px;height:36px}.siteHead .brand{font-size:21px}}
+.benefits article,.weekly{border-radius:18px;padding:16px}.weekly{border:1px solid #648b8b;margin:12px 0}html[data-mode=dark] .siteHead nav .toolIcon{background:#203949;color:#c0efe8;border-color:#395669}
