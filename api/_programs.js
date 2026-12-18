@@ -38,29 +38,43 @@ function fixedItems(db,now){
  }
  return fixed
 }
-function freeze(db){
+export function freeze(db){
  db.trainingFixed=fixedItems(db,currentMonth())
 }
 export function totals(c,db={},fixed=fixedItems(db,currentMonth())){
  const done=c.sessions.filter(s=>s.done)
  const minutes=sum(done,s=>s.minutes)
  const months={}
- const line=m=>months[m]??={month:m,minutes:0,fixed:0,share:0,income:0,work:0}
+ const line=m=>months[m]??={month:m,minutes:0,fixed:0,share:0,income:0,work:0,cost:0,paid:0,bonus:0,deduction:0,advance:0}
  for(const s of done){
   const bucket=line(s.when.slice(0,7))
   bucket.minutes+=s.minutes;bucket.work+=s.wage
  }
  for(const l of c.ledger)if(l.student)line(l.at.slice(0,7)).income+=l.amount
  for(const x of Object.values(fixed))if(x.course===c.id)line(x.month).fixed+=x.amount
+ for(const l of c.ledger)if(!l.student&&!l.payout)line(l.at.slice(0,7)).cost+=l.amount
+ for(const x of db.payChanges||[])if(x.unit==='تدريب'&&x.id===c.id){
+  const bucket=line(x.month)
+  bucket[x.kind]+=x.amount
+  if(x.kind==='advance')bucket.paid+=x.amount
+ }
  for(const row of Object.values(months)){
   row.share=commission(agreement(db,c,row.month),row.income)
-  row.wages=row.work+row.fixed+row.share
+  row.wages=row.work+row.fixed+row.share+row.bonus-row.deduction
  }
  const wages=sum(Object.values(months),x=>x.wages)
  const balances=c.members.map(id=>({id,due:c.mode==='package'?c.price:sum(done,s=>s.present.includes(id)?c.price:0),paid:sum(c.ledger.filter(l=>l.student===id),l=>l.amount)}))
  const paid=sum(balances,b=>b.paid),due=sum(balances,b=>b.due)
  const cost=sum(c.ledger.filter(l=>!l.student&&!l.payout),l=>l.amount)
- const disbursed=sum(c.ledger.filter(l=>l.payout),l=>l.amount)
+ const disbursed=sum(c.ledger.filter(l=>l.payout),l=>l.amount)+sum(Object.values(months),x=>x.advance)
+ for(const payment of c.ledger.filter(l=>l.payout)){
+  if(payment.parts){for(const part of payment.parts)line(part.month).paid+=part.amount;continue}
+  let left=payment.amount
+  for(const m of Object.keys(months).sort()){
+   const item=months[m],take=Math.min(left,Math.max(0,item.wages-item.paid))
+   item.paid+=take;left-=take
+  }
+ }
  return {months:Object.values(months).sort((a,b)=>b.month.localeCompare(a.month)),minutes,wages,disbursed,remaining:wages-disbursed,paid,due,cost,net:paid-cost-wages,balances}
 }
 export function overview(db,id){
@@ -174,8 +188,17 @@ export async function programs(db,id,b,io){
   const value=amount(b.amount),ref=text(b.ref,50)
   check(!c.ledger.some(l=>l.payout&&l.ref===ref),'هذه الدفعة مسجّلة بالفعل')
   check(value>0&&value<=totals(c,db).remaining,'راجع المتبقي للمعلم')
+  const parts=[]
+  let left=value
+  for(const x of totals(c,db).months.reverse()){
+   if(db.closedMonths?.[x.month])continue
+   const amount=Math.min(left,Math.max(0,x.wages-x.paid))
+   if(amount)parts.push({month:x.month,amount})
+   left-=amount
+  }
+  check(!left,'جزء من المستحقات في شهر مقفل. راجع الإدارة')
   if(db.trainingPlans)freeze(db)
-  c.ledger.push({id:uid(),payout:true,ref,amount:value,note:text(b.note),at:day()})
+  c.ledger.push({id:uid(),payout:true,parts,ref,amount:value,note:text(b.note),at:day()})
  }else if(act==='entry'){
   check(admin&&(!b.student||c.members.includes(b.student)))
   const value=amount(b.amount)

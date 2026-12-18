@@ -7,6 +7,7 @@ import {admissionsPanel,paintQueue,updateBadge} from './features/admissions/queu
 import {activatePreferences,preferenceBar,chooseMode,applyMode,installApp} from './features/experience/preferences.js'
 import {progressCard,certificatePicker,certificateSheets} from './features/experience/progress.js'
 import {forgetRoute,rememberRoute,readRoute} from './features/help/reload.js'
+import {financePanel} from './finance.js'
 import {historyPanel,payrollPanel} from './payroll.js'
 import {mountPrograms} from './programs.js'
 let programRoute=''
@@ -246,7 +247,14 @@ function renderPage(){
  if(t&&page===0)content=`<div class="hero">${art}<div><p>${new Date().toLocaleDateString('ar-EG',{dateStyle:'full',timeZone:'Africa/Cairo'})}</p><h1>${db.teacher?'أهلًا، '+(db.isAdmin?esc(db.admin):esc(db.instructor)):'لوحة المساعد'}</h1><p>${grades[g]} · ${esc(db.subject||'منصة بيان')}</p>${btn('جدول اليوم','nav',8)}</div></div>
  <div class="grid">${stat(1,t?'طلاب الصف':'أيام الحضور',t?a.length:Object.values(p.days).filter(v=>v==='حاضر').length)}${stat(2,t?'حضور اليوم':'أيام الغياب',t?present+' / '+a.length:Object.values(p.days).filter(v=>v==='غائب').length)}${can('grade')?stat(3,'الامتحانات',exams().length):stat(2,'المواعيد',db.slots.filter(x=>x.g===g).length)}${can('pay')?stat(5,'المحصّل · '+month,total+' ج'):stat(4,'الدروس',lessons().length)}</div>
  <div class="cols">${activityFeed(events)}<div>${can('grade')?card('الامتحانات الأخيرة',examList(exams().slice(0,3))):''}${card('آخر الدروس',list(lessons().slice(0,3),l=>row(esc(l.title),btn('قراءة','nav',l.review?7:4))))}</div></div>`
- if(db.isAdmin&&page===0)content=card('إعداد المنصة',row('المعلمون · '+db.teachers.filter(x=>x.active).length,btn('إدارة المعلمين','nav',14))+row('المساعدون · '+(db.members||[]).filter(m=>!m.disabled).length,btn('إدارة المساعدين','nav',9))+row('المحتوى الدراسي',btn('ملخص الصف','summary')))+content
+ if(db.isAdmin&&page===0){
+  const tile=(i,title,detail,op,id)=>'<button type="button" data-op="'+op+'" data-id="'+id+'"><span>'+icon(i)+'</span><div><b>'+title+'</b><small>'+esc(detail)+'</small></div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>'
+  const shortcuts='<section class="setupPanel"><h2>إعداد المنصة</h2><div>'+
+   tile(1,'إدارة المعلمين','الحسابات النشطة · '+db.teachers.filter(x=>x.active).length,'nav',14)+
+   tile(3,'إدارة المساعدين','الحسابات النشطة · '+(db.members||[]).filter(m=>!m.disabled).length,'nav',9)+
+   tile(4,'ملخص الصف',grades[g],'summary','')+'</div></section>'
+  content=content.replace('<div class="cols">',shortcuts+'<div class="cols">')
+ }
  if(page===1)content=card('طلاب الصف · '+a.length+' / 50',(db.teacher&&!batchId?primary('＋ إنشاء حساب طالب','account')+btn('إضافة أسماء دفعة واحدة','add'):'')+'<input aria-label="بحث" id="search" placeholder="ابحث باسم الطالب">'+list(a,s=>row(esc(s.name)+'<br><small>'+(db.assistant||db.faculty&&!db.accounts?'':esc(s.username||'لم يصدر حساب'))+(s.disabled?' · موقوف':'')+'</small>',tag(s.days?.[dayKey(day())]||'لم يسجل')+btn('ملف الطالب','profile',s.id))))
  if(page===1&&(db.faculty||db.assistant))content+=linksPanel()
  if(page===16)content=guardianAdmin()
@@ -421,6 +429,7 @@ document.onclick=async ev=>{
   publicInfo=db.contacts=result.contacts
   dlg.close();render();notify('تم حفظ هوية المنصة')
  });break
+ case 'finance':if(db.isAdmin&&!demo)await financePanel(month,call,modal);break
  case 'schoolPayroll':if(db.isAdmin&&!demo)await payrollPanel(month,call,modal);break
  case 'hideHistory':localStorage.setItem('bayan.hideHistory','1');render();break
  case 'showHistory':localStorage.removeItem('bayan.hideHistory');render();break
@@ -697,7 +706,7 @@ function levelBoxes(limit,selected){
  return '<div class="levelBoxes">'+limit.map(i=>'<label><input type="checkbox" name="levels" value="'+i+'" '+(selected.includes(i)?'checked':'')+'>'+grades[i]+'</label>').join('')+'</div>'
 }
 function teacherList(){
- return card('فريق التدريس',primary('＋ إضافة معلم','instructor')+(!demo?btn('حسابات المعلمين الشهرية','schoolPayroll'):'')+'<p>لكل معلم حساب ومادة وصفوف محددة. لكل صف قائمة طلاب وحضور وشهرية مشتركة بين المواد. تظل الدروس والامتحانات والواجبات خاصة بكل معلم.</p>'+list(db.teachers,x=>row('<b>'+esc(x.name)+'</b> · '+esc(x.subject)+'<br><small>'+esc(x.username)+' · '+x.levels.length+' صفوف</small>',tag(x.active?'نشط':'غير نشط')+btn('إدارة المعلم','instructor',x.id))))
+ return card('فريق التدريس',primary('＋ إضافة معلم','instructor')+(!demo?primary('المركز المالي','finance')+btn('حسابات المعلمين الشهرية','schoolPayroll'):'')+'<p>لكل معلم حساب ومادة وصفوف محددة. لكل صف قائمة طلاب وحضور وشهرية مشتركة بين المواد. تظل الدروس والامتحانات والواجبات خاصة بكل معلم.</p>'+list(db.teachers,x=>row('<b>'+esc(x.name)+'</b> · '+esc(x.subject)+'<br><small>'+esc(x.username)+' · '+x.levels.length+' صفوف</small>',tag(x.active?'نشط':'غير نشط')+btn('إدارة المعلم','instructor',x.id))))
 }
 function teacherForm(id){
  const x=db.teachers.find(t=>t.id===id)
@@ -1097,7 +1106,7 @@ function ledger(){
  const c=batchNow(),people=db.students.filter(s=>s.g===g&&(!c||c.members.includes(s.id)||s.fees?.['due:'+c.id+':'+month]!==undefined))
  const sums=people.map(s=>balance(s)).reduce((a,x)=>({paid:a.paid+x.paid,left:a.left+x.left,cut:a.cut+x.cut}),{paid:0,left:0,cut:0})
  const costs=c&&db.isAdmin?db.expenses.filter(x=>x.batch===c.id&&x.month===month).reduce((sum,x)=>sum+x.amount,0):0
- const report=db.isAdmin?(c?row('مصروفات المجموعة',money(costs))+row('قبل الأجور والمصروفات العامة',money(sums.paid-costs)):'')+btn('تقرير المنصة والمصروفات','statement')+(!demo?primary('حسابات المعلمين الشهرية','schoolPayroll'):''):''
+ const report=db.isAdmin?(c?row('مصروفات المجموعة',money(costs))+row('قبل الأجور والمصروفات العامة',money(sums.paid-costs)):'')+btn('تقرير المنصة والمصروفات','statement')+(!demo?primary('المركز المالي','finance')+btn('حسابات المعلمين الشهرية','schoolPayroll'):''):''
  return card('شهرية '+esc(c?.name||grades[g]),'<label>شهر الاستحقاق<input id="month" type="month" value="'+month+'"></label>'+
  '<p>حساب الصف العام مستقل عن حسابات المجموعات. سجّل الاشتراك في مكان واحد فقط. أدخل قيمة الدفعة الجديدة عند التحصيل.</p>'+
  '<div class="ledgerstats">'+[['المحصّل',sums.paid],['المتبقي',sums.left],['الخصومات',sums.cut]].map(([k,v])=>'<div>'+k+'<strong>'+money(v)+'</strong></div>').join('')+'</div>'+report+
@@ -1365,7 +1374,7 @@ async function watchHealth(){
  const start=performance.now()
  try{
   const v=await call({op:'watch'})
-  el.textContent=(v.local?'قاعدة محلية · فحص النسخ متاح على السحابة':(v.healthy?'النسخة سليمة':'تنبيه · راجع النسخة الاحتياطية')+' · '+date(v.at))+' · استجابة '+Math.round(performance.now()-start)+' مللي ثانية'
+  el.textContent=(v.local?'قاعدة محلية · فحص النسخ متاح على السحابة':(v.healthy?'النسخة سليمة':'تنبيه · راجع النسخة الاحتياطية')+' · '+date(v.at))+(v.tested?' · استعادة تجريبية '+(v.drill?'ناجحة':'فشلت')+' · '+date(v.tested):'')+' · استجابة '+Math.round(performance.now()-start)+' مللي ثانية'
   el.classList.toggle('error',!v.local&&!v.healthy)
  }catch{el.textContent='تعذر فحص الخدمة. تحقق من الاتصال ومن آخر نسخة.';el.classList.add('error')}
 }

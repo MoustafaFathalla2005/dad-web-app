@@ -415,7 +415,8 @@ function notices(db,u){
   if(!x.seq)continue
   const k=x.kind, student=students?.get(x.s)
   let show=false
-  if(u==='T')show=x.role!=='T'&&['complaint','guardian','linkFamily','approveFamily','denyFamily','account','add','edit','assign','askPause','close','lesson','task','exam'].includes(k)
+  if(k==='financeDue'&&u!=='T')continue
+  if(u==='T')show=k==='financeDue'||x.role!=='T'&&['complaint','guardian','linkFamily','approveFamily','denyFamily','account','add','edit','assign','askPause','close','lesson','task','exam'].includes(k)
   else if(u==='F'){
    show=k==='instructor'?x.member===scope.owner:
     scope.resource(x)&&x.role!=='F'&&!['guardian','assistant','assign','start','code'].includes(k)&&(!['pay','discount','installment','cancelPayment','expense','reverseExpense'].includes(k)||!['expense','reverseExpense'].includes(k)&&scope.lead.billing)

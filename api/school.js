@@ -1,3 +1,4 @@
+import {finance,track,reminders} from './_finance.js'
 import {payroll} from './_payroll.js'
 import {programs,overview} from './_programs.js'
 import {preparePart,verifyFile} from './_books.js'
@@ -224,10 +225,17 @@ export default async function handler(req,res){
   }
   if(b.op!=='program')return send({error:'حساب مخصص للدورات فقط'},403)
  }
+ if(b.op==='finance'){
+  if(u!=='T')return send({error:'للأدمن فقط'},403)
+  let result
+  try{result=finance(db,u,b)}catch(e){return send({error:/^[ء-ي]/.test(e.message)?e.message:'تعذّرت مراجعة البيانات'},400)}
+  if(b.action!=='dashboard'&&!await write(row.v,JSON.stringify(db)))continue
+  return send(result)
+ }
  if(b.op==='payroll'){
   if(u!=='T')return send({error:'للأدمن فقط'},403)
   let report
-  try{report=payroll(db,u,b)}catch(e){return send({error:/^[ء-ي]/.test(e.message)?e.message:'راجع البيانات'},400)}
+  try{track(db,u,b);report=payroll(db,u,b)}catch(e){return send({error:/^[ء-ي]/.test(e.message)?e.message:'راجع البيانات'},400)}
   if(b.action!=='report'&&!await write(row.v,JSON.stringify(db)))continue
   return send(report)
  }
@@ -238,7 +246,7 @@ export default async function handler(req,res){
    store:(id,data)=>local?local.prepare('insert into files values(?,?)').run(id,data):rpc('file_add',{file_id:id,file_data:data}),
    read:id=>local?local.prepare('select data from files where id=?').get(id)?.data:rpc('file_read',{file_id:id})}
   let result
-  try{result=await programs(db,actor,b,io)}catch(e){return send({error:/^[ء-ي]/.test(e.message)?e.message:'راجع البيانات المدخلة'},400)}
+  try{track(db,actor,b);result=await programs(db,actor,b,io)}catch(e){return send({error:/^[ء-ي]/.test(e.message)?e.message:'راجع البيانات المدخلة'},400)}
   if(result.part)return send(result.part)
   if(b.action==='file')return send({data:result.data})
   if(!result.read&&!await write(row.v,JSON.stringify(db)))continue
@@ -310,6 +318,9 @@ export default async function handler(req,res){
  if(!await write(row.v,JSON.stringify(db)))continue
  return send({ok:true})
  }
+ if(u==='T'&&['state','inbox'].includes(b.op)&&reminders(db)){
+  if(!await write(row.v,JSON.stringify(db)))continue
+ }
  if(['inbox','seen','readOne','unreadOne','dismissNotice'].includes(b.op)){
  if(b.op!=='inbox'){
  try{if(b.op==='dismissNotice')dismissNotice(db,u,b.seq);else markSeen(db,u,b.seq,b.op==='unreadOne'?'unread':b.op==='readOne')}catch{return send({error:'حدّث الإشعارات'},400)}
@@ -349,6 +360,7 @@ export default async function handler(req,res){
  return send({login:true,recovery})
  }
  if(login&&u==='T'){
+ reminders(db)
  auditAdmin(db,'تسجيل دخول',req)
  if(!await write(row.v,JSON.stringify(db)))continue
  }
@@ -509,6 +521,7 @@ export default async function handler(req,res){
  const previous=attempt?.draft??null
  try{
  if(b.op==='code'){b.hash=await issue()}
+ track(db,u,b)
  act(db,u,b)
  if(b.op==='account'||b.op==='code'){
  const owner=b.op==='account'?db.students.at(-1):db.students.find(s=>s.id===b.id)

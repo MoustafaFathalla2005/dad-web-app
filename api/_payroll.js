@@ -44,12 +44,16 @@ export function payroll(db,user,b){
  const build=t=>{
   const work=data.work.filter(w=>w.teacher===t.id),payments=data.payments.filter(p=>p.teacher===t.id)
   const entries=lines.filter(x=>(x.owner||data.allocation[x.id])===t.id)
-  const minutes=sum(work,'minutes'),paid=sum(payments,'amount'),income=sum(entries,'income'),cost=sum(entries,'cost')
+  const changes=(db.payChanges||[]).filter(x=>x.month===month&&x.unit==='صفوف'&&x.id===t.id)
+  const change=k=>sum(changes.filter(x=>x.kind===k),'amount')
+  const bonus=change('bonus'),deduction=change('deduction'),advance=change('advance')
+  const minutes=sum(work,'minutes'),paid=sum(payments,'amount')+advance,income=sum(entries,'income'),cost=sum(entries,'cost')
   const plan=rate(t.id),fixed=basePay(plan),share=commission(plan,income)
-  const wages=sum(work,'wage')+fixed+share
-  return {id:t.id,name:t.name,subject:t.subject,plan,locked:!!(payments.length||work.length||month<currentMonth()&&plan),fixed,share,rate:plan?.rate??null,minutes,wages,paid,left:wages-paid,income,cost,net:income-cost-wages,work,payments,slots:available.filter(s=>(s.owner||'F')===t.id).map(s=>({id:s.id,title:s.title,when:s.when,duration:s.duration}))}
+  const wages=sum(work,'wage')+fixed+share+bonus-deduction
+  return {id:t.id,name:t.name,subject:t.subject,bonus,deduction,advance,plan,locked:!!(changes.length||db.closedMonths?.[month]||payments.length||work.length||month<currentMonth()&&plan),fixed,share,rate:plan?.rate??null,minutes,wages,paid,left:wages-paid,income,cost,net:income-cost-wages,work,payments,slots:available.filter(s=>(s.owner||'F')===t.id).map(s=>({id:s.id,title:s.title,when:s.when,duration:s.duration}))}
  }
  if(action!=='report'){
+  check(!db.closedMonths?.[month],'الشهر مقفل')
   const t=teachers.find(t=>t.id===teacher)
   check(t||action==='allocate'&&teacher==='','اختر المعلم')
   if(action==='allocate'){
@@ -96,5 +100,5 @@ export function payroll(db,user,b){
  const rows=teachers.map(build)
  const pool=lines.filter(x=>!x.owner).map(x=>({...x,teacher:data.allocation[x.id]||''}))
  const income=sum(lines,'income'),cost=sum(lines,'cost'),wages=sum(rows,'wages')
- return {rows,pool,month,income,cost,wages,net:income-cost-wages,unassigned:pool.filter(x=>!x.teacher).length}
+ return {closed:!!db.closedMonths?.[month],rows,pool,month,income,cost,wages,net:income-cost-wages,unassigned:pool.filter(x=>!x.teacher).length}
 }

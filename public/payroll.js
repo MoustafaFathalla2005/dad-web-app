@@ -9,7 +9,7 @@ function teacherPanel(t){
  const disabled=t.rate===null
  const lessons=t.slots.map(x=>form('approve','<input type="hidden" name="slot" value="'+esc(x.id)+'"><span>'+esc(x.title)+' · '+esc(x.when.replace('T',' '))+' · '+x.duration+' د</span>','اعتماد التنفيذ')).join('')
  return '<details class="teacherPay" data-id="'+esc(t.id)+'"><summary>'+esc(t.name)+' · '+esc(t.subject)+'<small>متبقي '+money(t.left)+'</small></summary>'+
- stats([['الساعات',hours(t.minutes)],['المحصّل',money(t.income)],['الأجر المستحق',money(t.wages)],['المدفوع للمعلم',money(t.paid)],['المتبقي',money(t.left)],['المصروفات',money(t.cost)],['الصافي',money(t.net)]])+
+ stats([['الساعات',hours(t.minutes)],['المحصّل',money(t.income)],['مكافآت',money(t.bonus)],['خصومات',money(t.deduction)],['سلف',money(t.advance)],['الأجر المستحق',money(t.wages)],['المدفوع للمعلم',money(t.paid)],['المتبقي',money(t.left)],['المصروفات',money(t.cost)],['الصافي',money(t.net)]])+
  '<p><b>'+describe(t.plan)+'</b> · ثابت '+money(t.fixed)+' · عمولة '+money(t.share)+'</p>'+
  (t.locked?'<p>الاتفاق محفوظ. اختر شهرًا جديدًا من أعلى التقرير لتغييره.</p>':form('rate',fields(t.plan),'حفظ الأجر'))+
  '<small>يسري الاتفاق من الشهر المختار حتى تغييره. الراتب مرة واحدة للصفوف، والعمولة على المحصّل الموزّع للمعلم قبل المصروفات.</small>'+
@@ -32,6 +32,7 @@ export async function payrollPanel(month,call,modal){
   '<small>الصافي = المحصّل عن الشهر − أجور الحصص المعتمدة − المصروفات. تُنسب المجموعات لمعلمها تلقائيًا. الأرقام أولية حتى اعتماد كل الساعات وتوزيع المبالغ العامة.</small>'+
   (pool?'<details><summary>توزيع المبالغ العامة · '+d.unassigned+' غير موزّع</summary>'+form('allocate',pool+'<label>انقل المحدد إلى<select name="teacher"><option value="">غير موزّع</option>'+d.rows.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join('')+'</select></label>','حفظ التوزيع')+'</details>':'')+
   d.rows.map(teacherPanel).join('')+'<p role="status"></p>'
+  if(d.closed){root.insertAdjacentHTML('afterbegin','<p>الشهر مقفل من المركز المالي</p>');root.querySelectorAll('form').forEach(f=>f.remove())}
   wireContracts(root)
   const opened=[...root.querySelectorAll('[data-id]')].find(x=>x.dataset.id===teacher)
   if(opened)opened.open=true
