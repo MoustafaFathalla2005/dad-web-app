@@ -582,3 +582,11 @@ function familyAccess(db,u,scope){
  })
  return {linkable:ids,requests}
 }
+export function riskSignals(report){
+ const reasons=[]
+ const scores=report.attempts.filter(a=>!a.pending&&a.total).slice(0,3)
+ if(scores.length>=2&&scores.reduce((s,a)=>s+a.score/a.total,0)/scores.length<0.5)reasons.push('متوسط آخر الاختبارات أقل من ٥٠٪')
+ if(report.days.slice(0,5).filter(d=>d.status==='غائب').length>=2)reasons.push('غياب مرتين أو أكثر من آخر ٥ حصص')
+ if(report.tasks.filter(t=>t.deadline&&t.deadline<Date.now()).slice(0,5).filter(t=>!t.submitted).length>=2)reasons.push('واجبان متأخران على الأقل من آخر ٥ واجبات')
+ return reasons
+}

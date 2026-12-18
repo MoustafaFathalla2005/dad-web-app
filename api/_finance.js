@@ -1,7 +1,7 @@
 import {day,check,learningReport,roster} from '../public/core.js'
 import {payroll} from './_payroll.js'
 import {overview,freeze} from './_programs.js'
-import {forecast,riskSignals} from './_insights.js'
+import {forecast,riskSignals,evaluateForecast} from './_insights.js'
 
 const sum=(xs,k)=>xs.reduce((s,x)=>s+(x[k]||0),0)
 const ym=()=>day().slice(0,7)
@@ -106,5 +106,5 @@ export function finance(db,user,b){
  const closed=db.closedMonths?.[month]
  const history=Object.entries(db.closedMonths||{}).filter(([m])=>m<ym()).sort(([a],[b])=>a.localeCompare(b)).map(([month,x])=>({month,value:x.snapshot.income}))
  const risks=db.students.filter(s=>!s.disabled).map(s=>({name:s.name,reasons:riskSignals(learningReport(db,s))})).filter(s=>s.reasons.length)
- return {...(closed?.snapshot||report(db,month)),month,closed:closed?.at||null,log:(db.financeLog||[]).filter(x=>x.month===month),settings:settings(db),prediction:forecast(history,ym()),check:closed?.predicted,risks}
+ return {...(closed?.snapshot||report(db,month)),month,closed:closed?.at||null,log:(db.financeLog||[]).filter(x=>x.month===month),settings:settings(db),evaluation:evaluateForecast(history,ym()),prediction:forecast(history,ym()),check:closed?.predicted,risks}
 }

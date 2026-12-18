@@ -14,13 +14,16 @@ function assistant(d){
  if(deficit.length)tips.push('راجع التحصيل في '+deficit.length+' حسابات تتجاوز فيها الأجور والمصروفات الإيراد المسجّل.')
  if(d.risks.length)tips.push('راجع مؤشرات '+d.risks.length+' من الطلاب قبل التواصل معهم.')
  const ai=d.prediction
- if(ai.estimate!=null)tips.push('التقدير لشهر '+ai.month+' هو '+cash(ai.estimate)+'، بمتوسط خطأ تاريخي '+cash(ai.error)+'.')
+ if(ai.estimate!=null)tips.push('التقدير لشهر '+ai.month+' هو '+cash(ai.estimate)+'.')
+ if(d.evaluation?.review)tips.push('تقدير آخر شهر كان أدق في المتوسط. راجع تغيّر التحصيل قبل الاعتماد على التوقع.')
  if(!tips.length)tips.push('لا توجد تنبيهات من الأرقام المتاحة حاليًا. راجع الحصص المنفّذة قبل الإقفال.')
  return '<section class="noPaper insightBox"><h3>مساعد بيان</h3><ul>'+tips.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul></section>'
 }
 function dashboard(d){
  const ai=d.prediction
- const forecast=ai.estimate===undefined?'يلزم إقفال ٦ شهور متتالية قبل الشهر الحالي. المتاح '+ai.samples+' من ٦.':'المتوقع '+cash(ai.estimate)+' · متوسط الخطأ في اختبار الأشهر السابقة '+cash(ai.error)+' · '+ai.method+' · '+ai.samples+' أشهر'
+ const ev=d.evaluation
+ const accuracy=ev?.count?'اختبار رجعي على '+ev.count+' من الأشهر المقفلة. متوسط الخطأ المطلق للتوقع '+cash(ev.error)+'، وباستخدام آخر شهر فقط '+cash(ev.baseline)+'. الأقل أدق.'+(ev.count<3?' العينة صغيرة للحكم.':''):'يلزم ٧ أشهر متتالية مقفلة على الأقل لاختبار التوقع على شهر لم يدخل في اختياره.'
+ const forecast=ai.estimate===undefined?'يلزم إقفال ٦ شهور متتالية قبل الشهر الحالي. المتاح '+ai.samples+' من ٦.':'المتوقع '+cash(ai.estimate)+' · متوسط الخطأ أثناء اختيار النموذج '+cash(ai.error)+' · '+ai.method+' · '+ai.samples+' أشهر'
  const rows=d.rows.map(x=>'<article><h3>'+esc(x.name)+' · '+x.unit+' · '+esc(x.subject)+'</h3><small>'+Math.floor(x.minutes/60)+' س و'+x.minutes%60+' د · مكافآت '+cash(x.bonus)+' · خصومات '+cash(x.deduction)+' · سلف '+cash(x.advance)+'</small><div class="payStats">'+stat('المحصّل',x.income)+stat('المصروفات',x.cost)+stat('مستحق',x.wages)+stat('المدفوع',x.paid)+stat('المتبقي',x.left)+stat('الصافي',x.net)+'</div></article>').join('')
  const options=d.rows.map((x,i)=>'<option value="'+i+'">'+esc(x.name)+' · '+x.unit+' · '+esc(x.subject)+'</option>').join('')
  const days=(k,title)=>'<label>'+title+'<input name="'+k+'" type="number" required min="1" max="28" value="'+d.settings[k]+'"></label>'
@@ -33,7 +36,7 @@ function dashboard(d){
  '<details><summary>'+(d.closed?'إعادة فتح الشهر':'إقفال الشهر')+'</summary><p>الإقفال يمنع تسجيل الحركات المالية في الشهر المحدد. راجع الأرصدة والدفعات قبل التأكيد.</p>'+form(d.closed?'reopen':'close',input('note','السبب'),d.closed?'تأكيد إعادة الفتح':'تأكيد الإقفال')+'</details>'+
  '<details><summary>سجل التعديلات المالية · '+d.log.length+'</summary>'+d.log.map(l=>'<p><b>'+esc(l.action)+' · '+esc(l.subject)+'</b> '+(l.amount==null?'':cash(l.amount))+'<br>'+esc(l.note)+'<br><small>'+esc(l.actor)+' · '+stamp(l.at)+'</small></p>').join('')+'</details>'+
  '<details><summary>تنبيهات الأدمن الشهرية</summary><small>تظهر في الجرس عند فتح المنصة أو تحديث الإشعارات من يوم الاستحقاق. اختر من ١ إلى ٢٨.</small>'+form('schedule',days('collection','يوم التحصيل')+days('salary','يوم صرف الأجور'),'حفظ المواعيد')+'</details>'+
- '<details><summary>توقع التحصيل · '+ai.month+'</summary><p>'+forecast+'</p><small>تقدير فقط. نختار الأقل خطأ بين نموذج الاتجاه وآخر تحصيل فعلي. '+ai.version+'</small></details>'+
+ '<details><summary>توقع التحصيل · '+ai.month+'</summary><p>'+forecast+'</p><p data-evaluation>'+accuracy+'</p><small>تقدير فقط. نختار الأقل خطأ بين نموذج الاتجاه وآخر تحصيل فعلي. '+ai.version+'</small></details>'+
  (d.check?.estimate!=null?'<p>اختبار تقدير الشهر المقفل · التقدير '+cash(d.check.estimate)+' · الفارق الفعلي '+cash(Math.abs(d.income-d.check.estimate))+' · '+esc(d.check.version)+'</p>':'')+
   '<details><summary>طلاب يحتاجون متابعة الآن · '+d.risks.length+'</summary><small>مؤشرات للمراجعة فقط مبنية على الغياب والواجبات والدرجات.</small>'+d.risks.map(s=>'<p><b>'+esc(s.name)+'</b> · '+esc(s.reasons.join('، '))+'</p>').join('')+'</details></div>'+
  '<h2>كشف مستحقات المعلمين</h2>'+rows

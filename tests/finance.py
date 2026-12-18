@@ -52,6 +52,11 @@ with tempfile.TemporaryDirectory() as td:
     tab.wait_for_timeout(250)
    login('T','Moustafa Fathalla',pw)
    tab.wait_for_selector('.setupPanel')
+   goto('17')
+   tab.click('[data-followup] summary')
+   assert tab.locator('[data-followup][open]').count()==1
+   goto('0')
+   tab.wait_for_selector('.setupPanel')
    for width in [360,1280]:
     tab.set_viewport_size(dict(width=width,height=920))
     tab.evaluate("document.fonts.ready")
@@ -63,6 +68,7 @@ with tempfile.TemporaryDirectory() as td:
    tab.locator('.setupPanel button').first.click()
    tab.click('[data-op=finance]')
    tab.wait_for_selector('.financePanel')
+   assert tab.locator('[data-evaluation]').count()==1
    tab.on('dialog',lambda d:d.accept())
    def action(k):
     form=tab.locator('[data-ledger='+k+']')

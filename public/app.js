@@ -20,7 +20,7 @@ import {esc} from './shared/html.js'
 import {contactStrip,contactForm,transferInfo,complaintsPage} from './features/community/panel.js'
 import {questionStats,order,answersOf,pendingDraft} from './features/exams/attempt.js'
 import {studyIndex,excerpts} from './features/study/search.js'
-import {learningReport,insights,finishDue,permissions,allowed,act,view,day,empty,grades} from './core.js'
+import {riskSignals,learningReport,insights,finishDue,permissions,allowed,act,view,day,empty,grades} from './core.js'
 const $=s=>document.querySelector(s),app=$('#app'),dlg=$('dialog')
 const date=x=>new Date(x).toLocaleString('ar-EG',{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Cairo'})
 let db,g=6,page=0,month=day().slice(0,7),dt=day(),demo,user,profile,exam,timer
@@ -1205,8 +1205,14 @@ function progressReport(id){
 }
 function reportPage(){
  if(!staff())return practicePlan(pupils()[0])+reportCards({...learningReport(db,pupils()[0]),charges:[]})
- return card('متابعة '+grades[g],list(pupils(),s=>{
- const i=insights(learningReport(db,s))
+ const entries=pupils().map(s=>{
+  const report=learningReport(db,s)
+  return {s,i:insights(report),reasons:riskSignals(report)}
+ })
+ const priority=entries.filter(x=>x.reasons.length).sort((a,b)=>b.reasons.length-a.reasons.length)
+ const focus='<details data-followup><summary>أولوية المتابعة · '+priority.length+'</summary>'+
+  (priority.length?list(priority,({s,reasons})=>row('<b>'+esc(s.name)+'</b><br>'+reasons.map(esc).join('<br>'),btn('راجع التقرير','progress',s.id))):'<p>لا توجد مؤشرات متكررة في البيانات المتاحة لهذا الصف.</p>')+'</details>'
+ return card('متابعة '+grades[g],focus+list(entries,({s,i})=>{
  return row('<b>'+esc(s.name)+'</b><br>متوسط الدرجات · '+(i.mean===null?'—':i.mean+'٪')+' · واجبات متأخرة '+i.missed+' · غياب '+i.absent,btn('التقرير','progress',s.id))
  }))
 }

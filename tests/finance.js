@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {empty,day,inbox} from '../public/core.js'
 import {finance,track,reminders} from '../api/_finance.js'
-import {forecast,riskSignals} from '../api/_insights.js'
+import {forecast,riskSignals,evaluateForecast} from '../api/_insights.js'
 import {payroll} from '../api/_payroll.js'
 import {programs} from '../api/_programs.js'
 test('locked finance period, settlement, training, audit and reminders',async()=>{
@@ -33,4 +33,15 @@ test('revenue estimates need consecutive months and compare historical errors',(
  assert(!forecast(a.slice(1),'2026-07').estimate)
  assert(forecast(a,'2026-07').estimate>2000)
  assert.equal(riskSignals({tasks:[],attempts:[],days:[{status:'غائب'},{status:'غائب'}]}).length,1)
+})
+test('forecast audit isolates holdouts, detects a plateau and respects gaps',()=>{
+ const rows=Array.from({length:10},(_,i)=>({month:'2026-'+String(i+1).padStart(2,'0'),value:Math.min(i,5)*100}))
+ assert.equal(evaluateForecast(rows,'2026-07').count,0)
+ const audit=evaluateForecast(rows,'2026-10')
+ assert.equal(audit.count,3)
+ assert.equal(audit.baseline,0)
+ assert.equal(audit.review,true)
+ rows[9].value=999999
+ assert.deepEqual(evaluateForecast(rows.reverse(),'2026-10'),audit)
+ assert.equal(evaluateForecast(rows.filter(x=>x.month!=='2026-08'),'2026-10').count,0)
 })
