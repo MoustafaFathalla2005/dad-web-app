@@ -42,3 +42,17 @@ test('Arabic lesson ranking, changes in spelling, unrelated queries and extracti
  for(let i=0;i<120;i++){const begin=performance.now();big(queries[i%queries.length].q);times.push(performance.now()-begin)}
  console.log('600 entries 120 searches p95 ms',times.sort((a,b)=>a-b)[113].toFixed(3))
 })
+import {reviewPriorities} from '../public/core.js'
+test('personal review ranks recent gaps, respects access and retires improved lessons',()=>{
+ const exams=['a','b','c','d','e'].map((id,i)=>({id,g:1,q:Array(10),lesson:i===2?'a':id}))
+ const s={id:'x',g:1,work:Object.fromEntries(exams.map(({id},i)=>[id,{end:i+1,score:[1,5,9,0,0][i]}]))}
+ s.work.d.pending=true
+ exams[4].recipients=['other']
+ const picks=()=>reviewPriorities(exams,s,e=>({id:e.lesson,g:1})).map(p=>p.match.id)
+ assert.deepEqual(picks(),['b'])
+ s.work.c.score=2
+ assert.deepEqual(picks(),['a','b'])
+ s.work.c.score=7
+ assert.deepEqual(picks(),['b'])
+ assert.deepEqual(reviewPriorities(exams,s,e=>({id:e.lesson,g:1,owner:'other'})),[])
+})

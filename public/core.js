@@ -590,3 +590,30 @@ export function riskSignals(report){
  if(report.tasks.filter(t=>t.deadline&&t.deadline<Date.now()).slice(0,5).filter(t=>!t.submitted).length>=2)reasons.push('واجبان متأخران على الأقل من آخر ٥ واجبات')
  return reasons
 }
+
+// Beta(1,1) posterior mean with discounted older evidence, used only for ordering.
+export function reviewPriorities(exams,student,resolveLesson){
+ const groups=new Map()
+ for(const e of exams){
+  const a=student.work?.[e.id],n=e.q?.length
+  if(!audience(e,student)||!a?.end||a.pending||!n||!Number.isFinite(a.score)||a.score<0||a.score>n)continue
+  const match=resolveLesson(e)
+  if(!match||!audience(match,student)||(match.owner||'F')!==(e.owner||'F'))continue
+  if(!groups.has(match.id))groups.set(match.id,[])
+  groups.get(match.id).push({e,match,at:a.end,score:a.score,n})
+ }
+ const picks=[]
+ for(const attempts of groups.values()){
+  attempts.sort((a,b)=>b.at-a.at)
+  const latest=attempts[0]
+  if(latest.score/latest.n>=.7)continue
+  let misses=1,total=2
+  attempts.slice(0,5).forEach(({score,n},i)=>{
+   const weight=0.5**i
+   misses+=(n-score)*weight
+   total+=n*weight
+  })
+  picks.push({...latest,priority:misses/total})
+ }
+ return picks.sort((a,b)=>b.priority-a.priority||b.at-a.at).slice(0,3)
+}

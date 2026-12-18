@@ -20,7 +20,7 @@ import {esc} from './shared/html.js'
 import {contactStrip,contactForm,transferInfo,complaintsPage} from './features/community/panel.js'
 import {questionStats,order,answersOf,pendingDraft} from './features/exams/attempt.js'
 import {studyIndex,excerpts} from './features/study/search.js'
-import {riskSignals,learningReport,insights,finishDue,permissions,allowed,act,view,day,empty,grades} from './core.js'
+import {reviewPriorities,riskSignals,learningReport,insights,finishDue,permissions,allowed,act,view,day,empty,grades} from './core.js'
 const $=s=>document.querySelector(s),app=$('#app'),dlg=$('dialog')
 const date=x=>new Date(x).toLocaleString('ar-EG',{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Cairo'})
 let db,g=6,page=0,month=day().slice(0,7),dt=day(),demo,user,profile,exam,timer
@@ -1362,16 +1362,21 @@ function suggestBank(id,parsed){
  submit('فتح مسودة الامتحان')+'</form>')
 }
 function practicePlan(s){
- const opportunities=db.exams.filter(e=>s.work[e.id]?.end&&!s.work[e.id].pending&&e.q.length&&s.work[e.id].score/e.q.length<.7)
- .sort((a,b)=>s.work[b.id].end-s.work[a.id].end)
- const picks=new Map()
- for(const e of opportunities.slice(0,5)){
-  const available=lessons().filter(l=>(l.owner||'F')===(e.owner||'F'))
-  const match=available.find(l=>l.id===e.lesson)||studyIndex(available)(e.title,1)[0]?.item
-  if(match&&!picks.has(match.id))picks.set(match.id,{e,match})
- }
- if(!picks.size||!canStudy())return ''
- return card('خطة مراجعة مقترحة',list([...picks.values()].slice(0,3),({e,match})=>row(esc(e.title)+' · '+tag(s.work[e.id].score+' / '+e.q.length),btn('راجع '+esc(match.title),'extract',match.id))))
+ if(!canStudy())return ''
+ const byTeacher=new Map()
+ const available=lessons()
+ const picks=reviewPriorities(exams(),s,e=>{
+  const owner=e.owner||'F'
+  if(!byTeacher.has(owner)){
+   const items=available.filter(l=>(l.owner||'F')===owner)
+   byTeacher.set(owner,{items,search:items.length?studyIndex(items):null})
+  }
+  const {items,search}=byTeacher.get(owner)
+  return e.lesson?items.find(l=>l.id===e.lesson):search?.(e.title,1)[0]?.item
+ })
+ if(!picks.length)return ''
+ return card('خطة مراجعة مقترحة','<p>رتّبنا الدروس حسب إجاباتك، مع وزن أكبر للاختبارات الأحدث. يخرج الدرس من الخطة لما تحقق ٧٠٪ أو أكثر في آخر اختبار مصحّح له.</p>'+list(picks,({e,match,score,n})=>row(esc(e.title)+' · '+tag(score+' / '+n),btn('راجع '+esc(match.title),'extract',match.id))))
+
 }
 
 async function watchHealth(){
