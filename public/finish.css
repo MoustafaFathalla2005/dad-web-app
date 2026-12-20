@@ -45,22 +45,22 @@ dialog:has(.financePanel){width:min(940px,96vw)}
 }
 @media print{.noPaper,dialog .noPaper{display:none!important}.financePanel article{break-inside:avoid}.financePanel .payStats{display:flex;flex-wrap:wrap}.financePanel .payStats div{padding:5px}dialog:has(.financePanel){max-height:none!important;overflow:visible!important;width:100%!important;position:static!important}dialog:has(.financePanel) *{color:black!important}}
 @media screen{
-html[data-mode=dark]{--edge:#303838;--paper:#1b2122;--soft:#232c2c;--ink:#ebf0ed;--mint:#87d5bd}
-html[data-mode=dark] body,html[data-mode=dark] body:has(.rail){background:#121718;color:var(--ink)}
-html[data-mode=dark] aside.rail{background:#171d1e;--quiet:#acbab8;--accent:var(--mint);border-inline-end:1px solid var(--edge)}
+html[data-mode=dark]{--edge:#334353;--paper:#1a2430;--soft:#233242;--ink:#ebf0ed;--mint:#87d5bd}
+html[data-mode=dark] body,html[data-mode=dark] body:has(.rail){background:#10161e;color:var(--ink)}
+html[data-mode=dark] aside.rail{background:#141d26;--quiet:#acbab8;--accent:var(--mint);border-inline-end:1px solid var(--edge)}
 html[data-mode=dark] aside.rail button.active{background:#234039;color:#b0efd9}
 html[data-mode=dark] .rail.compact :is([data-fly]>div,.railTip:not([hidden])){background:var(--paper)}
 html[data-mode=dark] body :is(.portal,.card,.stat,.batchbar,.paper,.bankLine,.guide,.helpNotes,.aboutContacts,.familybar,dialog,.ticket,table,td,th,fieldset,.relations,.video,.siblings,.benefits article,.bookTile,.bookRoom,.auditLog){color:var(--ink);background:var(--paper);border-color:var(--edge);box-shadow:none}
 html[data-mode=dark] body :is(.line,.row,details:not(.card),.actions){background:transparent;border-color:var(--edge);color:inherit}
 html[data-mode=dark] body :is(h1,h2,h3,strong,label,summary,.brand){color:inherit}
-html[data-mode=dark] body :is(small,.muted,.helpFoot,.setupPanel button small,.portal #login small){color:#a5b6b2}
-html[data-mode=dark] body :is(p,.benefits p){color:#c8d4d0}
-html[data-mode=dark] body :is(input,textarea,select,#login input[autocomplete=username]){background:#151b1c;color:var(--ink);border-color:#384340}
-html[data-mode=dark] body :is(main,dialog) button:not(.primary,.reserve,.toolIcon,.quickMenu,.active,[aria-pressed=true],#savedLogin,#showPass,[data-op=changeName]){background:var(--soft);color:var(--ink);border-color:#394340;box-shadow:none}
+html[data-mode=dark] body :is(small,.muted,.helpFoot,.setupPanel button small,.portal #login small){color:#b0bfce}
+html[data-mode=dark] body :is(p,.benefits p){color:#ced9e5}
+html[data-mode=dark] body :is(input,textarea,select,#login input[autocomplete=username]){background:#111b25;color:var(--ink);border-color:#3c5063}
+html[data-mode=dark] body :is(main,dialog) button:not(.primary,.reserve,.toolIcon,.quickMenu,.active,[aria-pressed=true],#savedLogin,#showPass,[data-op=changeName]){background:var(--soft);color:var(--ink);border-color:#3c5063;box-shadow:none}
 html[data-mode=dark] body :is(.setupPanel>div>button,.helpTool,.bellBtn,.toolIcon){background:var(--paper);border-color:var(--edge);color:var(--mint);box-shadow:none}
 html[data-mode=dark] body .setupPanel>div>button:not(.primary){background:var(--paper);border-color:var(--edge)}
 html[data-mode=dark] body .setupPanel button>span,html[data-mode=dark] body .tag{background:#233d36;color:#9adfc9}
-html[data-mode=dark] body :is(.hero,.pitch,.trainingStart,.finTop){background:#19332f;color:var(--ink);box-shadow:none}
+html[data-mode=dark] body :is(.hero,.pitch,.trainingStart,.finTop){background:#143738;color:var(--ink);box-shadow:none}
 html[data-mode=dark] body .stat svg{color:var(--mint);background:transparent}
 html[data-mode=dark] body :is(.primary,button[aria-pressed=true],#login button.primary){background:var(--mint);border-color:transparent;color:#102a23;box-shadow:none}
 html[data-mode=dark] body button:not(:disabled):hover{filter:brightness(1.14)}
@@ -69,18 +69,61 @@ html[data-mode=dark] body :is(.ledgerstats>div,.payStats>div,.programStats>div,.
 html[data-mode=dark] body :is(.error,[role=alert],.programForm #partStatus){color:#ffad9f}
 html[data-mode=dark] body dialog::backdrop{background:#040707ab}
 }@media screen{
-html[data-mode=dark] #app main :is(.card,.batchbar,.stat,.benefits article,.cols section,.portal #login),html[data-mode=dark] #app .setupPanel>div>button:not(.primary){background:#1b2122;color:#e2ebe8;border-color:#303938}
-html[data-mode=dark] #app main>.hero{background:linear-gradient(105deg,#1b3631,#1b2928)}
+html[data-mode=dark] #app main :is(.card,.batchbar,.stat,.benefits article,.cols section,.portal #login),html[data-mode=dark] #app .setupPanel>div>button:not(.primary){background:#1a2430;color:#eef4fa;border-color:#2b3b4b}
+html[data-mode=dark] #app main>.hero{background:linear-gradient(105deg,#164742,#183044)}
 html[data-mode=dark] #app main>.hero .art{opacity:.78;filter:saturate(.65)}
 html[data-mode=dark] #app .rail button:not(.active),html[data-mode=dark] #app .rail .routeSearch{background:transparent;color:#c0ccc9}
 html[data-mode=dark] #app .rail button.active{background:#27443e;color:#c0efdf}
 html[data-mode=dark] #app .rail button:hover{background:#24312f}
 html[data-mode=dark] #app .rail .routeSearch input{background:var(--paper)}
 html[data-mode=dark] #app .rail .routeSearch,.helpFoot{border-color:var(--edge)}
-html[data-mode=dark] #app :is(.card,.stat,.setupPanel) small{color:#abbbb6}
+html[data-mode=dark] #app :is(.card,.stat,.setupPanel) small{color:#b0bfce}
 html[data-mode=dark] #app .stat strong{color:#c3e5d9}
 .insightBox{margin:14px 0;padding:16px;background:var(--soft);border-inline-start:4px solid #40977d;border-radius:14px}
 .insightBox h3{font-size:18px;margin:0}
 .insightBox ul{margin:6px 0;padding-inline-start:20px}
 .insightBox li{margin:5px 0}
 }
+.materialText{white-space:pre-wrap;overflow-wrap:anywhere}
+@media screen{
+output:empty{width:1px;height:1px;clip-path:inset(50%);padding:0}
+#app main .hero h1{line-height:1.45;text-wrap:balance}
+#app main>.hero,body .portal{isolation:isolate;overflow:hidden;border-radius:24px}
+#app main>.hero .art{max-width:34%;max-height:220px}
+#app main>.hero button[data-op=nav]{border:0;background:#ffda8c;color:#263121;font-weight:800;padding-inline:20px}
+#app .setupPanel>div>button,.grid .stat{transition:transform .16s ease,border-color .16s ease}
+#app .setupPanel>div>button:hover,#app button.stat:hover{transform:translateY(-2px);border-color:#399882}
+#app main .stat strong{font-size:clamp(22px,2.15vw,32px);letter-spacing:0}
+#app :focus-visible,dialog :focus-visible{outline:3px solid #459dff;outline-offset:3px}
+#app .batchbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#app .batchbar label{display:flex;align-items:center;gap:12px;flex:0 1 510px;min-width:0}
+#app .batchbar label select{margin:0;max-width:440px}
+#app .batchTools{margin:0}
+#app .cols>div:has(.feed){display:flex;flex-direction:column;gap:18px}
+#app .cols>div:has(.feed) .card{margin:0;width:100%}
+#app main [data-op=desk]{min-height:44px}
+html[data-mode=dark] #app .portal .pitch{background:radial-gradient(ellipse at 10% 100%,#225351,transparent 68%),linear-gradient(135deg,#143a40,#172939)}
+html[data-mode=dark] #app main>.hero .art{opacity:.97;filter:saturate(.88)}
+html[data-mode=dark] #app .rail button.active{background:#214740;color:#c5f7e8}
+html[data-mode=dark] #app .rail button:hover{background:#223449}
+html[data-mode=dark] #app main>.hero{border:1px solid #305159}
+html[data-mode=dark] #app .stat svg{border-radius:14px;padding:8px;background:#223f42;color:#95e7cb}
+html[data-mode=dark] #app .stat:nth-child(even) svg,html[data-mode=dark] #app .setupPanel button:nth-child(3)>span{background:#413a2c;color:#ffda92}
+html[data-mode=dark] #app .setupPanel button:nth-child(2)>span{background:#273d5b;color:#b2d1ff}
+html[data-mode=dark] #app .grid .stat strong{color:#f5f9fc}
+html[data-mode=dark] #app .portal,html[data-mode=dark] #app .benefits article{border:1px solid var(--edge)}
+html[data-mode=dark] dialog{box-shadow:0 20px 70px #03070b77}
+html[data-mode=dark] #app .setupPanel>div>button:hover{border-color:var(--mint)}
+}
+@media screen and (max-width:600px){
+#app main>.hero{padding:18px;min-height:150px;border-radius:18px}
+#app main>.hero .art{max-width:25%}
+#app main>.hero h1{font-size:21px;overflow-wrap:anywhere}
+#app .batchbar{gap:8px;padding:10px}
+#app .batchbar label{font-size:14px;gap:5px;flex:1 1 145px;display:grid}
+#app .batchbar label select{font-size:15px;width:100%;min-width:0}
+#app .batchbar button{font-size:14px;min-height:43px}
+#app .batchTools{align-self:flex-end}
+#app .grid .stat{padding:12px}
+}
+@media(prefers-reduced-motion:reduce){#app *{transition:none!important;animation:none!important}}

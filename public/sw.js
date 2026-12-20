@@ -1,7 +1,7 @@
 // Network first. Only the static, public app shell is available offline.
-const shell='bayan-shell-v22'
+const shell='bayan-shell-v24'
 const assets=['/','/index.html','/app.js','/automation.js','/features/admissions/analytics.js','/desk.js','/features/study/tutor.js','/programs.js','/payroll.js','/contracts.js','/finance.js','/export.js','/fflate.js','/core.js','/style.css','/finish.css','/dad.svg','/shared/html.js',
- '/400.woff2','/700.woff2','/features/help/reload.js','/features/help/manual.js','/features/help/personal.js','/features/help/personal.css','/features/help/menu.css','/features/help/menu.js','/features/help/about.css','/features/help/about.js','/features/help/navigation.js',
+ '/800.woff2','/400.woff2','/700.woff2','/features/help/reload.js','/features/help/manual.js','/features/help/personal.js','/features/help/personal.css','/features/help/menu.css','/features/help/menu.js','/features/help/about.css','/features/help/about.js','/features/help/navigation.js',
  '/features/community/panel.js','/features/study/books.css','/features/study/uploads.js','/features/study/books.js','/features/study/search.js','/features/exams/attempt.js',
  '/features/admissions/landing.js','/features/admissions/queue.js','/features/experience/preferences.js',
  '/features/experience/tools.js','/features/experience/progress.js','/features/experience/screen.css']
@@ -10,7 +10,17 @@ self.addEventListener('activate',ev=>ev.waitUntil(caches.keys().then(keys=>Promi
 self.addEventListener('fetch',ev=>{
  const url=new URL(ev.request.url)
  if(ev.request.method!=='GET'||url.origin!==self.location.origin||!assets.includes(url.pathname))return
- ev.respondWith(fetch(ev.request).catch(()=>caches.open(shell).then(cache=>cache.match(url.pathname))))
+ ev.respondWith((async()=>{
+  const controller=new AbortController()
+  const timeout=setTimeout(()=>controller.abort(),4500)
+  try{
+   const response=await fetch(ev.request,{signal:controller.signal})
+   if(response.status<500)return response
+   return await caches.match(url.pathname,{cacheName:shell})||response
+  }catch{
+   return await caches.match(url.pathname,{cacheName:shell})||Response.error()
+  }finally{clearTimeout(timeout)}
+ })())
 })
 self.addEventListener('push',event=>{
  event.waitUntil((async()=>{

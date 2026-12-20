@@ -1,6 +1,9 @@
 {
   "type": "module",
   "private": true,
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "build": "node build-pdf.mjs",
     "prestart": "node build-pdf.mjs",
@@ -11,14 +14,14 @@
     "test:load": "node tests/load600.mjs"
   },
   "dependencies": {
-    "@vercel/functions": "^4.0.1",
+    "@vercel/functions": "^4.0.5",
     "otpauth": "^9.6.0",
     "qrcode": "^1.5.4",
     "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
-    "fflate": "^0.8.2",
+    "fflate": "^0.8.4",
     "jsqr": "^1.4.0",
     "openpgp": "^6.3.3",
     "pdfjs-dist": "6.5.438",

@@ -8,7 +8,7 @@ import {admissionsPanel,paintQueue,updateBadge} from './features/admissions/queu
 import {activatePreferences,preferenceBar,chooseMode,applyMode,installApp} from './features/experience/preferences.js'
 import {progressCard,certificatePicker,certificateSheets} from './features/experience/progress.js'
 import {forgetRoute,rememberRoute,readRoute} from './features/help/reload.js'
-import {financePanel} from './finance.js'
+
 import {historyPanel,payrollPanel} from './payroll.js'
 import {mountPrograms} from './programs.js'
 let programRoute=''
@@ -38,7 +38,7 @@ const options=(a,v)=>a.map((x,i)=>'<option value="'+i+'" '+(v===i?'selected':'')
 const tag=x=>'<span class="tag">'+esc(x)+'</span>'
 const pupils=()=>db.students.filter(s=>s.g===g&&(!batchId||batchNow()?.members.includes(s.id))), exams=()=>db.exams.filter(scoped), lessons=()=>db.lessons.filter(scoped)
 const student=id=>db.students.find(s=>s.id===id),test=id=>db.exams.find(e=>e.id===id)
-function notify(m){$('output').textContent=m;$('output').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('output').hidden=true,3500)}
+function notify(m){$('output').textContent=m;clearTimeout(timer);timer=setTimeout(()=>$('output').textContent='',3500)}
 function privateFields(root){
  for(const field of root.querySelectorAll('input[name=username],input[type=password],input[name=otp]')){
   if(field.form)field.form.autocomplete='off'
@@ -49,7 +49,7 @@ function privateFields(root){
   field.removeAttribute('list')
  }
 }
-function modal(title,html){dlg.innerHTML='<div class="row"><h2>'+esc(title)+'</h2>'+btn('إغلاق','dismiss')+'</div>'+html+'<p class="error"></p>';const f=dlg.querySelector('form:is(#lesson,#task,#exam,#slot)')
+function modal(title,html){dlg.innerHTML='<div class="row"><h2>'+esc(title)+'</h2>'+btn('إغلاق','dismiss')+'</div>'+html+'<p class="error" role="alert"></p>';const f=dlg.querySelector('form:is(#lesson,#task,#exam,#slot)')
  if(f&&batchId)f.insertAdjacentHTML('afterbegin',tag('للمجموعة · '+batchNow().name))
  if(f&&db.isAdmin&&!batchId&&!f.querySelector("[name=owner]"))f.insertAdjacentHTML('afterbegin',ownerSelect());privateFields(dlg);dlg.showModal()}
 let trialRole=''
@@ -247,7 +247,7 @@ function renderPage(){
  if(!t&&(page===0||page===10))content=studentHome(p)+progressCard(p,exams(),db.tasks,lessons())
  if(t&&page===0)content=`<div class="hero">${art}<div><p>${new Date().toLocaleDateString('ar-EG',{dateStyle:'full',timeZone:'Africa/Cairo'})}</p><h1>${db.teacher?'أهلًا، '+(db.isAdmin?esc(db.admin):esc(db.instructor)):'لوحة المساعد'}</h1><p>${grades[g]} · ${esc(db.subject||'منصة بيان')}</p>${btn('جدول اليوم','nav',8)}</div></div>
  <div class="grid">${stat(1,t?'طلاب الصف':'أيام الحضور',t?a.length:Object.values(p.days).filter(v=>v==='حاضر').length)}${stat(2,t?'حضور اليوم':'أيام الغياب',t?present+' / '+a.length:Object.values(p.days).filter(v=>v==='غائب').length)}${can('grade')?stat(3,'الامتحانات',exams().length):stat(2,'المواعيد',db.slots.filter(x=>x.g===g).length)}${can('pay')?stat(5,'المحصّل · '+month,total+' ج'):stat(4,'الدروس',lessons().length)}</div>
- <div class="cols">${activityFeed(events)}<div>${can('grade')?card('الامتحانات الأخيرة',examList(exams().slice(0,3))):''}${card('آخر الدروس',list(lessons().slice(0,3),l=>row(esc(l.title),btn('قراءة','nav',l.review?7:4))))}</div></div>`
+ <div class="cols"><div>${activityFeed(events)}${demo?'':card('التنسيق اليومي',btn('مهام الفريق والموافقات','desk'))}</div><div>${can('grade')?card('الامتحانات الأخيرة',examList(exams().slice(0,3))):''}${card('آخر الدروس',list(lessons().slice(0,3),l=>row(esc(l.title),btn('قراءة','nav',l.review?7:4))))}</div></div>`
  if(db.isAdmin&&page===0){
   const tile=(i,title,detail,op,id)=>'<button type="button" data-op="'+op+'" data-id="'+id+'"><span>'+icon(i)+'</span><div><b>'+title+'</b><small>'+esc(detail)+'</small></div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>'
   const shortcuts='<section class="setupPanel"><h2>إعداد المنصة</h2><div>'+
@@ -283,7 +283,7 @@ function renderPage(){
  }
  if(page===22)content=admissionsPanel()
  if(page===21&&db.isAdmin)content=card('هوية المنصة',btn('ألوان المنصة والشعار','identity'))+card('نظرة عامة',row('محاولات جارية',tag(db.students.reduce((sum,s)=>sum+Object.values(s.work||{}).filter(a=>!a.end).length,0)))+row('شكاوى مفتوحة',tag(db.complaints?.filter(c=>!c.closed).length||0))+btn('تحديث','refresh'))+(demo?'':card('تقارير الإدارة',btn('ملخص الإدارة · n8n وواتساب وتيليجرام','automation')))+card('النسخ الاحتياطي ومتابعة الخدمة','<p id="watch" role="status">جارٍ الفحص…</p>'+btn('قياس الاتصال بقاعدة البيانات','health')+'<p id="healthStatus" role="status">يقيس زمن قراءة بيانات التواصل من جهازك.</p>')+card('التواصل والحجز والدفع',contactForm(publicInfo))
- if(page===0&&t&&!demo)content+=card('التنسيق اليومي',btn('مهام الفريق والموافقات','desk'))
+
  app.innerHTML=sidebar(db,can,page,brand,personal)+'<section>'+(demo?'':banner)+'<main>'+bell()+contextPicker()+'<header><div>'+tag(db.isAdmin?'الأدمن':db.teacher?'المعلم':db.assistant?'المساعد':'الطالب')+'<h1>'+names[page]+'</h1></div>'+(t?'<select id="grade" aria-label="الصف">'+db.levels.map(i=>'<option value="'+i+'" '+(g===i?'selected':'')+'>'+grades[i]+'</option>').join('')+'</select>':tag(grades[g]))+'</header>'+batchPicker()+content+'</main></section>'
 }
 function history(s){
@@ -435,7 +435,7 @@ document.onclick=async ev=>{
   publicInfo=db.contacts=result.contacts
   dlg.close();render();notify('تم حفظ هوية المنصة')
  });break
- case 'finance':if(db.isAdmin&&!demo)await financePanel(month,call,modal);break
+ case 'finance':if(db.isAdmin&&!demo)await (await import('./finance.js')).financePanel(month,call,modal);break
  case 'schoolPayroll':if(db.isAdmin&&!demo)await payrollPanel(month,call,modal);break
  case 'hideHistory':localStorage.setItem('bayan.hideHistory','1');render();break
  case 'showHistory':localStorage.removeItem('bayan.hideHistory');render();break

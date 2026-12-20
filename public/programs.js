@@ -110,7 +110,7 @@ export function mountPrograms(app,{call,notify,modal,independent,selected,select
    cash('السعر للطالب بالجنيه','price',x.price)+cash('أجر الساعة الافتراضي قبل تحديد الاتفاق','rate',x.rate)+'<small>بعد الحفظ اختر الحسابات ← نظام أجر المعلم لتعيين الراتب أو النسبة أو أجر الحصة.</small>'+area('وصف للطلاب','description',x.description)+area('ملاحظات الإدارة فقط','notes',x.notes))
  }
  function showItem(m){
-  const body='<p style="white-space:pre-wrap">'+esc(m.body)+'</p>'+(m.url?'<a href="'+esc(m.url)+'" target="_blank" rel="noopener noreferrer">فتح الرابط</a>':'')+(m.file?'<button type="button" id="grab">تنزيل الملف</button>':'')
+  const body='<p class="materialText">'+esc(m.body)+'</p>'+(m.url?'<a href="'+esc(m.url)+'" target="_blank" rel="noopener noreferrer">فتح الرابط</a>':'')+(m.file?'<button type="button" id="grab">تنزيل الملف</button>':'')
   if(c.role==='student'&&m.kind!=='lesson'&&!m.answers.length&&!c.archived){
    form(m.title,'answer',body+(m.questions?m.questions.map(q=>pick(esc(q[0]),'answers',[{id:'',name:'اختر الإجابة'},...q.slice(1).map((name,i)=>({id:i+1,name}))])).join(''):area('إجابة الواجب','body','','required'))+'<small>تسليم واحد فقط</small>',{item:m.id})
   }else{

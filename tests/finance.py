@@ -37,7 +37,8 @@ with tempfile.TemporaryDirectory() as td:
     tab.locator('[name=code]').press_sequentially(code)
     tab.click('#login button.primary')
    def goto(i):
-    if tab.is_visible('.menuSwitch'):tab.click('.menuSwitch')
+    tab.wait_for_selector('aside.rail')
+    if tab.is_visible('.menuSwitch[aria-expanded=false]'):tab.click('.menuSwitch')
     tab.click('.openAll')
     if not tab.is_visible('aside button[data-id="'+i+'"]'):tab.click('.openAll')
     tab.click('aside button[data-id="'+i+'"]')

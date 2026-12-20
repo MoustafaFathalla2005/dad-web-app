@@ -39,7 +39,7 @@ html .rail .exit{margin-top:auto;color:#ffceba}
 html .rail .menuSwitch{display:flex!important;background:var(--shade);width:auto;padding:9px;gap:6px}
 html .rail .exit{grid-area:1/2;width:auto;padding:10px 6px;gap:5px;margin:0}
 .rail #routes{grid-column:1/-1;overflow-y:auto;overscroll-behavior:contain;max-height:68dvh;padding-block:8px}
-.rail:not(:has([aria-expanded=true])) #routes{display:none}
+.rail:not(:has(.menuSwitch[aria-expanded=true])) #routes{display:none}
 }
 @media screen and (max-width:370px){.rail .exit span{position:absolute;clip-path:inset(50%)}}
 

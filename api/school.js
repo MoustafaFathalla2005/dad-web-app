@@ -19,7 +19,7 @@ const hash=x=>createHash('sha256').update(x).digest('hex')
 const token=()=>randomBytes(18).toString('base64url')
 async function matches(value,stored){
  if(!stored)return false
- if(!stored.startsWith('scrypt:'))return hash(value)===stored
+ if(!stored.startsWith('scrypt:'))return same(hash(value),stored)
  const [,salt,digest]=stored.split(':')
  return timingSafeEqual(Buffer.from(await strong(value,salt)),Buffer.from(digest))
 }
@@ -69,6 +69,19 @@ async function gradeBatch(batch,now){
  return {db,next:nextDeadline(db)}
 }
 const attempts=new Map()
+let lastSweep=0
+function same(a,b){
+ if(typeof a!=='string'||typeof b!=='string')return false
+ const left=Buffer.from(a),right=Buffer.from(b)
+ return left.length===right.length&&timingSafeEqual(left,right)
+}
+function validOrigin(headers){
+ if(headers.origin===undefined)return true
+ try{
+  const url=new URL(headers.origin)
+  return ['https:','http:'].includes(url.protocol)&&url.host===headers.host&&url.origin===headers.origin
+ }catch{return false}
+}
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store')
  function send(data,status=200){
@@ -78,7 +91,7 @@ export default async function handler(req,res){
 
  if(!local&&env.VERCEL_ENV==='preview')return send({error:'المعاينة معزولة عن قاعدة البيانات الفعلية'},503)
  if(!local&&(!env.BAYAN_KEY||!env.BAYAN_DATABASE_SECRET||!env.BAYAN_SECRET||!env.BAYAN_TEACHER_HASH||!env.BAYAN_VAULT_KEY))return send({error:'إعدادات الخادم غير مكتملة'},503)
- if(req.method!=='POST'||req.headers['x-bayan']!=='1'||!req.headers['content-type']?.startsWith('application/json')||req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)return send({error:'طلب غير مسموح'},403)
+ if(req.method!=='POST'||req.headers['x-bayan']!=='1'||!req.headers['content-type']?.startsWith('application/json')||!validOrigin(req.headers))return send({error:'طلب غير مسموح'},403)
  const b=req.body
  if(!b||JSON.stringify(b).length>4200000)return send({error:'حجم الطلب غير مناسب'},400)
  const localCatalog=()=>catalog(JSON.parse(local.prepare('select body from school where id=1').get()?.body||'{}'))
@@ -126,11 +139,16 @@ export default async function handler(req,res){
  if(login||['automation','reveal','password','mfaSetup','mfaConfirm','mfaOff','revokeAdmin'].includes(b.op)){
  const ip=(local?req.socket.remoteAddress:req.headers['x-vercel-forwarded-for']||'unknown')+':'+(login?cleanName(b.username).slice(0,48):'manager')
  const now=Date.now()
+ if(now-lastSweep>60000){
+  for(const [key,values] of attempts)if(values.at(-1)<=now-60000)attempts.delete(key)
+  lastSweep=now
+ }
+ if(attempts.size>=10000&&!attempts.has(ip))return send({error:'حاول بعد دقيقة'},429)
  let a=(attempts.get(ip)||[]).filter(x=>now-x<60000)
  if(a.length>=15)return send({error:'حاول بعد دقيقة'},429)
  attempts.set(ip,[...a,now])
  }
- if(!login&&!(Number(until)>Date.now()&&sig===signed(u+'.'+until)))return send({login:true},401)
+ if(!login&&!(Number(until)>Date.now()&&same(sig,signed(u+'.'+until))))return send({login:true},401)
  if(b.op==='logout'){
  cookie('',0)
  for(let i=0;i<3;i++){
@@ -192,12 +210,12 @@ export default async function handler(req,res){
  if(db.mfa&&!await verifyFactor(db,b.otp))return send({needsFactor:true,error:'أدخل رمزًا جديدًا من تطبيق المصادقة أو كود استرداد'},401)
  u='T'
  }
- }else if(b.role==='F'&&name==='fathalla omar'&&db.facultyHash&&(db.facultySalt?await strong(value,db.facultySalt)===db.facultyHash:await matches(value,db.facultyHash)))u='F'
+ }else if(b.role==='F'&&name==='fathalla omar'&&db.facultyHash&&(db.facultySalt?same(await strong(value,db.facultySalt),db.facultyHash):await matches(value,db.facultyHash)))u='F'
  else if(b.role==='F'){
  instructor=db.teachers?.find(x=>!x.disabled&&x.username===name)
  if(instructor&&await matches(value,instructor.hash))u='F'
  }
- else if(b.role==='A'&&name===(db.assistantName||'assistant')&&h===db.assistantHash)u='A'
+ else if(b.role==='A'&&name===(db.assistantName||'assistant')&&same(h,db.assistantHash))u='A'
  else if(b.role==='A'){
  member=db.assistants?.find(x=>!x.disabled&&x.username===name)
  if(member&&await matches(value,member.hash))u='A'
@@ -558,7 +576,7 @@ export default async function handler(req,res){
  if(!manager||u==='F'&&!scope.lead.accounts)return send({error:'غير مسموح'},403)
  let pass=String(b.old||'').trim()
  if(!pass||pass.length>128)return send({error:'راجع كلمة المرور'},400)
- const verified=instructor?await matches(pass,instructor.hash):u==='T'?(db.loginSalt?await strong(pass,db.loginSalt)===db.adminPassword:hash(pass)===env.BAYAN_TEACHER_HASH):(db.facultySalt?await strong(pass,db.facultySalt)===db.facultyHash:await matches(pass,db.facultyHash))
+ const verified=instructor?await matches(pass,instructor.hash):u==='T'?(db.loginSalt?same(await strong(pass,db.loginSalt),db.adminPassword):same(hash(pass),env.BAYAN_TEACHER_HASH)):(db.facultySalt?same(await strong(pass,db.facultySalt),db.facultyHash):await matches(pass,db.facultyHash))
  if(!verified)return send({error:'كلمة المرور الحالية غير صحيحة'},403)
  const owner=db.students.find(x=>x.id===b.id)
  if(!scope.grade(owner))return send({error:'غير متاح'},403)
@@ -626,7 +644,14 @@ export default async function handler(req,res){
  return send({...view(db,u),...community(db,u),security:u==='T'?securityState(db,issued||until):undefined,serverNow:Date.now(),localVideo:!!local,code})
  }
  send({error:'تحديث متزامن، أعد المحاولة'},409)
- }catch{send({error:'تعذر الاتصال بقاعدة البيانات'},503)}
+ }catch(err){
+ const incident=randomBytes(6).toString('hex')
+ const database=err?.message==='db'||err?.code==='ERR_SQLITE_ERROR'
+ const timeout=err?.name==='TimeoutError'
+ const category=database?'storage':timeout?'timeout':'internal'
+ console.error(JSON.stringify({event:'bayan_incident',incident,category}))
+ send({error:(database?'تعذر الاتصال بقاعدة البيانات':timeout?'انتهت مهلة الطلب':'حدث خطأ داخلي')+' · '+incident},timeout?504:database?503:500)
+ }
 }
 // A device gets only a generic notice. Resolve its current scope on every delivery.
 function pendingFor(db,device,since){
@@ -676,7 +701,7 @@ function validPush(sub){
 
 async function verifyAdmin(db,value){
  if(typeof value!=='string'||value.length>128)return false
- return db.loginSalt?(await strong(value.trim(),db.loginSalt))===db.adminPassword:hash(value.trim())===env.BAYAN_TEACHER_HASH
+ return db.loginSalt?same((await strong(value.trim(),db.loginSalt)),db.adminPassword):same(hash(value.trim()),env.BAYAN_TEACHER_HASH)
 }
 async function otpClock(secret,code,last=-1){
  if(!/^\d{6}$/.test(code))return null

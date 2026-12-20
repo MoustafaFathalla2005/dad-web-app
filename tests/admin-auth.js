@@ -25,6 +25,7 @@ test('opt-in admin confirmation and single-use recovery against an in-memory sch
   return value
  }
  assert.equal((await post('login',login)).security.enabled,false)
+ await post('state',{},403,{origin:'null'})
  const report=await post('automation',{action:'rotate',old:temp})
  await post('digest',{},403)
  const summary=await post('digest',{},200,{'x-bayan-report':report.key})
