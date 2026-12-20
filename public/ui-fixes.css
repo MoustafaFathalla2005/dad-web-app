@@ -1,0 +1,45 @@
+/* ui-fixes.css — يُحمَّل بعد finish.css */
+html{color-scheme:light;background:#f4f7f6}
+html[data-mode=dark]{color-scheme:dark;background:#10161e}
+body:has(.rail){min-height:100dvh;background-attachment:fixed}
+
+/* خط لاتيني/أرقام من نفس عائلة Tajawal (ملفات الخط الأصلية بلا حروف لاتينية ولا أرقام غربية ولا شرطة) */
+@font-face{font-family:T;src:url(/latin-400.woff2);font-weight:400;font-display:swap;unicode-range:U+0021-007E,U+00A0-00FF,U+2013-2014,U+2018-201D,U+2022,U+2026}
+@font-face{font-family:T;src:url(/latin-700.woff2);font-weight:700;font-display:swap;unicode-range:U+0021-007E,U+00A0-00FF,U+2013-2014,U+2018-201D,U+2022,U+2026}
+@font-face{font-family:T;src:url(/latin-800.woff2);font-weight:800;font-display:swap;unicode-range:U+0021-007E,U+00A0-00FF,U+2013-2014,U+2018-201D,U+2022,U+2026}
+
+/* أزرار متجاورة داخل الكروت كانت ملتصقة */
+main .card>button{margin-inline-end:8px;margin-block-end:10px}
+
+/* الوضع الليلي: عناصر بخلفية فاتحة ثابتة ونص فاتح (تباين ~1:1) */
+@media screen{
+html[data-mode=dark] body :is(.day,.year,.levelBoxes label){background:var(--soft);color:var(--ink);border:1px solid var(--edge)}
+html[data-mode=dark] body .today{background:#3a3220;color:#ffe9bd;border-color:#8a6a2a}
+html[data-mode=dark] body .booking{background:#1f4a3f;color:var(--ink)}
+html[data-mode=dark] body .booking button{background:var(--paper);color:var(--ink)}
+html[data-mode=dark] body .demo{background:#3a3220;color:#ffdfa1}
+html[data-mode=dark] body :is(.tag.warn,.warn){background:#3d2f1a;color:#ffd9a0}
+html[data-mode=dark] body .teacherLink:has([name=connect]:checked){background:#1b2b33;border-color:#5fb59f}
+html[data-mode=dark] body .payDirect{background:#7a4bc2;color:#fff}
+html[data-mode=dark] body a{color:var(--mint)}
+}
+
+.weekControls,.dayHeading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.weekControls .actions{margin:0}
+.weekRange{margin:16px 0;font-weight:700}
+main .week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+main .week .day{min-width:0;min-height:124px;padding:12px 8px;border-radius:14px;overflow-wrap:anywhere}
+.dayHeading{flex-direction:column;gap:3px;font-size:.94rem}
+body main .week .day .dayHeading strong{color-scheme:light;color:#123830!important;background:#a5e5d6;border-radius:20px;padding:1px 10px;font-size:.82rem}
+main .week .day.today{box-shadow:inset 0 0 0 2px #4aab94}
+main .week .booking{padding:6px;margin-block:8px;max-width:100%}
+main .week .booking button{padding:4px;max-width:100%}
+:where(button,a,input,select,textarea):focus-visible{outline:3px solid #319e87;outline-offset:3px}
+@media(max-width:1080px){
+ main .week{grid-template-columns:1fr}
+ main .week .day{min-height:0;padding:12px 16px}
+ .dayHeading{flex-direction:row;gap:10px;justify-content:flex-start}
+ .dayHeading span{margin-inline-start:auto}
+ .weekControls .actions{flex:1 1 100%}
+ .weekControls button{flex:auto;padding-inline:10px}
+}

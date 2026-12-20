@@ -581,6 +581,7 @@ document.onclick=async ev=>{
  case 'pdf':case 'paper':{let [task,owner]=id.split(':');let file=await call(op==='pdf'?{op:'pdf',lesson:id}:{op:'pdf',task,id:owner});if(!file.data)throw Error('تعذر تحميل الملف');let link=document.createElement('a');link.href=URL.createObjectURL(new Blob([Uint8Array.from(atob(file.data),c=>c.charCodeAt(0))],{type:'application/pdf'}));link.download='Bayan.pdf';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);break}
  case 'slot':newSlot();break
  case 'cancel':if(confirm('إلغاء هذا الموعد؟'))await update({op,slot:id,g:db.slots.find(x=>x.id===id).g});break
+ case 'weekToday':weekOffset=0;render();break
  case 'week':weekOffset+=Number(id);render();break
  case 'toggle':allGroups=!allGroups;render();break
  case 'all':document.querySelectorAll('#roll select').forEach(x=>x.value='حاضر');break
@@ -730,7 +731,17 @@ function slotText(x){return '<b>'+esc(x.title)+'</b><br>'+esc(x.subject||'الل
 function calendar(){
  let start=weekStart(weekOffset),slots=db.slots.filter(x=>batchId?scoped(x):allGroups||x.g===g).sort((a,b)=>a.when.localeCompare(b.when))
  let days=Array.from({length:7},(_,i)=>new Date(start+i*86400000).toISOString().slice(0,10))
- return card(staff()&&allGroups?'جدول المعلم لكل الصفوف':'جدول '+grades[g],'<div class="actions">'+btn('الأسبوع السابق','week',-1)+btn('الأسبوع التالي','week',1)+(staff()?btn(allGroups?'الصف الحالي فقط':'جميع الصفوف','toggle'):'')+(can('slot')?primary('＋ موعد للصف الحالي','slot'):'')+'</div><p>بتوقيت القاهرة · '+days[0]+' — '+days[6]+'</p><div class="week">'+days.map((date,i)=>'<div class="day '+(date===day()?'today':'')+'"><b>'+['السبت','الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'][i]+'</b><br>'+date.slice(5)+slots.filter(x=>x.when.startsWith(date)).map(x=>'<div class="booking">'+slotText(x)+(can('slot')?btn('إلغاء','cancel',x.id):'')+'</div>').join('')+'</div>').join('')+'</div>')+card('المواعيد المسجلة',list(slots,x=>row(slotText(x),tag(x.when.slice(0,10)))))
+ const fmt=new Intl.DateTimeFormat('ar-EG',{timeZone:'UTC',day:'numeric',month:'short'})
+ const label=date=>fmt.format(new Date(date))
+ const today=day()
+ const calendarDays=days.map((date,i)=>{
+  const current=date===today
+  const bookings=slots.filter(x=>x.when.startsWith(date)).map(x=>'<div class="booking">'+slotText(x)+(can('slot')?btn('إلغاء','cancel',x.id):'')+'</div>').join('')
+  return '<div class="day'+(current?' today" aria-current="date':'')+'"><div class="dayHeading"><b>'+['السبت','الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'][i]+'</b><span>'+label(date)+'</span>'+(current?'<strong>اليوم</strong>':'')+'</div>'+bookings+'</div>'
+ }).join('')
+ const controls='<div class="weekControls"><div class="actions">'+btn('السابق','week',-1)+(weekOffset?btn('هذا الأسبوع','weekToday'):'')+btn('التالي','week',1)+'</div><div class="actions">'+(staff()?btn(allGroups?'الصف الحالي فقط':'جميع الصفوف','toggle'):'')+(can('slot')?primary('＋ موعد للصف الحالي','slot'):'')+'</div></div>'
+ const range='<p class="weekRange" aria-live="polite">'+label(days[0])+(days[0].slice(0,4)!==days[6].slice(0,4)?' '+days[0].slice(0,4):'')+' إلى '+label(days[6])+' '+days[6].slice(0,4)+' · بتوقيت القاهرة</p>'
+ return card(staff()&&allGroups?'جدول المعلم لكل الصفوف':'جدول '+grades[g],controls+range+'<div class="week">'+calendarDays+'</div>')+card('المواعيد المسجلة',slots.length?list(slots,x=>row(slotText(x),tag(x.when.slice(0,10)))):'<p class="muted">لا توجد مواعيد مسجلة حتى الآن.</p>')
 }
 function newSlot(){modal('موعد · '+grades[g],'<form id="slot"><label>اسم الحصة أو المراجعة<input name="title" required></label><label>لمن؟<select name="target"><option value="">الصف بالكامل</option>'+pupils().map(s=>'<option value="'+s.id+'">'+esc(s.name)+'</option>').join('')+'</select></label><label>الموعد بتوقيت القاهرة<input type="datetime-local" required name="when"></label><label>المدة بالدقائق<input type="number" value="60" min="5" max="360" name="duration" required></label><label>عدد الأسابيع شامل أول حصة<input type="number" name="repeat" min="1" max="40" value="1" required></label><label>المكان أو طريقة الحضور<input name="place"></label>'+submit('حفظ الموعد')+'</form>')}
 function levelBoxes(limit,selected){

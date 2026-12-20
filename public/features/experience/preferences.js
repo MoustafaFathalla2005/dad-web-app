@@ -4,7 +4,7 @@ window.addEventListener('appinstalled',()=>{promptEvent=null})
 export function activatePreferences(){
  try{
  const saved=localStorage.getItem('bayan.mode')
- document.documentElement.dataset.mode=saved==='dark'?'dark':'light'
+ document.documentElement.dataset.mode=saved?(saved==='dark'?'dark':'light'):(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')
  document.documentElement.dataset.large=String(saved==='read'||localStorage.getItem('bayan.large')==='true')
  }catch{}
  if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/sw.js').catch(()=>{})
