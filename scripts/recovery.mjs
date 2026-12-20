@@ -29,6 +29,16 @@ if(process.argv[2]==='init'){
  const message=await pgp.readMessage({binaryMessage:readFileSync(join(folder,name))})
  const {data}=await pgp.decrypt({message,decryptionKeys:key})
  const pack=JSON.parse(data)
+ assert([undefined,2].includes(pack.format))
+ if(pack.format===2){
+  assert.equal(pack.fileCount,pack.files.length)
+  for(const name of ['requests','menus']){
+   assert.equal(createHash('sha256').update(pack[name]).digest('hex'),pack[name+'Digest'])
+   const restored=JSON.parse(pack[name])
+   assert(name==='requests'?Array.isArray(restored):restored&&typeof restored==='object'&&!Array.isArray(restored))
+  }
+  console.log('Admissions and menu preferences verified')
+ }
  const db=new DatabaseSync(':memory:')
  db.exec('create table school(id integer primary key,v integer,body text);create table files(id text primary key,data text)')
  db.prepare('insert into school values(1,?,?)').run(pack.v,pack.body)

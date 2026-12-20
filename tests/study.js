@@ -1,3 +1,4 @@
+import {appendFileSync} from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {studyIndex,excerpts} from '../public/features/study/search.js'
@@ -31,8 +32,11 @@ test('Arabic lesson ranking, changes in spelling, unrelated queries and extracti
    if(matches.some(x=>x.item.id===id))three++
   }
   console.log(label,top,'of',tests.length,'top-3',three)
-  if(label!=='typo')assert(top>=19&&three>=22)
-  else assert(top>=12)
+  const min=label==='typo'?21:24
+  assert(top>=min&&three>=min,'Arabic search quality dropped for '+label)
+  if(process.env.GITHUB_STEP_SUMMARY){
+   appendFileSync(process.env.GITHUB_STEP_SUMMARY,'- Arabic retrieval v1 · '+label+' · top 1 '+top+'/'+tests.length+' · top 3 '+three+'/'+tests.length+'\n')
+  }
  }
  for(const q of ['','   ','سرعة الضوء','عواصم أوروبا','التكامل والتفاضل'])assert.equal(search(q).length,0)
  for(const d of docs)assert(excerpts(d.title,d.text).every(line=>d.text.includes(line)))
@@ -55,4 +59,15 @@ test('personal review ranks recent gaps, respects access and retires improved le
  s.work.c.score=7
  assert.deepEqual(picks(),['b'])
  assert.deepEqual(reviewPriorities(exams,s,e=>({id:e.lesson,g:1,owner:'other'})),[])
+})
+
+import {drafts} from '../public/features/study/tutor.js'
+test('PDF drafts interleave pages, preserve sources and remove repeated sentences',()=>{
+ const text='الفاعل اسم مرفوع يدل على من قام بالفعل'
+ const rows=[text,'المبتدأ اسم مرفوع في بداية الجملة','الفاعلُ اسم مرفوع يدل على من قام بالفعل'].map(text=>({page:1,text}))
+ rows.push({page:2,text:'الماء ضروري لحياة الكائنات الحية'})
+ const qs=drafts(rows)
+ assert.deepEqual(qs.map(x=>x.page),[1,2,1])
+ for(const q of qs)assert(rows.some(r=>r.text===q.text&&r.page===q.page))
+ assert.equal(drafts([]).length,0)
 })

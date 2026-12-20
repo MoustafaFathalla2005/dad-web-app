@@ -43,3 +43,8 @@ main .week .booking button{padding:4px;max-width:100%}
  .weekControls .actions{flex:1 1 100%}
  .weekControls button{flex:auto;padding-inline:10px}
 }
+
+#studyCards>[hidden]{display:none!important}
+#studyCards>details{margin-block:10px;padding:12px 16px;border:1px solid var(--edge);border-radius:14px}
+#studyCards summary{cursor:pointer;font-weight:700}
+#studyCards details[open]{background:var(--soft);color:var(--ink)}

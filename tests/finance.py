@@ -89,6 +89,10 @@ with tempfile.TemporaryDirectory() as td:
    tab.fill('#askBook','الماء')
    tab.wait_for_selector('#citations:has-text("ص 2")')
    assert not tab.locator('#openDraft').count()
+   tab.select_option('#difficulty',index=1)
+   assert tab.locator('#studyCards details:visible').count()==1
+   tab.select_option('#difficulty',index=0)
+   assert tab.locator('#studyCards details:visible').count()>=2
    switch('T','Moustafa Fathalla')
    tab.select_option('#grade','0')
    goto('4')

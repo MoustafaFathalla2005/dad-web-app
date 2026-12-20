@@ -11,9 +11,23 @@ export function passages(sources){
  }
  return rows
 }
+// Interleave pages so a dense first page cannot consume the full exam.
+function spread(rows){
+ const groups=new Map()
+ for(const row of rows){
+  if(!groups.has(row.page))groups.set(row.page,[])
+  groups.get(row.page).push(row)
+ }
+ const pages=[...groups.values()],out=[]
+ for(let i=0;out.length<rows.length;i++)for(const group of pages)if(group[i])out.push(group[i])
+ return out
+}
 export function drafts(rows){
- const seen=new Set(),questions=[]
- for(const {page,text} of rows){
+ const seen=new Set(),used=new Set(),questions=[]
+ for(const {page,text} of spread(rows)){
+  const signature=text.normalize('NFKD').replace(/[\p{M}ـ\s\p{P}]/gu,'')
+  if(used.has(signature))continue
+  used.add(signature)
   const words=[...new Set(text.match(/\p{L}[\p{L}\p{M}]{3,}/gu)||[])].sort((a,b)=>b.length-a.length)
   const key=words.find(w=>!seen.has(w))
   if(!key||text.split(' ').length<4)continue
@@ -29,10 +43,12 @@ const source=x=>'<small>ص '+x.page+'</small> '+esc(x.text)
 export function tutor(modal,lesson,parsed,openDraft){
  const rows=passages(parsed.sources),questions=drafts(rows)
  const search=studyIndex(rows)
+ const levels=['سهل','متوسط','متقدم']
+ const filter=questions.length>1?'<label>مستوى السؤال<select id="difficulty"><option value="">كل المستويات</option>'+levels.filter(l=>questions.some(q=>q.level===l)).map(l=>'<option>'+l+'</option>').join('')+'</select></label>':''
  modal(lesson.title,'<p>نص الملف · تمت قراءة '+parsed.pages+' من '+parsed.total+' صفحة بحد ٤٠ ألف حرف.</p>'+
  '<label>اسأل عن فكرة في الدرس<input id="askBook" maxlength="160" placeholder="ما المقصود بالفاعل؟"></label><div id="citations" aria-live="polite"></div>'+
  (openDraft?'<h3>مسودة أسئلة مقالية</h3><p>اختر الأسئلة ثم عدّلها قبل النشر. المستويات مقترحة حسب نوع السؤال.</p>':'<h3>بطاقات المراجعة</h3>')+
- (questions.length?questions.map((x,i)=>openDraft?'<label class="ticket"><input type="checkbox" data-draft="'+i+'">'+x.level+' · '+esc(x.prompt)+'<br>'+source(x)+'</label>':'<details><summary>'+esc(x.prompt)+'</summary><p>'+source(x)+'</p></details>').join(''):'<p>النص غير كافٍ. جرّب ملفًا بنص أوضح.</p>')+
+ filter+'<div id="studyCards">'+(questions.length?questions.map((x,i)=>openDraft?'<label class="ticket"><input type="checkbox" data-draft="'+i+'">'+x.level+' · '+esc(x.prompt)+'<br>'+source(x)+'</label>':'<details><summary>'+x.level+' · '+esc(x.prompt)+'</summary><p>'+source(x)+'</p></details>').join(''):'<p>النص غير كافٍ. جرّب ملفًا بنص أوضح.</p>')+'</div>'+
  (openDraft&&questions.length?'<button type="button" id="openDraft" disabled>مراجعة الامتحان</button>':''))
  const ask=document.querySelector('#askBook')
  ask.oninput=()=>{
@@ -40,10 +56,22 @@ export function tutor(modal,lesson,parsed,openDraft){
   const hits=q.length>=3?search(q,3):[]
   document.querySelector('#citations').innerHTML=q.length<3?'':hits.map(({item})=>'<p>'+source(item)+'</p>').join('')||'لم أجد إجابة قريبة في النص المقروء.'
  }
+ const picker=document.querySelector('#difficulty')
+ const cards=document.querySelector('#studyCards')
+ if(picker)picker.onchange=()=>{
+  Array.from(cards.children).forEach((card,i)=>{
+   card.hidden=!!picker.value&&picker.value!==questions[i].level
+   if(card.hidden&&card.tagName==='DETAILS')card.open=false
+  })
+ }
  const button=document.querySelector('#openDraft')
  if(button){
   const selected=()=>Array.from(document.querySelectorAll('[data-draft]:checked'),el=>questions[+el.dataset.draft])
-  for(const el of document.querySelectorAll('[data-draft]'))el.onchange=()=>button.disabled=!selected().length
+  for(const el of cards.querySelectorAll('[data-draft]'))el.onchange=()=>{
+   const count=selected().length
+   button.disabled=!count
+   button.textContent=count?'مراجعة الامتحان · '+count+' من كل المستويات':'مراجعة الامتحان'
+  }
   button.onclick=()=>openDraft(selected())
  }
 }
