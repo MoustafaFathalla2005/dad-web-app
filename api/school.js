@@ -39,7 +39,7 @@ function vault(id,value,decode=false){
 const streams=new Map()
 let local
 export function useLocal(sql){local=sql;initMenu(sql);initAdmissions(sql);sql.exec("CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, data TEXT NOT NULL)")}
-async function rpc(name,body){
+export async function rpc(name,body){
  const r=await fetch('https://hwidjpkbzakjzbquavsd.supabase.co/rest/v1/rpc/bayan_'+name,{method:'POST',headers:{apikey:env.BAYAN_KEY,'x-bayan-db':env.BAYAN_DATABASE_SECRET,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)})
  if(!r.ok)throw Error('db')
  return r.json()

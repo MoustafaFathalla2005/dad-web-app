@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@vercel/functions": "^4.0.5",
+    "nodemailer": "10.6.8",
     "otpauth": "^9.6.0",
     "qrcode": "^1.5.4",
     "web-push": "^4.0.0"

@@ -66,5 +66,11 @@
   ],
   "regions": [
     "dub1"
+  ],
+  "crons": [
+    {
+      "path": "/api/report",
+      "schedule": "0 5 * * *"
+    }
   ]
 }
