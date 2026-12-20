@@ -49,3 +49,8 @@ test('Progress counts submitted work once and group costs stay linked after reve
  assert.equal(db.expenses.filter(x=>x.batch===batch).length,2)
  assert.equal(db.expenses.reduce((total,x)=>total+x.amount,0),0)
 })
+import {channelStats} from '../public/features/admissions/analytics.js'
+test('marketing cohorts keep legacy and unrecognized sources separate from confirmed WhatsApp bookings',()=>{
+ const data=channelStats([{channel:'whatsapp',state:'confirmed'},{channel:'whatsapp',state:'new'},{state:'closed'},{channel:'constructor',state:'confirmed'}])
+ assert.deepEqual(data.map(x=>[x.total,x.confirmed,x.ratio]),[[2,1,50],[2,1,50]])
+})

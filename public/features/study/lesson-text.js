@@ -1,4 +1,23 @@
 // Read only the text layer in the teacher's browser. Never upload the file to an AI service.
+export function pageText(items){
+ const lines=[]
+ let line=[]
+ function flush(){
+  if(!line.length)return
+  const letters=line.filter(x=>/\p{L}/u.test(x))
+  // Some PDF writers place individual Arabic glyphs from left to right.
+  const visual=letters.length>3&&letters.filter(x=>x.length===1&&/\p{Script=Arabic}/u.test(x)).length>letters.length*.6&&/[\ufb50-\ufdff\ufe70-\ufeff]/u.test(line.join(''))
+  const text=visual?line.reverse().join(''):line.join(' ')
+  lines.push(text.normalize('NFKC').replace(/ی/g,'ي'))
+  line=[]
+ }
+ for(const item of items){
+  line.push(item.str||'')
+  if(item.hasEOL)flush()
+ }
+ flush()
+ return lines.join('\n')
+}
 export async function lessonText(base64){
  const {getDocument,GlobalWorkerOptions}=await import('/pdf.js')
  GlobalWorkerOptions.workerSrc='/pdf.worker.js'
@@ -10,14 +29,17 @@ export async function lessonText(base64){
   let text=''
   const limit=Math.min(pdf.numPages,25)
   let pages=0
+  const sources=[]
   for(let i=1;i<=limit&&text.length<40000;i++){
    const page=await pdf.getPage(i)
    const content=await page.getTextContent()
-   text+=' '+content.items.map(x=>x.str).join(' ')
+   const body=pageText(content.items).slice(0,40000-text.length)
+   sources.push({page:i,text:body})
+   text+=body+' '
    pages++
    page.cleanup()
   }
   if(!text.trim())throw Error('لا يوجد نص قابل للاستخراج')
-  return {text:text.slice(0,40000),pages,total:pdf.numPages}
+  return {text:text.slice(0,40000),pages,sources,total:pdf.numPages}
  }finally{clearTimeout(timer);await job.destroy()}
 }

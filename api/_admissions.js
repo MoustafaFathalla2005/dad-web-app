@@ -13,7 +13,7 @@ export function requestData(b,ip,secret){
  if(!/^[\p{L}\p{M} .'-]{2,55}$/u.test(name)||!/^01[0125]\d{8}$/.test(phone)||b.website||b.consent!==true||
  !Number.isInteger(b.grade)||b.grade<0||b.grade>11||typeof b.owner!=='string'||b.owner.length>60||
  !['morning','afternoon','evening','flexible'].includes(b.time))return null
- return {id:randomUUID(),owner:b.owner,name,phone,...(/^[A-F0-9]{10}$/.test(String(b.referral||"").toUpperCase())?{referral:String(b.referral).toUpperCase()}:{}),grade:b.grade,time:b.time,source:createHmac('sha256',secret).update('admission:'+ip).digest('hex')}
+ return {id:randomUUID(),...(['friend','facebook','whatsapp','search','other'].includes(b.channel)?{channel:b.channel}:{}),owner:b.owner,name,phone,...(/^[A-F0-9]{10}$/.test(String(b.referral||"").toUpperCase())?{referral:String(b.referral).toUpperCase()}:{}),grade:b.grade,time:b.time,source:createHmac('sha256',secret).update('admission:'+ip).digest('hex')}
 }
 export function localAdmissions(sql,action,p,getCatalog){
  const now=Date.now()

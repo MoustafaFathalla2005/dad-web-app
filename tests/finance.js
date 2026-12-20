@@ -45,3 +45,14 @@ test('forecast audit isolates holdouts, detects a plateau and respects gaps',()=
  assert.deepEqual(evaluateForecast(rows.reverse(),'2026-10'),audit)
  assert.equal(evaluateForecast(rows.filter(x=>x.month!=='2026-08'),'2026-10').count,0)
 })
+
+test('admin records one reason per student and month without disabling accounts',()=>{
+ const db=empty(),month=day().slice(0,7)
+ db.students.push({id:'child',g:0,name:'Student',work:{}})
+ const b={month,action:'withdrawal',student:'child',reason:'الانتقال'}
+ assert.throws(()=>finance(db,'F',b))
+ finance(db,'T',b)
+ assert.equal(finance(db,'T',{...b,reason:'المواعيد'}).retention.exits.length,1)
+ assert.equal(finance(db,'T',{...b,reason:''}).retention.exits.length,0)
+ assert(!db.students[0].disabled)
+})

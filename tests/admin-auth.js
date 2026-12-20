@@ -17,14 +17,32 @@ test('opt-in admin confirmation and single-use recovery against an in-memory sch
  const page=randomBytes(32).toString('hex')
  const login={username:'Moustafa Fathalla',role:'T',code:temp}
  let cookie=''
- async function post(op,data={},status=200){
+ async function post(op,data={},status=200,extra={}){
   let value
   const res={setHeader(k,v){if(k==='Set-Cookie')cookie=v.split(';')[0]},end(v){value=JSON.parse(v)}}
-  await handler({method:'POST',headers:{cookie,'content-type':'application/json','x-bayan':'1','x-bayan-page':page},socket:{remoteAddress:'local'},body:{op,...data}},res)
+  await handler({method:'POST',headers:{...extra,cookie,'content-type':'application/json','x-bayan':'1','x-bayan-page':page},socket:{remoteAddress:'local'},body:{op,...data}},res)
   assert.equal(res.statusCode,status,op)
   return value
  }
  assert.equal((await post('login',login)).security.enabled,false)
+ const report=await post('automation',{action:'rotate',old:temp})
+ await post('digest',{},403)
+ const summary=await post('digest',{},200,{'x-bayan-report':report.key})
+ assert.equal(summary.stats.bookings,0)
+ assert(!summary.message.includes(login.username))
+ await post('automation',{action:'disable',old:temp})
+ await post('digest',{},403,{'x-bayan-report':report.key})
+ const relay=await post('automation',{action:'relay',old:temp,telegram:'samplebot'})
+ const headers={'x-bayan-relay':relay.relay}
+ const channel='telegram'
+ const pairing=await post('channels',{action:'pair',channel})
+ const inbound={channel,action:'receive',sender:'12345678',text:pairing.code}
+ await post('channelRelay',inbound,403)
+ assert.equal((await post('channelRelay',inbound,200,headers)).out.length,1)
+ assert.equal((await post('channelRelay',inbound,200,headers)).out.length,0)
+ assert((await post('channels',{action:'list'})).channels[0].linked)
+ assert.equal((await post('channelRelay',{...inbound,text:'إيقاف'},200,headers)).out.length,1)
+ assert(!(await post('channels',{action:'list'})).channels[0].linked)
  const setup=await post('mfaSetup',{old:temp})
  const image=PNG.sync.read(Buffer.from(setup.image.split(',')[1],'base64'))
  const sample=URI.parse(jsQR(new Uint8ClampedArray(image.data),image.width,image.height).data)
@@ -39,6 +57,15 @@ test('opt-in admin confirmation and single-use recovery against an in-memory sch
  await post('login',{...login,otp:result.recovery[1]})
  await post('mfaOff',{old:temp,otp:result.recovery[2]})
  assert.equal((await post('login',login)).security.enabled,false)
+ const previous=cookie
+ const next=await post('login',login)
+ const active=cookie
+ const old=next.security.sessions.find(x=>!x.current)
+ await post('endSession',{expires:old.until})
+ cookie=previous
+ await post('state',{},401)
+ cookie=active
+ await post('state')
  await post('revokeAdmin',{old:temp})
  assert.equal((await post('state',{},401)).login,true)
  db.close()

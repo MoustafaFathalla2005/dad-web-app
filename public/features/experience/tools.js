@@ -10,7 +10,20 @@ export function weekly(c,now=Date.now()){
  const marks=c.attempts.filter(recent).filter(x=>!x.pending&&x.total)
  const days=c.days.filter(x=>x.date>=since&&x.date<=day())
  const score=marks.length?Math.round(marks.reduce((a,x)=>a+x.score/x.total,0)*100/marks.length)+'٪':'لا توجد درجات نهائية'
- return '<section class="weekly"><h2>آخر ٧ أيام · '+esc(c.name)+'</h2><p>'+since+' حتى '+day()+'</p><p>حضر '+days.filter(x=>x.status==='حاضر').length+' من '+days.length+' حصص مسجّلة · سلّم '+c.tasks.filter(recent).length+' واجبات</p><p>متوسط '+marks.length+' امتحانات مصححة · '+score+'</p></section>'
+ const previous=new Date(date)
+ previous.setUTCDate(previous.getUTCDate()-7)
+ const start=previous.toISOString().slice(0,10)
+ const prior=c.attempts.filter(x=>!x.pending&&x.total&&x.at).filter(x=>{
+  const d=new Date(x.at).toLocaleDateString('sv-SE',{timeZone:'Africa/Cairo'})
+  return d>=start&&d<since
+ })
+ const avg=a=>Math.round(a.reduce((v,x)=>v+x.score/x.total,0)*100/a.length)
+ const delta=prior.length&&marks.length?avg(marks)-avg(prior):null
+ const advice=[]
+ if(delta!==null)advice.push(delta===0?'متوسط ثابت مقارنة بالأسبوع السابق.':(delta<0?'انخفاض':'تحسّن')+' بمقدار '+Math.abs(delta)+' نقطة مئوية مقارنة بالأسبوع السابق.')
+ if(delta<0||marks.length&&avg(marks)<60)advice.push('راجعوا سؤالًا أخطأ فيه الطالب معًا واطلبوا توضيحًا من المعلم.')
+ if(days.some(x=>x.status==='غائب'))advice.push('يوجد غياب هذا الأسبوع. اتفقوا مع المعلم على تعويض ما فات.')
+ return '<section class="weekly"><h2>آخر ٧ أيام · '+esc(c.name)+'</h2><p>'+since+' حتى '+day()+'</p><p>حضر '+days.filter(x=>x.status==='حاضر').length+' من '+days.length+' حصص مسجّلة · سلّم '+c.tasks.filter(recent).length+' واجبات</p><p>متوسط '+marks.length+' امتحانات مصححة · '+score+'</p><p>'+advice.join(' ')+'</p></section>'
 }
 export function coach(exams,lessons){
  const items=[]

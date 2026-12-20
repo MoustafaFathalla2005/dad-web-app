@@ -4,6 +4,7 @@ const statuses={new:'جديد',contacted:'تم التواصل',confirmed:'حجز
 export function admissionsPanel(){
  return '<section class="card"><h2>طلبات الانضمام</h2><p>طلبات كل الصفوف المتاحة لك. تأكيد الحجز هنا لا ينشئ حسابًا ولا يسجّل دفعة.</p><button data-op="loadRequests">تحديث الطلبات</button><div id="requests" aria-live="polite">جارٍ التحميل…</div></section>'
 }
+import {channelStats} from './analytics.js'
 export function paintQueue(target,requests,db,grades){
  const rows=requests.map(x=>{
   const teacher=db.isAdmin?db.teachers.find(t=>t.id===x.owner)?.name:db.instructor
@@ -16,7 +17,10 @@ export function paintQueue(target,requests,db,grades){
    <label class="visitTime" ${x.state==='confirmed'?'':'hidden'}>موعد الحصة بتوقيت جهازك<input type="datetime-local" name="slot" value="${x.slot?new Date(x.slot-new Date(x.slot).getTimezoneOffset()*60000).toISOString().slice(0,16):''}"></label>
    <button class="primary">حفظ الحالة</button></form></article>`
  })
- target.innerHTML=rows.join('')||'<p>لا توجد طلبات حاليًا.</p>'
+ const referrals=requests.filter(x=>x.referral)
+ const confirmed=xs=>xs.filter(x=>x.state==='confirmed').length
+ target.innerHTML=rows.length?'<p>من الطلبات المعروضة · '+rows.length+' طلبًا · '+confirmed(requests)+' مؤكد · '+referrals.length+' بدعوة منها '+confirmed(referrals)+' مؤكدة · '+(rows.length-referrals.length)+' دون رمز دعوة</p>'+rows.join(''):'<p>لا توجد طلبات حاليًا.</p>'
+ if(rows.length)target.insertAdjacentHTML('afterbegin','<details class="ticket"><summary>مصادر الحجز ونسبة التأكيد</summary><p>الحالة الحالية للطلبات المعروضة حسب إجابة صاحب الطلب. الحجز المؤكد لا يعني سداد الرسوم.</p>'+channelStats(requests).map(x=>'<p>'+x.label+' · '+x.confirmed+' من '+x.total+' مؤكد · '+x.ratio+'٪</p>').join('')+'</details>')
  target.onchange=({target:input})=>{
   if(input.name==='state')input.form.querySelector('.visitTime').hidden=input.value!=='confirmed'
  }

@@ -8,9 +8,12 @@ export function rewards(student,exams,tasks){
 }
 export function progressCard(student,exams,tasks,lessons){
  const {points,badge}=rewards(student,exams,tasks)
+ const start=Date.now()-7*86400000
+ const goal=exams.filter(e=>student.work?.[e.id]?.end>=start).length+tasks.filter(t=>student.submissions?.[t.id]?.at>=start).length
  const index=Math.floor(Date.now()/86400000)%lessons.length
  const lesson=lessons[index]
  return '<article class="card"><h2>'+badge+' · '+points+' نقطة</h2><p>١٠ نقاط لكل امتحان مسلّم و٥ لكل واجب. النقاط للتشجيع ولا تغيّر الدرجات.</p>'+
+ '<p>هدف آخر ٧ أيام · '+goal+' من ٣ تسليمات للواجبات والامتحانات</p><progress max="3" value="'+Math.min(goal,3)+'"></progress>'+
  (lesson?'<p>تدريب اليوم · اقرأ «'+esc(lesson.title)+'» ثم اكتب فكرته الأساسية في جملتين.</p><button data-op="nav" data-id="'+(lesson.review?7:4)+'">فتح '+(lesson.review?'المراجعات':'الدروس')+'</button>':'')+'</article>'
 }
 export function certificatePicker(people){

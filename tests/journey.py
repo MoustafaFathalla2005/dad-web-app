@@ -83,6 +83,7 @@ with tempfile.TemporaryDirectory() as td:
    tab.select_option('#requestSeat [name=grade]','0')
    tab.fill('#requestSeat [name=firstName]','ولي أمر تجريبي')
    tab.fill('#requestSeat [name=phone]','01000000000')
+   tab.select_option('#requestSeat [name=channel]','whatsapp')
    tab.check('#requestSeat [name=consent]')
    tab.click('#requestSeat button')
    tab.wait_for_selector('dialog :text("تم استلام طلبك")')
@@ -95,6 +96,7 @@ with tempfile.TemporaryDirectory() as td:
    tab.wait_for_selector('#requestCount:text("1")')
    nav(22)
    tab.wait_for_selector('#requests :text("ولي أمر تجريبي")')
+   assert 'واتساب ·' in tab.locator('#requests details').text_content()
    tab.select_option('.admissionStatus select','confirmed')
    from datetime import datetime,timedelta
    tab.fill('.admissionStatus [name=slot]',(datetime.now()+timedelta(days=2)).strftime('%Y-%m-%dT%H:%M'))

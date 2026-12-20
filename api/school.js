@@ -1,3 +1,6 @@
+import {linkChannel,routeMessages} from './_channels.js'
+import {digest} from './_digest.js'
+import {desk} from './_desk.js'
 import {finance,track,reminders} from './_finance.js'
 import {payroll} from './_payroll.js'
 import {programs,overview} from './_programs.js'
@@ -80,6 +83,25 @@ export default async function handler(req,res){
  if(!b||JSON.stringify(b).length>4200000)return send({error:'حجم الطلب غير مناسب'},400)
  const localCatalog=()=>catalog(JSON.parse(local.prepare('select body from school where id=1').get()?.body||'{}'))
  const storeAdmissions=(action,p)=>local?localAdmissions(local,action,p,localCatalog):rpc('admissions',{action_in:action,p})
+ const digestReport=async school=>digest(school,await storeAdmissions('count',{admin:true,levels:[]}),local?null:await rpc('watch',{}).catch(()=>null))
+ if(b.op==='channelRelay'){
+  const key=req.headers['x-bayan-relay']
+  if(typeof key!=='string'||!/^[a-f0-9]{64}$/.test(key))return send({error:'غير متاح'},403)
+  for(let retry=0;retry<3;retry++){
+   const row=await read(),school=JSON.parse(row.body||'{}')
+   if(!school.channelConfig?.secret||!timingSafeEqual(Buffer.from(hash(key)),Buffer.from(school.channelConfig.secret)))return send({error:'غير متاح'},403)
+   const result=routeMessages(school,b,pendingFor,vault)
+   if(!result.out.length||await write(row.v,JSON.stringify(school)))return send(result)
+  }
+  return send({error:'أعد المحاولة'},409)
+ }
+ if(b.op==='digest'){
+  const key=req.headers['x-bayan-report']
+  if(typeof key!=='string'||!/^[a-f0-9]{64}$/.test(key))return send({error:'غير متاح'},403)
+  const school=JSON.parse((await read()).body)
+  if(!school.reportDigest||!timingSafeEqual(Buffer.from(hash(key)),Buffer.from(school.reportDigest)))return send({error:'غير متاح'},403)
+  return send(await digestReport(school))
+ }
  if(b.op==='catalog')return send({teachers:local?localCatalog():await rpc('catalog',{})})
  if(b.op==='requestSeat'){
   const ip=local?req.socket.remoteAddress:req.headers['x-vercel-forwarded-for']||'unknown'
@@ -101,7 +123,7 @@ export default async function handler(req,res){
  const signed=value=>mac(value+'.'+pageBinding)
  let [u,until,sig]=((req.headers.cookie||'').match(/(?:^|; *)bayan=([^;]+)/)?.[1]||'').split('.')
  const login=b.op==='login'
- if(login||['reveal','password','mfaSetup','mfaConfirm','mfaOff','revokeAdmin'].includes(b.op)){
+ if(login||['automation','reveal','password','mfaSetup','mfaConfirm','mfaOff','revokeAdmin'].includes(b.op)){
  const ip=(local?req.socket.remoteAddress:req.headers['x-vercel-forwarded-for']||'unknown')+':'+(login?cleanName(b.username).slice(0,48):'manager')
  const now=Date.now()
  let a=(attempts.get(ip)||[]).filter(x=>now-x<60000)
@@ -113,8 +135,11 @@ export default async function handler(req,res){
  cookie('',0)
  for(let i=0;i<3;i++){
  const saved=await read(),school=JSON.parse(saved.body)
- if(!school.devices?.some(x=>x.binding===hash(pageBinding)))break
- school.devices=school.devices.filter(x=>x.binding!==hash(pageBinding))
+ const hasRoute=school.routes?.some(x=>x.principal===u&&x.until===Number(until))
+ if(hasRoute)school.routes=school.routes.filter(x=>x.principal!==u||x.until!==Number(until))
+ if(u==='T')endSession(school,Number(until))
+ else if(!hasRoute&&!school.devices?.some(x=>x.binding===hash(pageBinding)))break
+ school.devices=(school.devices||[]).filter(x=>x.binding!==hash(pageBinding))
  if(await write(saved.v,JSON.stringify(school)))break
  }
  return send({login:true})
@@ -194,7 +219,7 @@ export default async function handler(req,res){
   if(Number(until)<=db.adminRevoked||b.op!=='state'||!/^V:[SPA]$/.test(u))return send({login:true},401)
   return send(preview(u.slice(2)))
  }
- if(u==='T'&&!login&&Number(until)<=db.adminRevoked)return send({login:true},401)
+ if(u==='T'&&!login&&(Number(until)<=db.adminRevoked||db.endedSessions?.includes(Number(until))))return send({login:true},401)
  if(u==='F'&&!instructor&&(db.primary?.disabled||!db.facultyHash||!login&&Number(until)<=db.facultyRevoked))return send({login:true},401)
  if(member){
  const links=linksOf(member)
@@ -225,6 +250,32 @@ export default async function handler(req,res){
   }
   if(b.op!=='program')return send({error:'حساب مخصص للدورات فقط'},403)
  }
+ if(b.op==='automation'){
+  if(u!=='T')return send({error:'للأدمن فقط'},403)
+  if(b.action==='preview')return send({...await digestReport(db),connected:!!db.reportDigest,telegram:db.channelConfig?.telegram,whatsapp:db.channelConfig?.whatsapp})
+  if(!['relay','stopRelay','rotate','disable'].includes(b.action)||typeof b.old!=='string'||!await verifyAdmin(db,b.old)||db.mfa&&!await verifyFactor(db,b.otp))return send({error:'راجع بيانات التأكيد'},400)
+  if(['relay','stopRelay'].includes(b.action)){
+   if(b.action==='stopRelay'){delete db.channelConfig;db.routes=[]}
+   else{
+    if(!b.telegram&&!b.whatsapp||b.telegram&&!/^[a-zA-Z0-9_]{2,29}bot$/i.test(b.telegram)||b.whatsapp&&!/^[1-9]\d{7,14}$/.test(b.whatsapp))return send({error:'راجع اسم البوت أو الرقم الدولي'},400)
+    const key=randomBytes(32).toString('hex')
+    db.routes=(db.routes||[]).filter(x=>b[x.channel]&&b[x.channel]===db.channelConfig?.[x.channel])
+    db.channelConfig={telegram:b.telegram||'',whatsapp:b.whatsapp||'',secret:hash(key)}
+    auditAdmin(db,'تهيئة قنوات التنبيهات',req)
+    if(!await write(row.v,JSON.stringify(db)))continue
+    return send({relay:key})
+   }
+   auditAdmin(db,'إيقاف قنوات التنبيهات',req)
+   if(!await write(row.v,JSON.stringify(db)))continue
+   return send({relay:null})
+  }
+  const key=b.action==='rotate'?randomBytes(32).toString('hex'):null
+  if(key)db.reportDigest=hash(key)
+  else delete db.reportDigest
+  auditAdmin(db,key?'إنشاء مفتاح التقرير':'إيقاف مفتاح التقرير',req)
+  if(!await write(row.v,JSON.stringify(db)))continue
+  return send({key})
+ }
  if(b.op==='finance'){
   if(u!=='T')return send({error:'للأدمن فقط'},403)
   let result
@@ -253,6 +304,18 @@ export default async function handler(req,res){
   return send({...overview(db,actor),...result})
  }
  if(!guardian&&!manager&&u!=='A'&&(!student||student.disabled||!login&&Number(until)<=student.revoked))return send({login:true},401)
+ if(b.op==='channels'){
+  let result
+  try{result=linkChannel(db,b,principal,scope.owner,until)}catch{return send({error:'القناة غير متاحة'},400)}
+  if(b.action!=='list'&&!await write(row.v,JSON.stringify(db)))continue
+  return send(result)
+ }
+ if(b.op==='desk'){
+  let result
+  try{result=desk(db,u,b)}catch{return send({error:'راجع الصلاحية والموعد وتأكد من عدم تكرار الطلب'},400)}
+  if(b.action!=='list'&&!await write(row.v,JSON.stringify(db)))continue
+  return send(result)
+ }
  if(b.op==='materialPart'){
   if(u!=='T')return send({error:'للأدمن فقط'},403)
   let part
@@ -359,12 +422,24 @@ export default async function handler(req,res){
  cookie('',0)
  return send({login:true,recovery})
  }
+ if(u==='T'&&b.op==='endSession'){
+  if(!db.adminSessions?.some(x=>x.until===b.expires)||b.expires===Number(until))return send({error:'اختر جلسة أخرى'},400)
+  endSession(db,b.expires)
+  auditAdmin(db,'إنهاء جلسة أخرى',req)
+  if(!await write(row.v,JSON.stringify(db)))continue
+  return send({ok:true})
+ }
+ let issued
  if(login&&u==='T'){
  reminders(db)
  auditAdmin(db,'تسجيل دخول',req)
+ issued=Math.max(Date.now()+28800000,(db.adminRevoked||0)+1)
+ db.adminSessions=(db.adminSessions||[]).filter(x=>x.until>Date.now()&&x.until>(db.adminRevoked||0))
+ while(db.adminSessions.some(x=>x.until===issued)||db.endedSessions?.includes(issued))issued++
+ db.adminSessions.unshift({until:issued,device:db.adminHistory[0].device,at:Date.now()})
  if(!await write(row.v,JSON.stringify(db)))continue
  }
- if(login){const revoked=guardian?.revoked??instructor?.revoked??member?.revoked??(u==='T'?db.adminRevoked:u==='F'?db.facultyRevoked:u==='A'?db.assistantRevoked:student?.revoked);let x=(instructor?'F:'+instructor.id:member?'A:'+member.id:u)+'.'+Math.max(Date.now()+28800000,(revoked||0)+1);cookie(x+'.'+signed(x),28800)}
+ if(login){const revoked=guardian?.revoked??instructor?.revoked??member?.revoked??(u==='T'?db.adminRevoked:u==='F'?db.facultyRevoked:u==='A'?db.assistantRevoked:student?.revoked);let x=(instructor?'F:'+instructor.id:member?'A:'+member.id:u)+'.'+(issued||Math.max(Date.now()+28800000,(revoked||0)+1));cookie(x+'.'+signed(x),28800)}
  const referralFor=id=>mac('invite:'+id).slice(0,10).toUpperCase()
  if(b.op==='invite'&&student)return send({invite:referralFor(student.id)})
  if(b.op!=='discount')delete b.invite
@@ -392,7 +467,7 @@ export default async function handler(req,res){
    const push=dispatchPush(db,initialSequence).catch(()=>{})
    if(!local)try{(await import('@vercel/functions')).waitUntil(push)}catch{}
   }
-  return send({...community(db,u),...(guardian?guardianView(db,u):view(db,u)),serverNow:Date.now(),security:u==='T'?securityState(db):undefined,localVideo:!!local})
+  return send({...community(db,u),...(guardian?guardianView(db,u):view(db,u)),serverNow:Date.now(),security:u==='T'?securityState(db,issued||until):undefined,localVideo:!!local})
  }
  if(guardian){
  if(!login&&b.op!=='state')return send({error:'حساب متابعة فقط'},403)
@@ -498,7 +573,7 @@ export default async function handler(req,res){
  if(u!=='T'||db.primary?.disabled)return send({error:'استخدم إدارة المعلمين'},403)
  code=token();db.facultyHash=hash(code);delete db.facultySalt;db.facultyRevoked=Date.now()+28800000
  if(!await write(row.v,JSON.stringify(db)))continue
- return send({...view(db,u),...community(db,u),security:u==='T'?securityState(db):undefined,serverNow:Date.now(),localVideo:!!local,code})
+ return send({...view(db,u),...community(db,u),security:u==='T'?securityState(db,issued||until):undefined,serverNow:Date.now(),localVideo:!!local,code})
  }
  if(b.op==='password'){
  if(!manager||typeof b.password!=='string'||b.password.trim().length<12||b.password.length>128)return send({error:'اختر كلمة مرور من ١٢ حرفًا على الأقل'},400)
@@ -548,7 +623,7 @@ export default async function handler(req,res){
  if(!local)try{(await import('@vercel/functions')).waitUntil(task)}catch{}
  }
  }
- return send({...view(db,u),...community(db,u),security:u==='T'?securityState(db):undefined,serverNow:Date.now(),localVideo:!!local,code})
+ return send({...view(db,u),...community(db,u),security:u==='T'?securityState(db,issued||until):undefined,serverNow:Date.now(),localVideo:!!local,code})
  }
  send({error:'تحديث متزامن، أعد المحاولة'},409)
  }catch{send({error:'تعذر الاتصال بقاعدة البيانات'},503)}
@@ -573,7 +648,7 @@ function pendingFor(db,device,since){
   const link=linksOf(a).find(x=>x.lead===context)
   if(!a||!link||a.disabled||a.revoked>=until)return false
   d.operator={id:a.id,username:a.username,...link};u='A'
- }else if(u==='T'){if(db.adminRevoked>=until)return false}
+ }else if(u==='T'){if(db.adminRevoked>=until||db.endedSessions?.includes(Number(until)))return false}
  else if(u==='F'){if(db.facultyRevoked>=until||!db.facultyHash)return false}
  else if(u==='A'){if(db.assistantRevoked>=until||!db.assistantHash)return false}
  else{
@@ -627,6 +702,13 @@ function auditAdmin(db,action,req){
  const device=/Android/i.test(agent)?'Android':/iPhone|iPad/i.test(agent)?'iOS':/Windows/i.test(agent)?'Windows':/Macintosh/i.test(agent)?'Mac':/Linux/i.test(agent)?'Linux':'جهاز آخر'
  db.adminHistory=[{at:Date.now(),action,device},...(db.adminHistory||[])].slice(0,30)
 }
-function securityState(db){
- return {enabled:!!db.mfa,remaining:db.mfa?.recovery?.length||0,history:db.adminHistory||[]}
+function endSession(db,expires){
+ db.routes=(db.routes||[]).filter(x=>x.principal!=='T'||x.until!==expires)
+ db.adminSessions=(db.adminSessions||[]).filter(x=>x.until!==expires)
+ db.endedSessions=[...new Set([...(db.endedSessions||[]).filter(x=>x>Date.now()),expires])]
+ db.devices=(db.devices||[]).filter(x=>!(x.principal==='T'&&x.until===expires))
+}
+function securityState(db,current){
+ const sessions=(db.adminSessions||[]).filter(x=>x.until>Date.now()&&x.until>(db.adminRevoked||0)).map(x=>({...x,current:x.until===Number(current)}))
+ return {sessions,enabled:!!db.mfa,remaining:db.mfa?.recovery?.length||0,history:db.adminHistory||[]}
 }

@@ -1,13 +1,14 @@
 import {day,check,learningReport,roster} from '../public/core.js'
 import {payroll} from './_payroll.js'
 import {overview,freeze} from './_programs.js'
-import {forecast,riskSignals,evaluateForecast} from './_insights.js'
+import {outlook,unusual,forecast,riskSignals,evaluateForecast} from './_insights.js'
 
 const sum=(xs,k)=>xs.reduce((s,x)=>s+(x[k]||0),0)
 const ym=()=>day().slice(0,7)
 const valid=m=>typeof m==='string'&&/^20\d\d-(0[1-9]|1[012])$/.test(m)
 const reason=x=>{check(typeof x==='string'&&x.trim()&&x.length<=120,'أدخل السبب أو البيان');return x.trim()}
-const labels={close:'إقفال الشهر',reopen:'إعادة فتح الشهر',adjust:'تسوية أجر',schedule:'مواعيد التنبيهات',rate:'اتفاق أجر',allocate:'توزيع مبالغ',approve:'اعتماد حصة',payout:'صرف أجر',pay:'تعديل التحصيل',installment:'تحصيل دفعة',discount:'خصم طالب',cancelPayment:'عكس قيد',expense:'مصروف',reverseExpense:'عكس مصروف',cohort:'بيانات مجموعة',agreement:'اتفاق تدريب',attendance:'اعتماد حصة تدريب',entry:'قيد تدريب',create:'إنشاء تدريب',edit:'تعديل تدريب',archive:'أرشفة أو استعادة تدريب',person:'تسجيل طالب تدريب',enroll:'إلحاق طالب',account:'تسجيل طالب',add:'إضافة طلاب'}
+const exitReasons=['المواعيد','التكلفة','الانتقال','انتهاء المنهج','تجربة التعلم','سبب آخر','غير معروف']
+const labels={withdrawal:'تحديث سبب الانسحاب',close:'إقفال الشهر',reopen:'إعادة فتح الشهر',adjust:'تسوية أجر',schedule:'مواعيد التنبيهات',rate:'اتفاق أجر',allocate:'توزيع مبالغ',approve:'اعتماد حصة',payout:'صرف أجر',pay:'تعديل التحصيل',installment:'تحصيل دفعة',discount:'خصم طالب',cancelPayment:'عكس قيد',expense:'مصروف',reverseExpense:'عكس مصروف',cohort:'بيانات مجموعة',agreement:'اتفاق تدريب',attendance:'اعتماد حصة تدريب',entry:'قيد تدريب',create:'إنشاء تدريب',edit:'تعديل تدريب',archive:'أرشفة أو استعادة تدريب',person:'تسجيل طالب تدريب',enroll:'إلحاق طالب',account:'تسجيل طالب',add:'إضافة طلاب'}
 function log(db,user,month,action,subject,note='',amount=null){
  const actor=user==='T'?db.admin||'الأدمن':user==='F'?db.instructor?.name||'المعلم الرئيسي':user==='A'?db.operator?.username||'المساعد':db.privatePeople?.find(p=>p.id===user)?.name||db.teachers?.find(t=>'F:'+t.id===user)?.name||'المعلم'
  db.financeLog??=[]
@@ -44,7 +45,7 @@ function report(db,month){
  for(const c of overview(db,'T').courses){
   const x=c.finance.months.find(x=>x.month===month)||(!c.archived&&c.start?.slice(0,7)<=month&&c.end?.slice(0,7)>=month?{minutes:0,income:0,cost:0,wages:0,paid:0}:null)
   if(!x)continue
-  rows.push({id:c.id,name:c.teacherName,unit:'تدريب',subject:c.title,minutes:x.minutes,income:x.income,wages:x.wages,cost:x.cost,paid:x.paid,left:x.wages-x.paid,net:x.income-x.cost-x.wages,bonus:x.bonus,deduction:x.deduction,advance:x.advance})
+  rows.push({id:c.id,teacherId:c.teacher,name:c.teacherName,unit:'تدريب',subject:c.title,minutes:x.minutes,income:x.income,wages:x.wages,cost:x.cost,paid:x.paid,left:x.wages-x.paid,net:x.income-x.cost-x.wages,bonus:x.bonus,deduction:x.deduction,advance:x.advance})
  }
  const trainings=rows.filter(x=>x.unit==='تدريب')
  const income=school.income+sum(trainings,'income'),cost=school.cost+sum(trainings,'cost'),wages=sum(rows,'wages')
@@ -69,7 +70,14 @@ export function finance(db,user,b){
  const {month,action}=b
  check(valid(month))
  const current=db.closedMonths?.[month]
- if(action==='close'){
+ if(action==='withdrawal'){
+  check(month<=ym()&&db.students.some(s=>s.id===b.student)&&typeof b.reason==='string'&&(exitReasons.includes(b.reason)||b.reason===''))
+  db.exits??=[]
+  const other=db.exits.filter(x=>x.month!==month||x.student!==b.student)
+  if(b.reason)other.push({student:b.student,month,reason:b.reason})
+  db.exits=other
+  log(db,user,month,action,'متابعة الاستمرار',b.reason||'إلغاء تسجيل الانسحاب')
+ }else if(action==='close'){
   unlocked(db,month)
   check(month<=ym(),'لا يمكن إقفال شهر قادم')
   if(db.trainingPlans)freeze(db)
@@ -105,6 +113,13 @@ export function finance(db,user,b){
  }else check(action==='dashboard')
  const closed=db.closedMonths?.[month]
  const history=Object.entries(db.closedMonths||{}).filter(([m])=>m<ym()).sort(([a],[b])=>a.localeCompare(b)).map(([month,x])=>({month,value:x.snapshot.income}))
+ const future=outlook(history,ym())
+ const costs=outlook(history.map(x=>{const r=db.closedMonths[x.month].snapshot;return {...x,value:r.cost+r.wages}}),ym())
+ const week=Date.now()-7*86400000
+ const weekly={actions:(db.financeLog||[]).filter(x=>x.at>=week).length,waiting:(db.deskItems||[]).filter(x=>x.state==='انتظار').length,groups:(db.groups||[]).filter(x=>x.members.length>=45).map(x=>x.name)}
+ const alerts=unusual((db.financeLog||[]).filter(x=>x.month===month))
+ const exits=(db.exits||[]).filter(x=>x.month===month)
+ const retention={options:exitReasons,students:db.students.map(({id,name,g})=>({id,name,g})),exits}
  const risks=db.students.filter(s=>!s.disabled).map(s=>({name:s.name,reasons:riskSignals(learningReport(db,s))})).filter(s=>s.reasons.length)
- return {...(closed?.snapshot||report(db,month)),month,closed:closed?.at||null,log:(db.financeLog||[]).filter(x=>x.month===month),settings:settings(db),evaluation:evaluateForecast(history,ym()),prediction:forecast(history,ym()),check:closed?.predicted,risks}
+ return {...(closed?.snapshot||report(db,month)),month,closed:closed?.at||null,log:(db.financeLog||[]).filter(x=>x.month===month),settings:settings(db),retention,weekly,alerts,future,costs,evaluation:evaluateForecast(history,ym()),prediction:forecast(history,ym()),check:closed?.predicted,risks}
 }

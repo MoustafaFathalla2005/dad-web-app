@@ -39,3 +39,32 @@ export function evaluateForecast(history,month){
  return {count,error,baseline,review:count>=3&&error>baseline}
 }
 export {riskSignals} from '../public/core.js'
+
+export function outlook(history,month){
+ const projections=[]
+ let cursor=month
+ const series=history.slice()
+ for(let i=0;i<3;i++){
+  const result=forecast(series,cursor)
+  if(result.estimate==null)break
+  projections.push({month:cursor,value:result.estimate})
+  series.push({month:cursor,value:result.estimate})
+  const [year,m]=cursor.split('-').map(Number)
+  cursor=new Date(Date.UTC(year,m,1)).toISOString().slice(0,7)
+ }
+ return projections
+}
+export function unusual(entries){
+ const groups=new Map()
+ for(const x of entries){
+  if(Number.isFinite(x.amount)&&x.amount>0){
+   if(!groups.has(x.action))groups.set(x.action,[])
+   groups.get(x.action).push(x.amount)
+  }
+ }
+ const medians=new Map()
+ for(const [action,values] of groups){
+  if(values.length>=5)medians.set(action,values.sort((a,b)=>a-b)[Math.floor(values.length/2)])
+ }
+ return entries.filter(x=>x.amount>3*medians.get(x.action)).slice(0,5)
+}
