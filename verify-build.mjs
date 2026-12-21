@@ -9,6 +9,16 @@ for(const root of ['api','public']){
 for(const file of readFileSync('public/sw.js','utf8').split('self.addEventListener')[0].matchAll(/'\/([^']+)'/g)){
  assert(readFileSync('public/'+file[1]).length>0,file[1])
 }
+const guide=readFileSync('public/guide.js','utf8')
+const chapters=JSON.parse(guide.slice(guide.indexOf('['),guide.indexOf('\nconst pictures=')))
+assert.equal(new Set(chapters.map(x=>x.id)).size,32)
+for(const x of chapters){
+ assert(x.quiz[x.answer]&&x.steps.length===4)
+ assert(readFileSync('public/walk-'+x.img+'.png').length>100)
+}
+for(const asset of ['ocr-core.js','ocr-worker.js','ara.traineddata.gz','ocr-reader.js']){
+ assert(readFileSync('public/'+asset).length>100)
+}
 const {desk}=await import('./api/_desk.js')
 const {channelStats}=await import('./public/features/admissions/analytics.js')
 const {drafts,passages}=await import('./public/features/study/tutor.js')

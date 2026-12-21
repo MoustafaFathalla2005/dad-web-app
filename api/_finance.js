@@ -1,3 +1,4 @@
+import {renewals} from './_lifecycle.js'
 import {day,check,learningReport,roster} from '../public/core.js'
 import {payroll} from './_payroll.js'
 import {overview,freeze} from './_programs.js'
@@ -119,7 +120,7 @@ export function finance(db,user,b){
  const weekly={actions:(db.financeLog||[]).filter(x=>x.at>=week).length,waiting:(db.deskItems||[]).filter(x=>x.state==='انتظار').length,groups:(db.groups||[]).filter(x=>x.members.length>=45).map(x=>x.name)}
  const alerts=unusual((db.financeLog||[]).filter(x=>x.month===month))
  const exits=(db.exits||[]).filter(x=>x.month===month)
- const retention={options:exitReasons,students:db.students.map(({id,name,g})=>({id,name,g})),exits}
+ const retention={renewals:renewals(db.students,month),options:exitReasons,students:db.students.map(({id,name,g})=>({id,name,g})),exits}
  const risks=db.students.filter(s=>!s.disabled).map(s=>({name:s.name,reasons:riskSignals(learningReport(db,s))})).filter(s=>s.reasons.length)
  return {...(closed?.snapshot||report(db,month)),month,closed:closed?.at||null,log:(db.financeLog||[]).filter(x=>x.month===month),settings:settings(db),retention,weekly,alerts,future,costs,evaluation:evaluateForecast(history,ym()),prediction:forecast(history,ym()),check:closed?.predicted,risks}
 }

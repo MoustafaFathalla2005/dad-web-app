@@ -1,3 +1,4 @@
+import {attachConversation,multipleChoice} from './conversation.js'
 import {studyIndex} from './search.js'
 import {esc} from '../../shared/html.js'
 export function passages(sources){
@@ -42,19 +43,24 @@ export function drafts(rows){
 const source=x=>'<small>ص '+x.page+'</small> '+esc(x.text)
 export function tutor(modal,lesson,parsed,openDraft){
  const rows=passages(parsed.sources),questions=drafts(rows)
- const search=studyIndex(rows)
+ const choices=questions.map((item,i)=>multipleChoice(item,rows,i))
  const levels=['سهل','متوسط','متقدم']
  const filter=questions.length>1?'<label>مستوى السؤال<select id="difficulty"><option value="">كل المستويات</option>'+levels.filter(l=>questions.some(q=>q.level===l)).map(l=>'<option>'+l+'</option>').join('')+'</select></label>':''
  modal(lesson.title,'<p>نص الملف · تمت قراءة '+parsed.pages+' من '+parsed.total+' صفحة بحد ٤٠ ألف حرف.</p>'+
- '<label>اسأل عن فكرة في الدرس<input id="askBook" maxlength="160" placeholder="ما المقصود بالفاعل؟"></label><div id="citations" aria-live="polite"></div>'+
- (openDraft?'<h3>مسودة أسئلة مقالية</h3><p>اختر الأسئلة ثم عدّلها قبل النشر. المستويات مقترحة حسب نوع السؤال.</p>':'<h3>بطاقات المراجعة</h3>')+
+ (parsed.scanFailed?'<p role="status">تعذرت قراءة بعض الصور. اعتمدنا على النص المتاح فقط.</p>':'')+
+ (parsed.scans?'<p role="status">حاولنا قراءة '+parsed.scans+' صفحات مصوّرة، بحد أقصى خمس صفحات مصوّرة. راجع الكلمات مع الأصل قبل الاعتماد عليها.</p>':'')+
+ '<label>اسأل عن فكرة في الدرس<input id="askBook" maxlength="160" placeholder="ما المقصود بالفاعل؟"></label><div class="actions"><button type="button" id="askSend">اسأل من الملف</button><button type="button" id="askMore">المزيد من نفس السؤال</button></div><small>إجابات من نص الدرس مع رقم الصفحة. تُمسح المحادثة عند إغلاق النافذة.</small><div id="citations"  aria-live="polite"></div>'+
+ (openDraft?'<h3>مسودة الامتحان</h3><p>اختر الأسئلة ثم عدّلها قبل النشر. المستويات مقترحة حسب نوع السؤال.</p>':'<h3>بطاقات المراجعة</h3>')+
+ (openDraft&&choices.some(q=>q.options)?'<label><input type="checkbox" id="choiceDraft"> تحويل الأسئلة المناسبة لاختيار من متعدد</label><small>راجع صحة البدائل. الأسئلة التي لا تتوفر لها بدائل تظل مقالية.</small>':'')+
  filter+'<div id="studyCards">'+(questions.length?questions.map((x,i)=>openDraft?'<label class="ticket"><input type="checkbox" data-draft="'+i+'">'+x.level+' · '+esc(x.prompt)+'<br>'+source(x)+'</label>':'<details><summary>'+x.level+' · '+esc(x.prompt)+'</summary><p>'+source(x)+'</p></details>').join(''):'<p>النص غير كافٍ. جرّب ملفًا بنص أوضح.</p>')+'</div>'+
  (openDraft&&questions.length?'<button type="button" id="openDraft" disabled>مراجعة الامتحان</button>':''))
- const ask=document.querySelector('#askBook')
- ask.oninput=()=>{
-  const q=ask.value.trim()
-  const hits=q.length>=3?search(q,3):[]
-  document.querySelector('#citations').innerHTML=q.length<3?'':hits.map(({item})=>'<p>'+source(item)+'</p>').join('')||'لم أجد إجابة قريبة في النص المقروء.'
+ attachConversation(rows,source)
+ const chooser=document.querySelector('#choiceDraft')
+ if(chooser)chooser.onchange=()=>{
+  for(const el of document.querySelectorAll('#studyCards [data-draft]')){
+   const x=(chooser.checked?choices:questions)[+el.dataset.draft]
+   el.nextSibling.textContent=x.level+' · '+x.prompt+(x.options?' ('+x.options.join(' / ')+')':'')
+  }
  }
  const picker=document.querySelector('#difficulty')
  const cards=document.querySelector('#studyCards')
@@ -66,7 +72,7 @@ export function tutor(modal,lesson,parsed,openDraft){
  }
  const button=document.querySelector('#openDraft')
  if(button){
-  const selected=()=>Array.from(document.querySelectorAll('[data-draft]:checked'),el=>questions[+el.dataset.draft])
+  const selected=()=>Array.from(document.querySelectorAll('[data-draft]:checked'),el=>(chooser?.checked?choices:questions)[+el.dataset.draft])
   for(const el of cards.querySelectorAll('[data-draft]'))el.onchange=()=>{
    const count=selected().length
    button.disabled=!count

@@ -21,7 +21,7 @@ export function aboutPage(db,can,grades,contacts){
   <p>${intro}</p>${scope}
   ${db.login?'<a href="#back">الدخول بحسابي</a>':links?'<ul>'+links+'</ul>':'<p>لم تُسند إليك صفوف حاليًا. تواصل مع الإدارة.</p>'}
   </section>
-  <section class="helpNotes"><h2>المساعدة</h2>
+  <section class="helpNotes"><h2>المساعدة</h2><a class="quickHelp" href="/guide.html" target="_blank" rel="noopener">دليل بيان المصوّر · ٣ أيام ↗</a>
   <details><summary>نسيت كلمة المرور؟</summary><p>اطلب من الإدارة إصدار كلمة مرور جديدة. لا ترسل كلمة المرور أو رمز التحقق في رسالة.</p></details>
   ${!db.teacher&&!db.assistant&&!db.guardian?'<details><summary>انقطع الاتصال أثناء الامتحان؟</summary><p>ابقَ في نفس التبويب. بعد عودة الاتصال، شغّل الكاميرا إذا طُلبت وانتظر تأكيد حفظ الإجابات. وقت الامتحان مستمر.</p></details>':''}
   <details><summary>كيف أتأكد من تسجيل الدفعة؟</summary><p>تأكد من اسم المستلم قبل التحويل، وأرسل مرجع العملية للإدارة. تُسجّل الدفعة بعد مراجعتها.</p></details>

@@ -66,3 +66,22 @@ test('only opted-in, scoped and unexpired routes can receive once per sequence',
  db.routes[0].until=Date.now()-10
  assert.equal(poll(()=>true).length,0)
 })
+
+test('Telegram acknowledges successful recipients independently and retries expired leases',()=>{
+ const channel='telegram',db={channelConfig:{telegram:'bot'},sequence:1,routes:[]}
+ for(let i=0;i<30;i++)db.routes.push({channel,principal:String(i),destination:String(10000+i),until:Date.now()+100000,since:0})
+ const poll=(text='')=>routeMessages(db,{channel,action:'poll',sender:'batch-v2',text},()=>true,(_,v)=>v).out
+ const first=poll()
+ assert.equal(first.length,25)
+ assert.equal(poll().length,5)
+ assert.equal(poll().length,0)
+ assert.equal(poll('bad').length,0)
+ assert.equal(poll(first.slice(1).map(x=>x.receipt).join(',')).length,24)
+ db.routes[0].lease.expires=0
+ const retry=poll()
+ assert.equal(retry.length,1)
+ assert.equal(poll(first[0].receipt).length,0)
+ db.sequence++
+ assert.equal(poll(retry[0].receipt).length,1)
+ assert.equal(db.routes[0].since,1)
+})

@@ -42,11 +42,27 @@ export function routeMessages(db,b,pendingFor,vault){
    out.push({target,message:'تم ربط بيان حتى انتهاء الجلسة. أرسل إيقاف لإلغاء التنبيهات أو ملخص لفتح المنصة.'})
   }
  }else if(b.action==='poll'){
+  const reliable=channel==='telegram'&&b.sender==='batch-v2'
+  if(reliable&&b.text){
+   const ids=new Set(String(b.text).split(',').slice(0,25))
+   for(const x of list){
+    if(x.channel!==channel||!x.lease||!ids.has(x.lease.id))continue
+    x.since=x.lease.seq
+    delete x.lease
+    out.push({confirmed:true})
+   }
+   return {out}
+  }
   for(const x of list){
    if(out.length>=25)break
    if(x.channel!==channel||!x.destination||x.until<=now||!(db.sequence>x.since)||!pendingFor(db,x,x.since))continue
-   out.push({target:vault(cipherKey(x),x.destination,true),message:'لديك تحديث جديد في بيان. راجعه من حسابك '+url})
-   x.since=db.sequence
+   if(x.lease?.expires>now)continue
+   const item={target:vault(cipherKey(x),x.destination,true),message:'لديك تحديث جديد في بيان. راجعه من حسابك '+url}
+   if(reliable){
+    item.receipt=randomBytes(16).toString('hex')
+    x.lease={id:item.receipt,seq:db.sequence,expires:now+180000}
+   }else x.since=db.sequence
+   out.push(item)
   }
  }
  return {out}

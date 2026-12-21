@@ -97,10 +97,13 @@ with tempfile.TemporaryDirectory() as td:
    tab.select_option('#grade','0')
    goto('4')
    tab.click('[data-op=tutor]')
+   tab.check('#choiceDraft')
    tab.check('[data-draft="0"]')
    tab.click('#openDraft')
    assert tab.input_value('#exam [name=lesson]')=='lesson-one'
    assert tab.input_value('#questions textarea')
+   assert tab.locator('#questions fieldset input').count()==4
+   assert tab.input_value('#questions select')=='1'
    tab.click('dialog [data-op=dismiss]')
    goto('0')
    goto('21')

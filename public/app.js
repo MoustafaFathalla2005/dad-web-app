@@ -1,3 +1,4 @@
+import {examSections,guideLink} from './features/help/path.js'
 import {essayGuide,dailyPlan} from './features/study/tutor.js'
 import {materialForm,prepareMaterial,downloadMaterial} from './features/study/uploads.js'
 import {booksPage,currentTerm} from './features/study/books.js'
@@ -264,9 +265,8 @@ function renderPage(){
  if(page===19)content=booksPage(db,g,manualTerm)
  if(page===2&&!can('roll'))content=card('سجل الحضور',list(a,s=>row(esc(s.name),tag(s.days[dayKey(dt)]||'غير مسجل'))));else if(page===2)content=card('سجل الحضور',t?`<form id="roll"><label>تاريخ الحصة<input type="date" id="dt" value="${dt}" max="${day()}"></label>${btn('تحديد الكل حاضر','all')}${list(a,s=>row(esc(s.name),'<select aria-label="حالة الحضور" name="'+s.id+'">'+['','حاضر','غائب','بعذر'].map(x=>'<option value="'+x+'" '+(s.days[dayKey(dt)]===x?'selected':'')+'>'+(x||'غير مسجل')+'</option>').join('')+'</select>'))}${submit('حفظ الحضور')}</form>`:history(p))
  if(page===3)content=(can('grade')?card('إعداد امتحان',primary('＋ إنشاء امتحان','exam')+btn('＋ شامل من عدة دروس','comprehensive')+btn('اختيار من بنك الأسئلة','bankExam')):'')+
- card('امتحانات الدروس والمراجعات',examList(exams().filter(e=>e.lesson)))+
- card('الشوامل',examList(exams().filter(e=>e.kind==='comprehensive')))+
- card('الامتحانات النهائية',examList(exams().filter(e=>!e.lesson&&e.kind!=='comprehensive')))
+ examSections(exams(),examList,card,can('grade'))
+
 
  if(page===4||page===7)content=studyBox()+card('مذاكرة '+grades[g],btn('عرض ملخص المذاكرة','summary'))+library(page===7)
  if(page===7&&can('grade'))content=card('أسئلة المراجعة',btn('بنك الأسئلة','nav',18)+btn('إنشاء شامل','comprehensive'))+content
@@ -284,7 +284,7 @@ function renderPage(){
  if(page===22)content=admissionsPanel()
  if(page===21&&db.isAdmin)content=card('هوية المنصة',btn('ألوان المنصة والشعار','identity'))+card('نظرة عامة',row('محاولات جارية',tag(db.students.reduce((sum,s)=>sum+Object.values(s.work||{}).filter(a=>!a.end).length,0)))+row('شكاوى مفتوحة',tag(db.complaints?.filter(c=>!c.closed).length||0))+btn('تحديث','refresh'))+(demo?'':card('تقارير الإدارة',btn('ملخص الإدارة · n8n وواتساب وتيليجرام','automation')))+card('النسخ الاحتياطي ومتابعة الخدمة','<p id="watch" role="status">جارٍ الفحص…</p>'+btn('قياس الاتصال بقاعدة البيانات','health')+'<p id="healthStatus" role="status">يقيس زمن قراءة بيانات التواصل من جهازك.</p>')+card('التواصل والحجز والدفع',contactForm(publicInfo))
 
- app.innerHTML=sidebar(db,can,page,brand,personal)+'<section>'+(demo?'':banner)+'<main>'+bell()+contextPicker()+'<header><div>'+tag(db.isAdmin?'الأدمن':db.teacher?'المعلم':db.assistant?'المساعد':'الطالب')+'<h1>'+names[page]+'</h1></div>'+(t?'<select id="grade" aria-label="الصف">'+db.levels.map(i=>'<option value="'+i+'" '+(g===i?'selected':'')+'>'+grades[i]+'</option>').join('')+'</select>':tag(grades[g]))+'</header>'+batchPicker()+content+'</main></section>'
+ app.innerHTML=sidebar(db,can,page,brand,personal)+'<section>'+(demo?'':banner)+'<main>'+bell()+contextPicker()+'<header><div>'+tag(db.isAdmin?'الأدمن':db.teacher?'المعلم':db.assistant?'المساعد':'الطالب')+'<h1>'+names[page]+'</h1>'+guideLink(page,db)+'</div>'+(t?'<select id="grade" aria-label="الصف">'+db.levels.map(i=>'<option value="'+i+'" '+(g===i?'selected':'')+'>'+grades[i]+'</option>').join('')+'</select>':tag(grades[g]))+'</header>'+batchPicker()+content+'</main></section>'
 }
 function history(s){
  const rows=Object.entries(s.days).filter(x=>x[1]).map(([k,v])=>{
@@ -506,15 +506,19 @@ document.onclick=async ev=>{
   const file=await call({op:'pdf',lesson:id})
   const {lessonText}=await import('./features/study/lesson-text.js')
   const {tutor}=await import('./features/study/tutor.js')
-  const parsed=await lessonText(file.data).catch(()=>{throw Error('يلزم PDF بنص قابل للقراءة، وليس صورًا فقط.')})
+  const parsed=await lessonText(file.data).catch(()=>{throw Error('تعذّرت القراءة. تأكد من وضوح الصور واتصال الإنترنت لتحميل أداة القراءة أول مرة.')})
   if(original!==db||!canStudy())break
   tutor(modal,lesson,parsed,can('grade')?items=>{
    examForm(id)
    $('#exam [name=title]').value=lesson.title
    $('#questions').innerHTML=''
    for(const x of items){
-    question(true)
+    question(!x.options)
     const field=$('#questions').lastElementChild
+    if(x.options){
+     field.querySelectorAll('input').forEach((el,i)=>el.value=x.options[i])
+     field.querySelector('select').value=String(x.correct)
+    }
     field.querySelector('textarea').value=x.prompt
     field.querySelector('legend').textContent=x.level+' · ص '+x.page
    }
@@ -525,6 +529,7 @@ document.onclick=async ev=>{
   if(!file.data)throw Error('تعذّر تحميل الملف')
   const {lessonText}=await import('./features/study/lesson-text.js')
   const parsed=await lessonText(file.data).catch(()=>{throw Error('تعذّرت قراءة النص. استخدم ملفًا نصيًا غير مشفر أو أضف شرح الدرس يدويًا.')})
+  if(parsed.scanFailed)alert('تعذرت قراءة بعض الصور. راجع المسودة مع صفحات الملف قبل الاعتماد.')
   suggestBank(id,parsed)
   break}
  case 'suggestBank':suggestBank(id);break
@@ -644,6 +649,12 @@ document.onsubmit=async ev=>{
  try{
  if(['mfaSetup','mfaOff','revokeAdmin','mfaConfirm'].includes(op)){await configureAdmin(op,b);return}
  if(op==='requestSeat'){await sendBooking(b,modal);return}
+ if(op==='admissionLink'){
+  if(confirm('تأكيد تعديل الربط الإحصائي فقط؟ لن تتغيّر الرسوم أو الصلاحيات.')){
+   await syncRequests({...b,op});notify('تم تحديث متابعة الطلب')
+  }
+  return
+ }
  if(op==='admissionStatus'){await syncRequests({...b,op,slot:b.slot?Date.parse(b.slot):null});notify('تم تحديث حالة الطلب');return}
  if(op==='certificates'&&db.teacher){
   const selected=new Set(data.getAll('award'))
@@ -1237,7 +1248,7 @@ function familyHome(){
  chosenChild=c?.id||''
  app.innerHTML='<main class="family"><div class="familybar">'+brand+bell()+btn('★ المفضلة','quickMenu')+btn(page===20?'تقرير الابن':'الشكاوى','familyTickets')+btn('تحديث','refresh')+btn('خروج','logout')+'</div>'+
  (db.children.length>1?'<nav class="siblings" aria-label="أبنائي">'+db.children.map(x=>btn(esc(x.name)+' · '+grades[x.g],'child',x.id,x===c?'primary':'')).join('')+'</nav>':'')+
- (c?'<header><div><small>متابعة ولي الأمر · '+grades[c.g]+'</small><h1>'+esc(c.name)+'</h1></div>'+btn('طباعة التقرير','print')+'</header>'+(page===20?complaintsPage(db,c.id,c.g):weekly(c)+(demo?'':btn('مواعيد المعلم','desk'))+reportCards(c)):card('متابعة الأبناء','لا يوجد ابن نشط مرتبط بالحساب حاليًا. راجع الإدارة.'))+'</main>'
+ (c?'<header><div><small>متابعة ولي الأمر · '+grades[c.g]+'</small><h1>'+esc(c.name)+'</h1></div>'+guideLink(page===20?20:0,db)+btn('طباعة التقرير','print')+'</header>'+(page===20?complaintsPage(db,c.id,c.g):weekly(c)+(demo?'':btn('مواعيد المعلم','desk'))+reportCards(c)):card('متابعة الأبناء','لا يوجد ابن نشط مرتبط بالحساب حاليًا. راجع الإدارة.'))+'</main>'
 }
 function progressReport(id){
  const s=student(id)

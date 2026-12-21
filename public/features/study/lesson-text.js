@@ -1,4 +1,4 @@
-// Read only the text layer in the teacher's browser. Never upload the file to an AI service.
+// Text extraction and optional Arabic OCR run in the teacher's browser. Never upload the file to an AI service.
 export function pageText(items){
  const lines=[]
  let line=[]
@@ -23,7 +23,8 @@ export async function lessonText(base64){
  GlobalWorkerOptions.workerSrc='/pdf.worker.js'
  const data=Uint8Array.from(atob(base64),c=>c.charCodeAt(0))
  const job=getDocument({data,isEvalSupported:false,disableFontFace:true,useWasm:false})
- const timer=setTimeout(()=>job.destroy(),30000)
+ let worker,scans=0,scanFailed=false
+ const timer=setTimeout(()=>job.destroy(),150000)
  try{
   const pdf=await job.promise
   let text=''
@@ -33,13 +34,22 @@ export async function lessonText(base64){
   for(let i=1;i<=limit&&text.length<40000;i++){
    const page=await pdf.getPage(i)
    const content=await page.getTextContent()
-   const body=pageText(content.items).slice(0,40000-text.length)
+   let body=pageText(content.items).slice(0,40000-text.length)
+   if(!/\p{L}/u.test(body)&&scans<5&&!scanFailed){
+    try{
+    const {arabicReader,scanPage}=await import('./ocr.js')
+    worker??=await arabicReader()
+    body=(await scanPage(worker,page)).slice(0,40000-text.length)
+    scans++
+    }catch{scanFailed=true} // Keep readable pages in mixed documents.
+   }
    sources.push({page:i,text:body})
    text+=body+' '
    pages++
    page.cleanup()
   }
+  if(!text.trim()&&scanFailed)throw Error("تعذر تشغيل قارئ الصور. تأكد من الاتصال ثم أعد المحاولة.")
   if(!text.trim())throw Error('لا يوجد نص قابل للاستخراج')
-  return {text:text.slice(0,40000),pages,sources,total:pdf.numPages}
- }finally{clearTimeout(timer);await job.destroy()}
+  return {text:text.slice(0,40000),pages,sources,scans,scanFailed,total:pdf.numPages}
+ }finally{clearTimeout(timer);await worker?.terminate();await job.destroy()}
 }

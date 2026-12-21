@@ -21,3 +21,6 @@ Bayan-AI-Guide.pdf
 
 /public/fflate.js
 /public/fflate-license.txt
+
+/public/ocr-*
+/public/ara.traineddata.gz

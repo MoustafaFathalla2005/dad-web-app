@@ -28,11 +28,13 @@ http.createServer(async(req,res)=>{
  res.setHeader('Cache-Control','private, no-store, max-age=0')
  res.setHeader('X-Content-Type-Options','nosniff')
  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+ if(path==='/ocr-worker.js')res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'")
  if(path==='/api/school'){
  let body='';req.setEncoding('utf8');for await(let part of req){body+=part;if(body.length>4200000){res.writeHead(413).end();return}}
  req.body=JSON.parse(body||'{}');return handler(req,res)
  }
  if(path==='/')path='/index.html'
+ if(path==='/ara.traineddata.gz'){res.setHeader('Content-Type','application/octet-stream');return res.end(fs.readFileSync('public'+path))}
  if(!/^\/(?:(?:features\/(?:help|exams|community|study|admissions|experience)|shared)\/)?[a-zA-Z0-9.-]+\.(html|css|js|webmanifest|woff2|svg|ico|png)$/.test(path))throw Error()
  const data=fs.readFileSync('public'+path)
  res.setHeader('Content-Type',({webmanifest:'application/manifest+json',html:'text/html',css:'text/css',js:'text/javascript',woff2:'font/woff2',svg:'image/svg+xml',ico:'image/x-icon',png:'image/png'})[path.split('.').pop()])

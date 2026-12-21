@@ -5,6 +5,15 @@ export function admissionsPanel(){
  return '<section class="card"><h2>طلبات الانضمام</h2><p>طلبات كل الصفوف المتاحة لك. تأكيد الحجز هنا لا ينشئ حسابًا ولا يسجّل دفعة.</p><button data-op="loadRequests">تحديث الطلبات</button><div id="requests" aria-live="polite">جارٍ التحميل…</div></section>'
 }
 import {channelStats} from './analytics.js'
+function lifecycle(x,db){
+ const r=x.progress
+ if(!db.isAdmin||!r||(!r.id&&x.state!=='confirmed'))return ''
+ const options=db.students.filter(s=>s.g===x.grade).map(s=>'<option value="'+esc(s.id)+'" '+(s.id===r.id?'selected':'')+'>'+esc(s.name)+' · '+esc(s.username||s.id.slice(-5))+'</option>').join('')
+ return '<details><summary>متابعة التسجيل · '+esc(r.name||'ربط بحساب طالب')+'</summary>'+
+ (r.name?'<p>حضور مسجل · '+(r.attended?'نعم':'لم يسجل')+' · أول شهر مدفوع '+esc(r.first||'غير مسجل')+' · عدد الشهور المدفوعة '+r.months+'</p>':'')+
+ '<small>الإدارة فقط · مؤشرات الحساب من شهر الطلب لكل الاشتراكات. الربط لا يمنح صلاحيات أو يغيّر الأرصدة.</small>'+
+ '<form class="admissionLink"><input type="hidden" name="item" value="'+esc(x.id)+'"><input type="hidden" name="prior" value="'+esc(r.id)+'"><label>طالب في نفس الصف<select name="student"><option value="">بدون ربط</option>'+options+'</select></label><button>حفظ الربط</button></form></details>'
+}
 export function paintQueue(target,requests,db,grades){
  const rows=requests.map(x=>{
   const teacher=db.isAdmin?db.teachers.find(t=>t.id===x.owner)?.name:db.instructor
@@ -15,12 +24,16 @@ export function paintQueue(target,requests,db,grades){
    <form class="admissionStatus"><input type="hidden" name="item" value="${esc(x.id)}"><input type="hidden" name="previous" value="${x.state}">
    <label>حالة الطلب<select name="state">${Object.entries(statuses).map(([value,label])=>'<option value="'+value+'" '+(value===x.state?'selected':'')+'>'+label+'</option>').join('')}</select></label>
    <label class="visitTime" ${x.state==='confirmed'?'':'hidden'}>موعد الحصة بتوقيت جهازك<input type="datetime-local" name="slot" value="${x.slot?new Date(x.slot-new Date(x.slot).getTimezoneOffset()*60000).toISOString().slice(0,16):''}"></label>
-   <button class="primary">حفظ الحالة</button></form></article>`
+   <button class="primary">حفظ الحالة</button></form>${lifecycle(x,db)}</article>`
  })
  const referrals=requests.filter(x=>x.referral)
  const confirmed=xs=>xs.filter(x=>x.state==='confirmed').length
  target.innerHTML=rows.length?'<p>من الطلبات المعروضة · '+rows.length+' طلبًا · '+confirmed(requests)+' مؤكد · '+referrals.length+' بدعوة منها '+confirmed(referrals)+' مؤكدة · '+(rows.length-referrals.length)+' دون رمز دعوة</p>'+rows.join(''):'<p>لا توجد طلبات حاليًا.</p>'
  if(rows.length)target.insertAdjacentHTML('afterbegin','<details class="ticket"><summary>مصادر الحجز ونسبة التأكيد</summary><p>الحالة الحالية للطلبات المعروضة حسب إجابة صاحب الطلب. الحجز المؤكد لا يعني سداد الرسوم.</p>'+channelStats(requests).map(x=>'<p>'+x.label+' · '+x.confirmed+' من '+x.total+' مؤكد · '+x.ratio+'٪</p>').join('')+'</details>')
+ if(rows.length&&db.isAdmin){
+  const linked=requests.map(x=>x.progress).filter(r=>r?.name)
+  target.insertAdjacentHTML('afterbegin','<p class="paper">حسابات مرتبطة '+linked.length+' · حضروا '+linked.filter(r=>r.attended).length+' · دفعوا '+linked.filter(r=>r.first).length+' · دفعوا لأكثر من شهر '+linked.filter(r=>r.months>1).length+'</p>')
+ }
  target.onchange=({target:input})=>{
   if(input.name==='state')input.form.querySelector('.visitTime').hidden=input.value!=='confirmed'
  }

@@ -1,3 +1,4 @@
+import {linkLead,milestones} from './_lifecycle.js'
 import {linkChannel,routeMessages} from './_channels.js'
 import {digest} from './_digest.js'
 import {desk} from './_desk.js'
@@ -477,7 +478,17 @@ export default async function handler(req,res){
   const pupil=group&&prefix==='B1'&&Number(exp)>Date.now()&&Number(exp)<=Date.now()+120000&&db.students.find(s=>!s.disabled&&s.g===b.g&&group.members.includes(s.id)&&mac('attendance:'+s.id+':'+exp)===sign)
   return send({match:pupil?.id||null})
  }
- if(['admissions','admissionStatus'].includes(b.op))return await teamAdmissions(b,u,scope,storeAdmissions,send)
+ if(b.op==='admissionLink'){
+  if(u!=='T')return send({error:'للإدارة فقط'},403)
+  const requests=await storeAdmissions('list',{admin:true,levels:[]})
+  if(!linkLead(db,requests,b))return send({error:'راجع تأكيد الحجز والصف والربط السابق ثم حدّث الطلبات.'},409)
+  if(!await write(row.v,JSON.stringify(db)))continue
+  return send({requests:requests.map(x=>({...x,progress:milestones(db,x)}))})
+ }
+ if(['admissions','admissionStatus'].includes(b.op)){
+  const respond=(data,status)=>send(u==='T'&&data.requests?{...data,requests:data.requests.map(x=>({...x,progress:milestones(db,x)}))}:data,status)
+  return await teamAdmissions(b,u,scope,storeAdmissions,respond)
+ }
  if(['contacts','complaint','resolve'].includes(b.op)){
   try{changeCommunity(db,u,b)}catch(e){return send({error:e.message},400)}
   if(!await write(row.v,JSON.stringify(db)))continue

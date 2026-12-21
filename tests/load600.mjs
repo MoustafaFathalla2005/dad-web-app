@@ -1,4 +1,3 @@
-import {PGlite} from '@electric-sql/pglite'
 import {readFileSync} from 'node:fs'
 import {randomUUID,createHash,randomBytes} from 'node:crypto'
 import {createServer,request,Agent} from 'node:http'
@@ -7,7 +6,8 @@ import assert from 'node:assert/strict'
 const handler=(await import(pathToFileURL(process.cwd()+'/api/school.js'))).default
 import {fork} from 'node:child_process'
 const child=process.argv.includes('--child')
-const db=child?null:new PGlite()
+// The traffic generator needs no database runtime.
+const db=child?null:new (await import('@electric-sql/pglite')).PGlite()
 const sql=n=>readFileSync('supabase/'+n+'.sql','utf8')
 for(const k of ['KEY','SECRET','DATABASE_SECRET','TEACHER_HASH','VAULT_KEY'])process.env['BAYAN_'+k]=randomBytes(32).toString('hex')
 let users=Array.from({length:600},(_,i)=>({username:'pupil'+i,code:randomUUID(),id:randomUUID(),g:Math.floor(i/50)}))
@@ -43,7 +43,7 @@ const proc=fork(new URL(import.meta.url),['--child'])
 proc.send({users,port})
 try{
  const [status]=await new Promise(r=>proc.on('exit',(...args)=>r(args)))
- assert.equal(status,0)
+ assert.equal(status,0,'Load client exited before the final checks: '+status)
  console.log('METRIC schoolReads='+reads)
  assert(reads>0&&reads<600)
  const saved=JSON.parse((await db.query("select public.bayan_read()->>'body' b")).rows[0].b)

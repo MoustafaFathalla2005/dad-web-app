@@ -1,7 +1,7 @@
 import {appendFileSync} from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {studyIndex,excerpts} from '../public/features/study/search.js'
+import {studyIndex,excerpts,retrievalVersion} from '../public/features/study/search.js'
 import {performance} from 'node:perf_hooks'
 
 const sample=[
@@ -21,21 +21,23 @@ const sample=[
 test('Arabic lesson ranking, changes in spelling, unrelated queries and extractive summaries',()=>{
  const docs=sample.map(([title,text],id)=>({id,title,text}))
  const t=performance.now(),search=studyIndex(docs)
+ const baseline=studyIndex(docs,{trigrams:false})
  const queries=sample.flatMap((row,id)=>row.slice(2).map(q=>({id,q})))
  const typos=queries.map(({id,q})=>({id,q:q.replace(/[ء-ي]{5,}/u,v=>v.slice(0,3)+v.slice(4))}))
  const variants=queries.map(({id,q})=>({id,q:'لو سمحت '+q.replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ل/g,'لَـ')+' ؟'}))
  for(const [label,tests] of [['plain',queries],['variant',variants],['typo',typos]]){
-  let top=0,three=0
+  let top=0,three=0,wordOnly=0
   for(const {q,id} of tests){
+   if(baseline(q)[0]?.item.id===id)wordOnly++
    const matches=search(q)
    if(matches[0]?.item.id===id)top++
    if(matches.some(x=>x.item.id===id))three++
   }
-  console.log(label,top,'of',tests.length,'top-3',three)
+  console.log(retrievalVersion,'wordOnly',wordOnly,label,top,'of',tests.length,'top-3',three)
   const min=label==='typo'?21:24
-  assert(top>=min&&three>=min,'Arabic search quality dropped for '+label)
+  assert(top>=min&&top>=wordOnly&&three>=min,'Arabic search quality dropped for '+label)
   if(process.env.GITHUB_STEP_SUMMARY){
-   appendFileSync(process.env.GITHUB_STEP_SUMMARY,'- Arabic retrieval v1 · '+label+' · top 1 '+top+'/'+tests.length+' · top 3 '+three+'/'+tests.length+'\n')
+   appendFileSync(process.env.GITHUB_STEP_SUMMARY,'- '+retrievalVersion+' · word-only baseline '+wordOnly+'/'+tests.length+' · '+label+' · top 1 '+top+'/'+tests.length+' · top 3 '+three+'/'+tests.length+'\n')
   }
  }
  for(const q of ['','   ','سرعة الضوء','عواصم أوروبا','التكامل والتفاضل'])assert.equal(search(q).length,0)

@@ -8,6 +8,7 @@ const stat=(title,value)=>'<div><small>'+title+'</small><strong>'+cash(value)+'<
 const form=(key,body,title)=>'<form data-ledger="'+key+'">'+body+'<button class="primary">'+title+'</button><p role="alert"></p></form>'
 export function businessAnswer(d,question){
  const q=question.trim().replace(/[أإآ]/g,'ا')
+ if(/تجديد|جدد|استمرار|تسرب|انسحاب/.test(q)&&d.retention)return renewalText(d.retention)
  if(/مدرس|معلم/.test(q)){
   const totals=new Map()
   for(const x of d.rows){
@@ -26,8 +27,12 @@ export function businessAnswer(d,question){
  if(/ربح|ارباح|صافي/.test(q))return 'الصافي · '+cash(d.net)
  return 'اسأل عن أعلى معلم ربحًا، المجموعات، التحصيل، المصاريف أو صافي الربح.'
 }
+function renewalText({renewals:r,exits}){
+ return 'من '+r.base+' طالب دفعوا في '+r.previous+'، دفع '+r.renewed+' في الشهر المعروض. الانسحابات المسجّلة '+exits.length+'. تأخّر الدفع وحده لا يعني الانسحاب.'
+}
 function assistant(d){
  const tips=['آخر ٧ أيام · '+d.weekly.actions+' حركة مسجلة في السجل المالي. إجمالي الطلبات والمهام المعلقة الآن · '+d.weekly.waiting+'.']
+ if(d.retention?.renewals)tips.push(renewalText(d.retention))
  if(d.weekly.groups.length)tips.push(businessAnswer(d,'مجموعات'))
  for(const x of d.alerts)tips.push('راجع '+x.action+' بقيمة '+cash(x.amount)+'، تتجاوز ثلاثة أمثال وسيط نفس النوع هذا الشهر.')
  for(const [i,x] of d.future.entries())tips.push(x.month+' · تحصيل تقديري '+cash(x.value)+' · مصروفات وأجور تقديرية '+cash(d.costs[i].value)+(i?' · مبني على التقدير السابق.':'.'))
