@@ -60,10 +60,9 @@ function previewAudio(player,file){
  player.src=src
  dlg.addEventListener('close',()=>{player.pause();URL.revokeObjectURL(src)},{once:true})
 }
-document.addEventListener('change',e=>{
- if(e.target.matches('#lesson [name=voice]'))previewAudio(dlg.querySelector('.voiceUpload audio'),e.target.files[0])
-})
+import {studio,attachVoice} from './features/study/studio.js'
 function modal(title,html){dlg.innerHTML='<div class="row"><h2>'+esc(title)+'</h2>'+btn('إغلاق','dismiss')+'</div>'+html+'<p class="error" role="alert"></p>';const f=dlg.querySelector('form:is(#lesson,#task,#exam,#slot)')
+ if(f&&['lesson','task','exam'].includes(f.id))studio(f,previewAudio)
  if(f&&batchId)f.insertAdjacentHTML('afterbegin',tag('للمجموعة · '+batchNow().name))
  if(f&&db.isAdmin&&!batchId&&!f.querySelector("[name=owner]"))f.insertAdjacentHTML('afterbegin',ownerSelect());privateFields(dlg);dlg.showModal()}
 let trialRole=''
@@ -93,7 +92,7 @@ async function call(b,canRetry=true){
 
  if(['complaint','linkFamily','invite','passQR','device','login'].includes(b.op))throw Error('هذه الخدمة متاحة للحسابات الحقيقية فقط')
  else if(['password','faculty'].includes(b.op))throw Error('متاح للحساب الفعلي فقط');else if(b.op==='code'||b.op==='assistant'&&b.rotate)throw Error('إصدار الرموز متاح في النسخة المتصلة فقط')
- else if(b.op==='audio')return {data:demoFiles['voice:'+b.lesson]};else if(b.op==='pdf')return {data:demoFiles[b.lesson||b.task+(b.id?':'+b.id:'')]};else if(b.op!=='state'){let temp=structuredClone(demo);act(temp,user,{...b,pdfServer:b.data?'demo':'',audioServer:b.audioData?'demo':''});if(b.audioData)demoFiles['voice:'+temp.lessons[0].id]=b.audioData;if(b.data)demoFiles[b.op==='lesson'?temp.lessons[0].id:b.op==='task'?temp.tasks[0].id:b.task+':'+user]=b.data;demo=temp;if(b.op==='draft')return {saved:true};if(b.op==='account')return {...view(demo,user),code:'DEMO-'+crypto.randomUUID().slice(0,8)}}
+ else if(b.op==='audio')return {data:demoFiles['voice:'+(b.lesson||b.task||b.exam)]};else if(b.op==='pdf')return {data:demoFiles[b.lesson||b.task+(b.id?':'+b.id:'')]};else if(b.op!=='state'){let temp=structuredClone(demo);act(temp,user,{...b,pdfServer:b.data?'demo':'',audioServer:b.audioData?'demo':''});if(b.audioData)demoFiles['voice:'+temp[b.op+'s'][0].id]=b.audioData;if(b.data)demoFiles[b.op==='lesson'?temp.lessons[0].id:b.op==='task'?temp.tasks[0].id:b.task+':'+user]=b.data;demo=temp;if(b.op==='draft')return {saved:true};if(b.op==='account')return {...view(demo,user),code:'DEMO-'+crypto.randomUUID().slice(0,8)}}
  return user==='P:sample'?guardianView(demo,user):view(demo,user)
  }
  if(b.op==='login')pageBinding=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('')
@@ -360,6 +359,22 @@ function solve(id){
  const restored=cache.restore(db.serverNow||Date.now(),()=>confirm('تختلف نسخة الخادم عن المسودة على جهازك. لاستعادة مسودة هذا التبويب اختر موافق، ولاستخدام نسخة الخادم اختر إلغاء.'))
  modal(e.title+(attempt.variant?' · نموذج '+attempt.variant:''),'<form id="solve"><strong id="clock"></strong><div id="saveState" role="status"></div>'+(demo||pupils()[0].exceptions?.[id]==='yes'?'':cameraPanel(true))+order(e.q,seed).map(({item:q,index:i})=>'<fieldset><legend>'+esc(q.text)+'</legend>'+(q.options.length?order(q.options,seed?seed+':'+i:'').map(({item:v,index:j})=>'<label><input required type="radio" name="a'+i+'" value="'+j+'">'+esc(v)+'</label>').join(''):'<textarea required maxlength="1200" name="a'+i+'"></textarea>')+'</fieldset>').join('')+submit('تسليم نهائي')+'</form>')
  let draft=restored||attempt.draft;draft?.forEach((v,i)=>{if(v!==null)$('#solve').elements.namedItem('a'+i).value=String(v)});const form=$('#solve'),offset=(db.serverNow||Date.now())-Date.now()
+ if(e.audio){
+  const block=document.createElement('div')
+  block.innerHTML='<strong>مقطع الاستماع</strong><audio controls hidden></audio><button type="button">تحميل المقطع</button>'
+  form.querySelector('#saveState').after(block)
+  const load=block.querySelector('button')
+  load.onclick=async()=>{
+   load.disabled=true
+   try{
+    const voice=await call({op:'audio',exam:id})
+    if(!form.isConnected||!voice.data)throw Error()
+    previewAudio(block.querySelector('audio'),new Blob([Uint8Array.from(atob(voice.data),c=>c.charCodeAt(0))],{type:'audio/mpeg'}))
+    load.remove()
+   }catch{load.textContent='تعذّر تحميل المقطع · أعد المحاولة';load.disabled=false}
+  }
+  load.click()
+ }
  form.cache=cache
  if(restored){queueSave();$('#saveState').textContent='استُعيدت مسودة هذا التبويب · جارٍ المزامنة'}
  else if(draft)$('#saveState').textContent='استُعيدت آخر إجابات محفوظة على الخادم'
@@ -511,6 +526,12 @@ document.onclick=async ev=>{
  case 'dropResource':if(confirm('إزالة المادة من المكتبة؟'))await update({op,item:id});break
  case 'newQuestion':newQuestion();break
  case 'archiveQuestion':await update({op,item:id});break
+ case 'voiceDesk':{
+  if(!can('lesson'))break
+  modal('استوديو نُطق','<section id="voiceDesk"></section>')
+  studio($('#voiceDesk'),previewAudio)
+  break
+ }
  case 'extract':extract(id);break
  case 'channels':if(!demo)await (await import('./automation.js')).channels(call,modal);break
  case 'automation':if(db.isAdmin&&!demo)await (await import('./automation.js')).panel(call,modal,db.security.enabled);break
@@ -595,15 +616,16 @@ document.onclick=async ev=>{
  case 'reveal':if(demo)throw Error('متاح في النسخة المتصلة فقط');modal('تأكيد هوية '+(db.isAdmin?'الأدمن':'المعلم'),'<form id="reveal"><p>'+esc(student(id).name)+' · '+esc(student(id).username)+'</p><label>أدخل كلمة مرور حسابك أنت<input type="password" name="old" required autocomplete="current-password"></label>'+submit('عرض لمدة ٢٠ ثانية')+'</form>');break
  case 'edit':{let p=student(id);modal('تعديل الحساب','<form id="edit"><label>اسم الطالب<input name="name" value="'+esc(p.name)+'" required></label><label>اسم المستخدم<input name="username" required minlength="3" value="'+esc(p.username)+'"></label><label><input type="checkbox" name="disabled" '+(p.disabled?'checked':'')+'>إيقاف الدخول مع الاحتفاظ بالسجل</label>'+submit('حفظ')+'</form>');break}
  case 'add':modal('إضافة طلاب','<form id="add"><label>كل اسم في سطر مستقل<textarea required name="names"></textarea></label><label>الشهرية بالجنيه لكل طالب<input name="fee" required min="0" max="100000" type="number"></label>'+submit('إضافة للصف')+'</form>');break
- case 'lesson':modal(page===7?'مراجعة جديدة':'درس جديد','<form id="lesson"><label>الفرع وعنوان الدرس<input name="title" required></label><label>ملف PDF حتى ٣ ميجابايت<input type="file" name="file" accept="application/pdf"></label><label>رابط خارجي اختياري<input name="url" type="url" placeholder="https://"></label><details class="voiceUpload"><summary>إضافة قراءة صوتية من نُطق أو ملف MP3</summary><p>راجع النطق قبل النشر. ارفع الملف الصوتي نفسه مع الشرح. الحد الإجمالي للصوت والـPDF معًا ٣ ميجابايت.</p><label>التسجيل<input type="file" name="voice" accept="audio/mpeg,.mp3"></label><audio controls hidden preload="metadata" aria-label="مراجعة القراءة"></audio></details><label>التعليمات والشرح والتمارين<textarea name="text" maxlength="6000" required></textarea></label>'+submit(batchId?'نشر للمجموعة':'نشر للصف')+'</form>');break
+ case 'lesson':modal(page===7?'مراجعة جديدة':'درس جديد','<form id="lesson"><label>الفرع وعنوان الدرس<input name="title" required></label><label>ملف PDF حتى ٣ ميجابايت<input type="file" name="file" accept="application/pdf"></label><label>رابط خارجي اختياري<input name="url" type="url" placeholder="https://"></label><label>التعليمات والشرح والتمارين<textarea name="text" maxlength="6000" required></textarea></label>'+submit(batchId?'نشر للمجموعة':'نشر للصف')+'</form>');break
  case 'group':batchId='';g=+id;page=0;render();break
  case 'task':modal('واجب جديد','<form id="task"><label>العنوان<input name="title" required></label><label>المطلوب<textarea name="text" required></textarea></label><label>آخر موعد بتوقيت جهازك<input name="deadline" type="datetime-local" required></label><label>مرفق اختياري PDF<input type="file" accept="application/pdf" name="file"></label>'+submit('نشر الواجب')+'</form>');break
  case 'upload':modal('رفع الواجب','<form id="upload"><input type="hidden" name="task" value="'+id+'"><label>ارفع ملف PDF حتى ٣ ميجابايت<input name="file" type="file" accept="application/pdf" required></label>'+submit('تسليم نهائي')+'</form>');break
  case 'papers':await update({op:'state'});papers(id);break
- case 'listen':{
-  const lesson=lessons().find(x=>x.id===id&&x.audio)
+ case 'listenTask':case 'listen':{
+  const task=op==='listenTask'
+  const lesson=(task?db.tasks:lessons()).find(x=>x.id===id&&x.audio)
   if(!lesson)break
-  const original=db,voice=await call({op:'audio',lesson:id})
+  const original=db,voice=await call({op:'audio',[task?'task':'lesson']:id})
   if(original!==db||!voice.data)break
   modal(lesson.title,'<div class="listening"><audio controls aria-label="القراءة الصوتية"></audio><div class="actions"><label>السرعة<select id="readSpeed"><option value="0.8">ببطء</option><option value="1" selected>عادية</option><option value="1.2">أسرع</option></select></label><label><input type="checkbox" id="readAgain"> تكرار</label></div><p class="paper">'+esc(lesson.text)+'</p></div>')
   const player=dlg.querySelector('audio')
@@ -721,14 +743,8 @@ document.onsubmit=async ev=>{
  if(op==='assign')b.permissions=data.getAll('permissions')
  if(['instructor','assistant','guardian'].includes(op)){b.member=b.member||'';b.permissions=data.getAll('permissions');b.disable=button.value==='disable';b.rotate=button?.value==='rotate';if(!b.rotate)delete b.custom;if(b.member&&(b.rotate||b.disable)&&!confirm('سيتم إنهاء جلسات هذا الحساب وإلغاء كلمة مروره السابقة. متابعة؟'))return}
  if(op==='slot'){b.duration=Number(b.duration);b.repeat=Number(b.repeat);weekOffset=Math.floor((Date.parse(b.when.slice(0,10))-weekStart(0))/604800000)}
+ if(['lesson','task','exam'].includes(op))await attachVoice(f,b)
  if(op==='task')b.deadline=Date.parse(b.deadline);if(op==='account')b.fee=+b.fee;if(op==='edit'){b.id=profile;b.disabled=!!b.disabled}if(op==='markTask')b.score=+b.score;if(['lesson','task','upload'].includes(op)){let f=b.file;delete b.file
- if(op==='lesson'){
-  const voice=b.voice;delete b.voice
-  if(voice?.size){
-   if(voice.size+(f?.size||0)>3000000)throw Error('إجمالي الصوت والملف حتى ٣ ميجابايت')
-   b.audioData=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=reject;r.readAsDataURL(voice)})
-  }
- }
  b.review=page===7;if(f?.size){if(f.size>3000000)throw Error('الحد الأقصى ٣ ميجابايت');b.data=await new Promise((resolve,reject)=>{let r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=reject;r.readAsDataURL(f)})}}
  if(op==='add'){b.names=b.names.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);b.fee=+b.fee}
  if(op==='pay'){b.id=f.dataset.id;b.amount=+b.amount;b.month=month}
@@ -850,7 +866,7 @@ function studentHome(p){
  return '<div class="hero vista">'+river+'<div><p>ملفي الدراسي</p><h1>'+esc(p.name)+'</h1><p>'+grades[g]+' · منصة بيان</p>'+btn('جدولي','nav',8)+btn('ملخص المذاكرة','summary')+'</div></div><div class="cols"><div>'+card('درجاتي وتعليقات المعلم',examList(results))+card('امتحانات متاحة',examList(exams().filter(e=>!e.closed&&!p.work[e.id]?.end)))+'</div><div>'+card('المواعيد القادمة',list(slots.slice(0,4),s=>row(slotText(s),tag(s.when.slice(0,10)))))+card('محتوى صفي',btn('الدروس','nav',4)+btn('المراجعات','nav',7))+'</div></div>'
 }
 function library(reviewMode){
- return (can('lesson')?card(grades[g],primary(reviewMode?'＋ نشر مراجعة':'＋ نشر درس','lesson')):'')+list(lessons().filter(l=>!!l.review===reviewMode),l=>card(esc(l.groupTitle?l.groupTitle+' · '+l.title:l.title),tag(l.subject||'اللغة العربية')+' <small>'+date(l.at)+'</small><p class="paper">'+esc(l.text)+'</p><div class="actions">'+(canStudy()?btn('ملخص الدرس','extract',l.id):'')+(l.audio?primary('استمع للدرس','listen',l.id):'')+(l.pdf?primary('تنزيل PDF','pdf',l.id)+(canStudy()?btn(can('grade')?'توليد امتحان من PDF':'اسأل الملف وبطاقات المراجعة','tutor',l.id):''):'')+(l.url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(l.url)+'">المادة الخارجية</a>':'')+(can('grade')?btn('＋ امتحان مرتبط','exam',l.id)+(l.pdf?btn('اقتراح أسئلة من PDF','pdfQuestions',l.id):''):'')+'</div>'+examList(exams().filter(e=>e.lesson===l.id||e.coverage?.includes(l.id)))))
+ return (can('lesson')?card(grades[g],primary(reviewMode?'＋ نشر مراجعة':'＋ نشر درس','lesson')+btn('استوديو نُطق','voiceDesk')):'')+list(lessons().filter(l=>!!l.review===reviewMode),l=>card(esc(l.groupTitle?l.groupTitle+' · '+l.title:l.title),tag(l.subject||'اللغة العربية')+' <small>'+date(l.at)+'</small><p class="paper">'+esc(l.text)+'</p><div class="actions">'+(canStudy()?btn('ملخص الدرس','extract',l.id):'')+(l.audio?primary('استمع للدرس','listen',l.id):'')+(l.pdf?primary('تنزيل PDF','pdf',l.id)+(canStudy()?btn(can('grade')?'توليد امتحان من PDF':'اسأل الملف وبطاقات المراجعة','tutor',l.id):''):'')+(l.url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(l.url)+'">المادة الخارجية</a>':'')+(can('grade')?btn('＋ امتحان مرتبط','exam',l.id)+(l.pdf?btn('اقتراح أسئلة من PDF','pdfQuestions',l.id):''):'')+'</div>'+examList(exams().filter(e=>e.lesson===l.id||e.coverage?.includes(l.id)))))
 }
 function overview(){
  let dueMonth=day().slice(0,7)
@@ -865,7 +881,7 @@ function settings(){return card('بيانات حسابي',row('اسم الدخو
 function taskList(){
  return (staff()?card('واجبات '+grades[g],primary('＋ واجب جديد','task')):'')+list(db.tasks.filter(scoped),x=>{
  let sub=pupils()[0]?.submissions?.[x.id]
- return card(esc(x.groupTitle?x.groupTitle+' · '+x.title:x.title),tag(x.subject||'اللغة العربية')+' <small>آخر موعد · '+date(x.deadline)+'</small><p class="paper">'+esc(x.text)+'</p>'+(x.pdf?btn('تنزيل الواجب','paper',x.id):'')+(staff()?btn('متابعة التسليم والتصحيح','papers',x.id):sub?tag(sub.score===undefined?'تم التسليم':sub.score+' / 100')+btn('ملفي','paper',x.id+':'+pupils()[0].id)+'<p>'+esc(sub.comment)+'</p>':Date.now()<x.deadline?primary('رفع الحل','upload',x.id):tag('انتهى الموعد')))
+ return card(esc(x.groupTitle?x.groupTitle+' · '+x.title:x.title),tag(x.subject||'اللغة العربية')+' <small>آخر موعد · '+date(x.deadline)+'</small><p class="paper">'+esc(x.text)+'</p>'+(x.audio?btn('استمع للواجب','listenTask',x.id):'')+(x.pdf?btn('تنزيل الواجب','paper',x.id):'')+(staff()?btn('متابعة التسليم والتصحيح','papers',x.id):sub?tag(sub.score===undefined?'تم التسليم':sub.score+' / 100')+btn('ملفي','paper',x.id+':'+pupils()[0].id)+'<p>'+esc(sub.comment)+'</p>':Date.now()<x.deadline?primary('رفع الحل','upload',x.id):tag('انتهى الموعد')))
  })
 }
 function papers(id){

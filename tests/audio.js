@@ -10,3 +10,14 @@ test('MPEG Layer III framing requires complete frames and bounded input',()=>{
   assert.equal(lessonAudio(invalid.toString('base64')),false)
  assert.equal(lessonAudio('A'.repeat(4000004)),false)
 })
+
+import {encode} from '../public/features/study/phones.js'
+test('Arabic short and long vowels, stress, and duration control',()=>{
+ const brief=encode('بَ.'),long=encode('بَا.')
+ assert.deepEqual(brief.tokens,[1,12,41,6,2])
+ assert.deepEqual(long.tokens,[1,12,44,6,2])
+ assert.deepEqual(brief.stress,[0,0,1,0,0])
+ assert.equal(brief.duration[2],12)
+ assert.equal(long.duration[2],24)
+ assert.throws(()=>encode('كِتَابٌ '.repeat(110)))
+})

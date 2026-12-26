@@ -9,6 +9,12 @@ for(const root of ['api','public']){
 for(const file of readFileSync('public/sw.js','utf8').split('self.addEventListener')[0].matchAll(/'\/([^']+)'/g)){
  assert(readFileSync('public/'+file[1]).length>0,file[1])
 }
+for(const asset of ['nutq.onnx','ort.wasm.min.mjs','ort-wasm-simd-threaded.mjs','ort-wasm-simd-threaded.wasm','mp3-encoder.js','mp3-license.txt']){
+ const bytes=readFileSync('public/'+asset)
+ assert(bytes.length>100,asset)
+ if(asset.endsWith('.wasm'))assert.equal(bytes.readUInt32LE(0),0x6d736100)
+ if(asset.endsWith('.onnx'))assert(bytes.length>20000000)
+}
 const guide=readFileSync('public/guide.js','utf8')
 const chapters=JSON.parse(guide.slice(guide.indexOf('['),guide.indexOf('\nconst pictures=')))
 assert.equal(new Set(chapters.map(x=>x.id)).size,32)

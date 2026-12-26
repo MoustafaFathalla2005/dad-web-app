@@ -1,0 +1,28 @@
+Nutq Studio educational batch extension — 2026-12-22.
+Speech: oddadmix/tiny-voca-arabic-v2.1,
+https://huggingface.co/oddadmix/tiny-voca-arabic-v2.1
+Apache-2.0; original model stays intact, model_duration.onnx adds duration_override
+before length regulation, no learned weight changes. See nutq-license.txt
+and technical/build_duration_model.py. Synthetic a000 voice only.
+No external voice sample used.
+
+MP3 encoder: lameenc 1.9.0, official PyPI wheel cp312-win_amd64.
+LGPL-3.0-or-later (license in the wheel's .dist-info/licenses).
+Source and release repository: https://github.com/chrisstaite/lameenc
+LAME source project: https://lame.sourceforge.io/
+The extension is a replaceable binary Python module under runtime/Lib/site-packages.
+It is not embedded in the application Python source. We do not restrict its replacement.
+Decoder: miniaudio 1.73, MIT, https://github.com/irmen/pyminiaudio.
+CFFI 2.1.1 and pycparser 3.12 licenses and project metadata included in their
+respective wheel .dist-info directories. All wheels were extracted unchanged.
+Retain all licenses/attributions if redistributing the software. Check the
+upstream source and corresponding-source/relinking obligations for redistribution.
+Audio is generated locally; this update does not establish rights in external voices
+or other uploaded materials. Review the audio linguistically before educational use.
+
+Bayan browser adaptation: Arabic frontend ported to JavaScript, with manual
+diacritics and page selection. The supplied duration model is unchanged.
+The website uses ONNX Runtime Web 1.22.0 (ort-license.txt) and a separate,
+unmodified MP3 module @breezystack/lamejs 1.2.7 (mp3-license.txt).
+Module source and build instructions: https://github.com/shijinyu/lamejs
+The native desktop runtime and its MP3 extension are not part of this website.

@@ -577,7 +577,13 @@ export default async function handler(req,res){
  if(local?!streams.has(key):!['T','F'].some(r=>db.channels?.[key+r]?.expires>Date.now()))return send({error:'شغّل الكاميرا أو اطلب إعفاءً أولًا'},403)
  }
  if(b.op==='audio'){
-  const lesson=db.lessons.find(x=>x.id===b.lesson)
+  const kind=b.exam?'exam':b.task?'task':'lesson'
+  const lesson=db[kind+'s']?.find(x=>x.id===b[kind])
+  if(kind==='exam'&&student){
+   const attempt=student.work?.[b.exam]
+   if(!attempt?.start||attempt.end||lesson?.closed||!(Date.now()<attempt.start+lesson?.minutes*60000))return send({error:'خارج وقت المحاولة'},403)
+  }
+  if(u==='A'&&kind!=='lesson'&&!allowed(db,'grade'))return send({error:'غير متاح'},403)
   if(!lesson?.audio||!(student?audience(lesson,student):scope.resource(lesson)))return send({error:'غير متاح'},403)
   const data=local?local.prepare('select data from files where id=?').get(lesson.audio)?.data:await rpc('file_read',{file_id:lesson.audio})
   if(!data)return send({error:'الصوت غير موجود'},404)
@@ -603,8 +609,8 @@ export default async function handler(req,res){
  }
  if(!login&&b.op!=='state'){
  delete b.hashServer;delete b.pdfServer;delete b.audioServer
- if(b.op==='lesson'&&b.audioData){
-  if(!(manager||u==='A'&&allowed(db,'lesson')))return send({error:'غير متاح'},403)
+ if(['lesson','exam','task'].includes(b.op)&&b.audioData){
+  if(!(manager||u==='A'&&allowed(db,b.op)))return send({error:'غير متاح'},403)
   if(!lessonAudio(b.audioData)||b.audioData.length+(b.data?.length||0)>4000000)return send({error:'اختر MP3 سليمًا. إجمالي المرفقات حتى ٣ ميجابايت.'},400)
   b.audioServer=crypto.randomUUID()
  }

@@ -21,7 +21,7 @@ export async function rehearse(pack){
   phase='attachment references'
   const school=JSON.parse(pack.body)
   const ids=new Set(pack.files.map(f=>f.id))
-  for(const lesson of [...(school.lessons||[]),...(school.tasks||[])]){
+  for(const lesson of [...(school.lessons||[]),...(school.tasks||[]),...(school.exams||[])]){
    for(const id of [lesson.audio,lesson.pdf])if(id)requireOK(ids.has(id))
   }
   for(const pupil of school.students){

@@ -24,3 +24,8 @@ Bayan-AI-Guide.pdf
 
 /public/ocr-*
 /public/ara.traineddata.gz
+
+/public/ort*.mjs
+/public/ort*.wasm
+/public/mp3-encoder.js
+/public/mp3-license.txt

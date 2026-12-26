@@ -18,3 +18,9 @@ for(const [src,dest] of [
  ['tesseract.js/dist/worker.min.js.LICENSE.txt','worker-license.txt'],
  ['@tesseract.js-data/ara/4.0.0_best_int/ara.traineddata.gz','ara.traineddata.gz']
 ])copyFileSync('node_modules/'+src,'public/'+(dest==='ara.traineddata.gz'?dest:'ocr-'+dest))
+
+// On-demand speech runtime. The lesson and its audio are never part of this bundle.
+for(const name of ['ort.wasm.min.mjs','ort-wasm-simd-threaded.mjs','ort-wasm-simd-threaded.wasm'])
+ copyFileSync('node_modules/onnxruntime-web/dist/'+name,'public/'+name)
+copyFileSync('node_modules/@breezystack/lamejs/dist/lamejs.js','public/mp3-encoder.js')
+copyFileSync('node_modules/@breezystack/lamejs/LICENSE','public/mp3-license.txt')
