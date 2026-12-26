@@ -15,7 +15,7 @@ import {createCipheriv,createDecipheriv,scrypt,randomBytes,createHash,createHmac
 import {guardianView,audience,nextDeadline,finishDue,inbox,markSeen,dismissNotice,act,view,empty,allowed,cleanName,teachingScope,linksOf,roster} from '../public/core.js'
 const derive=promisify(scrypt)
 import {telegramAPI,flushTelegram} from './_telegram.js'
-import {lessonAudio} from './_audio.js'
+import {lessonAudio,packAudio,readClip} from './_audio.js'
 const env=process.env
 export async function cloudRelay(b,update){
  if(local||env.VERCEL_ENV!=='production'||!env.BAYAN_TG_TOKEN)throw Error('Cloud unavailable')
@@ -587,7 +587,9 @@ export default async function handler(req,res){
   if(!lesson?.audio||!(student?audience(lesson,student):scope.resource(lesson)))return send({error:'غير متاح'},403)
   const data=local?local.prepare('select data from files where id=?').get(lesson.audio)?.data:await rpc('file_read',{file_id:lesson.audio})
   if(!data)return send({error:'الصوت غير موجود'},404)
-  return send({data})
+  const clip=readClip(data,lesson.slices,b.index)
+  if(!clip)return send({error:'لا يوجد مقطع'},404)
+  return send({data:clip})
  }
  if(b.op==='pdf'){
  let lesson=db.lessons.find(x=>x.id===b.lesson&&x.pdf)
@@ -609,7 +611,15 @@ export default async function handler(req,res){
  }
  if(!login&&b.op!=='state'){
  delete b.hashServer;delete b.pdfServer;delete b.audioServer
- if(['lesson','exam','task'].includes(b.op)&&b.audioData){
+ delete b.slicesServer
+ if(b.op==='exam'&&b.clips){
+  if(!(manager||u==='A'&&allowed(db,b.op)))return send({error:'غير متاح'},403)
+  const packed=packAudio(b)
+  if(!packed)return send({error:'راجع تسجيلات الأسئلة وحجمها'},400)
+  b.audioData=packed.data
+  b.slicesServer=packed.slices
+  b.audioServer=crypto.randomUUID()
+ }else if(['lesson','exam','task'].includes(b.op)&&b.audioData){
   if(!(manager||u==='A'&&allowed(db,b.op)))return send({error:'غير متاح'},403)
   if(!lessonAudio(b.audioData)||b.audioData.length+(b.data?.length||0)>4000000)return send({error:'اختر MP3 سليمًا. إجمالي المرفقات حتى ٣ ميجابايت.'},400)
   b.audioServer=crypto.randomUUID()

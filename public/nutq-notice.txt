@@ -26,3 +26,25 @@ The website uses ONNX Runtime Web 1.22.0 (ort-license.txt) and a separate,
 unmodified MP3 module @breezystack/lamejs 1.2.7 (mp3-license.txt).
 Module source and build instructions: https://github.com/shijinyu/lamejs
 The native desktop runtime and its MP3 extension are not part of this website.
+
+Arabic diacritics model and vocabulary, BiGRU medium, Muhammad7777
+https://huggingface.co/Muhammad7777/arabic-diacritizer-models/tree/8d01880f743ae5304762353487ac13cfbd31aaef/bigru/medium
+MIT License. Copyright (c) Muhammad7777
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

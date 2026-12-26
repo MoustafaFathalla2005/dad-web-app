@@ -5,9 +5,20 @@ ort.env.wasm.numThreads=1
 ort.env.wasm.wasmPaths=location.origin+'/'
 const ints=a=>new ort.Tensor('int64',BigInt64Array.from(a,BigInt),[1,a.length])
 const scalar=x=>new ort.Tensor('float32',Float32Array.of(x),[1])
-self.onmessage=async({data:{text,speed}})=>{
+self.onmessage=async({data:{text,speed,mode}})=>{
  try{
-  const parts=text.match(/[^.؟!\n]+[.؟!]?/gu)?.filter(s=>/[ء-غف-ي]/u.test(s))||[]
+  if(mode==='marks'){
+   const {vocalize}=await import('/features/study/tashkil.js')
+   return postMessage({marked:await vocalize(text,ort)})
+  }
+  const parts=text.match(/[^.؟!\n]+[.؟!]?/gu)?.flatMap(s=>{
+   const spans=[]
+   for(const word of s.match(/\S+/gu)||[]){
+    if(!spans.length||spans.at(-1).length+word.length>150)spans.push(word)
+    else spans[spans.length-1]+=' '+word
+   }
+   return spans
+  }).filter(s=>/[ء-غف-ي]/u.test(s))||[]
   if(!parts.length||text.length>1500||parts.length>60)throw Error('اكتب نصًا عربيًا لا يزيد على ١٥٠٠ حرف و٦٠ جملة.')
   const inputs=parts.map(encode)
   const session=await ort.InferenceSession.create('/nutq.onnx',{executionProviders:['wasm']})
@@ -22,6 +33,7 @@ self.onmessage=async({data:{text,speed}})=>{
    if(!(peak>1e-5))throw Error('لم يتكوّن صوت واضح. راجع التشكيل.')
    const pcm=new Int16Array(samples.length+7200)
    for(let j=0;j<samples.length;j++)pcm[j+1200]=Math.round(23000*samples[j]/peak)
+   audio.dispose()
    for(let j=0;j<pcm.length;j+=1152)buffers.push(mp3.encodeBuffer(pcm.subarray(j,j+1152)))
   }
   buffers.push(mp3.flush())

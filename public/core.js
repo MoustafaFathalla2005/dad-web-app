@@ -65,6 +65,15 @@ export function act(db,user,b){
  else{check(t&&p.exceptions[e.id]==='waiting');p.exceptions[e.id]=b.accept?'yes':'no';log((b.accept?'وافق على ':'رفض ')+'إعفاء الكاميرا · '+e.title)}
  return
  }
+ if(b.op==='reading'){
+  const lesson=db.lessons.find(x=>x.id===b.lesson)
+  check(!t&&lesson&&audience(lesson,p))
+  const total=Math.min(25,(lesson.text?.match(/[ء-غف-يٱً-ْٰ]+/gu)||[]).filter(w=>/[ء-غف-يٱ]/u.test(w)).length)
+  check(total>0&&b.total===total&&Number.isInteger(b.matched)&&b.matched>=0&&b.matched<=total)
+  check(!p.readings?.length||now-p.readings[0].at>=10000)
+  p.readings=[{title:lesson.title,at:now,total,matched:b.matched,automatic:b.automatic===true},...(p.readings||[]).slice(0,9)]
+  return
+ }
  if(b.op==='upload'){
  let task=db.tasks.find(x=>x.id===b.task)
  check(!t&&audience(task,p)&&task.deadline>=now&&b.pdfServer,'انتهت المهلة أو الملف غير موجود')
@@ -289,7 +298,7 @@ export function act(db,user,b){
  case 'lesson':check(!b.url||/^https:\/\/[^\s]+$/i.test(str(b.url,1200)));db.lessons.unshift({...stamp,review:!!b.review,url:b.url||'',pdf:b.pdfServer||'',id:id(),g,title:str(b.title),text:str(b.text,6000),at:now});log('نشر درس '+b.title,null);break
  case 'exam':check(Array.isArray(b.q)&&b.q.length&&b.q.length<=50&&Number.isInteger(b.minutes)&&b.minutes>0&&b.minutes<=240)
  let q=b.q.map(x=>{check(Array.isArray(x.options)&&[0,4].includes(x.options.length));if(x.options.length)check(Number.isInteger(x.key)&&x.options[x.key]);return {text:str(x.text,600),options:x.options.map(v=>str(v,250)),key:x.key}})
- check(!b.lesson||db.lessons.some(l=>l.id===b.lesson&&l.g===g));db.exams.unshift({...stamp,lesson:b.lesson||'',kind,opens:b.opens||null,lastEntry:b.lastEntry||null,shuffle:b.shuffle===true,coverage:b.coverage||[],final:kind==='final',g,q,title:str(b.title),id:id(),minutes:b.minutes,at:now});log('نشر امتحان '+b.title,null);break
+ check(!b.lesson||db.lessons.some(l=>l.id===b.lesson&&l.g===g));db.exams.unshift({...stamp,...(b.slicesServer?{slices:b.slicesServer}:{}),lesson:b.lesson||'',kind,opens:b.opens||null,lastEntry:b.lastEntry||null,shuffle:b.shuffle===true,coverage:b.coverage||[],final:kind==='final',g,q,title:str(b.title),id:id(),minutes:b.minutes,at:now});log('نشر امتحان '+b.title,null);break
  case 'close':check(e&&e.g===g);e.closed=!e.closed;log((e.closed?'أغلق ':'فتح ')+e.title,null);break
  case 'roll':check(/^20\d\d-\d\d-\d\d$/.test(b.date)&&b.date<=day()&&new Date(b.date).toISOString().startsWith(b.date))
  const attendanceKey=batch?batch.id+':'+b.date:b.date
@@ -353,6 +362,7 @@ export function view(db,u){
  const filtered=(data,items)=>Object.fromEntries(Object.entries(data||{}).filter(([key])=>items.some(item=>item.id===key&&scope.resource(item))))
  let students=db.students.filter(s=>staff?scope.grade(s):s.id===u).map(({hash,revoked,encrypted,...s})=>{
  if(staff&&!admin){
+ delete s.readings
  s.days=visibleKeys(s.days);s.fees=visibleKeys(s.fees);s.work=filtered(s.work,db.exams);s.exceptions=filtered(s.exceptions,db.exams)
  s.submissions=filtered(s.submissions,db.tasks||[])
  }
@@ -504,7 +514,7 @@ export function learningReport(db,s){
  }).filter(c=>c.fee||c.paid)
  const slots=(db.slots||[]).filter(x=>audience(x,s)&&(!x.target||x.target===s.id)&&x.when.slice(0,10)>=day()).map(({title,when,place})=>({title,when,place})).sort((a,b)=>a.when.localeCompare(b.when))
  const openExams=db.exams.filter(e=>audience(e,s)&&!s.work?.[e.id]?.end).map(e=>({title:e.title,minutes:e.minutes,status:e.closed?'مغلق':s.work?.[e.id]?'بدأ الحل':'متاح'}))
- return {id:s.id,name:s.name,g:s.g,days,attempts,tasks,charges,slots,openExams}
+ return {id:s.id,name:s.name,g:s.g,days,attempts,tasks,charges,slots,openExams,readings:s.readings||[]}
 }
 export function insights(report,now=Date.now()){
  const marks=report.attempts.filter(x=>!x.pending&&x.total).map(x=>({...x,pct:Math.round(x.score*100/x.total)}))

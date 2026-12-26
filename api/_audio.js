@@ -21,3 +21,29 @@ export function lessonAudio(data){
  }
  return frames>=2&&offset===bytes.length
 }
+
+// Store one bounded file per exam. Offsets are assigned only on the server.
+export function packAudio(body){
+ if(!Array.isArray(body.q)||!Array.isArray(body.clips)||body.clips.length!==body.q.length||body.q.length>50)return null
+ const chunks=[],slices=[]
+ let size=0
+ for(const value of [body.audioData??null,...body.clips]){
+  if(value===null){slices.push(null);continue}
+  if(!lessonAudio(value))return null
+  const chunk=Buffer.from(value,'base64')
+  slices.push([size,chunk.length])
+  size+=chunk.length
+  if(size>3000000)return null
+  chunks.push(chunk)
+ }
+ return size?{data:Buffer.concat(chunks).toString('base64'),slices}:null
+}
+export function readClip(data,slices,index){
+ if(!slices)return index===undefined?data:null
+ if(index!==undefined&&(!Number.isInteger(index)||index<0))return null
+ const slice=slices[index===undefined?0:index+1]
+ if(!slice)return null
+ const [offset,length]=slice
+ const bytes=Buffer.from(data,'base64').subarray(offset,offset+length)
+ return bytes.length===length?bytes.toString('base64'):null
+}

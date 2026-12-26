@@ -95,3 +95,15 @@ dialog audio{width:100%;margin-block:10px}
 .voiceUpload .voiceStatus{font-weight:700}
 .voiceUpload summary{padding:6px}
 .voiceUpload .actions button{margin:0}
+
+.practice .sample{display:flex;flex-wrap:wrap;gap:.4rem;margin-block:1rem}
+.practice .sample button{font-size:1.28rem;line-height:1.9}
+.practice .sample button[aria-pressed=true]{outline:2px solid #de9c36;text-decoration:underline;text-underline-offset:.35em}
+.questionVoice,.voiceUpload audio,#solve audio{max-width:100%;min-width:0}
+.questionVoice .voiceUpload{margin-block:.6rem;padding:.65rem}
+.voiceText{font-size:1.15rem;line-height:2}
+
+.practice .sample .spoken{background:#ffe090;color:#17261f}
+
+.practice audio,#voiceDesk audio{display:block;max-width:100%;margin-block:.65rem}
+.practice audio[hidden],#voiceDesk audio[hidden]{display:none}

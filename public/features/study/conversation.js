@@ -1,3 +1,4 @@
+import {voiceChat} from './reading.js'
 import {esc} from '../../shared/html.js'
 import {studyIndex} from './search.js'
 
@@ -25,6 +26,7 @@ export function conversation(rows){
 }
 export function attachConversation(rows,source){
  const ask=document.querySelector('#askBook'),output=document.querySelector('#citations')
+ voiceChat(ask,output)
  let chat=conversation(rows)
  const turns=[]
  function draw(commit){

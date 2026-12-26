@@ -21,3 +21,23 @@ test('Arabic short and long vowels, stress, and duration control',()=>{
  assert.equal(long.duration[2],24)
  assert.throws(()=>encode('كِتَابٌ '.repeat(110)))
 })
+
+import {readClip,packAudio} from '../api/_audio.js'
+import {compareWords} from '../public/features/study/reading.js'
+test('Question audio and general exam audio keep their original index',()=>{
+ const frame=Buffer.alloc(144)
+ frame.set([255,243,100,196])
+ const clip=n=>Buffer.concat(Array(n).fill(frame)).toString('base64')
+ const body={audioData:clip(2),q:[{},{}],clips:[null,clip(3)]}
+ const {data,slices}=packAudio(body)
+ assert.equal(readClip(data,slices),clip(2))
+ assert.equal(readClip(data,slices,1),clip(3))
+ for(const i of [0,-1,'1',null,2,1.5])assert.equal(readClip(data,slices,i),null)
+ assert.equal(packAudio({...body,clips:[null,'bad']}),null)
+ assert.equal(packAudio({...body,clips:[clip(2)]}),null)
+ assert.equal(packAudio({...body,clips:[clip(12500),clip(12500)]}),null)
+})
+test('Reading flags a missing word without shifting later words',()=>{
+ assert.deepEqual(compareWords('قَرَأَ سامي كتابًا جديدًا','قرأ كتابا جديدا'),[1])
+ assert.deepEqual(compareWords('قرأ سامي','قرأ اليوم سامي'),[])
+})

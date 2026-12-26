@@ -26,7 +26,7 @@ http.createServer(async(req,res)=>{
  try{
  let path=req.url.split('?')[0]
  res.setHeader('Cache-Control','private, no-store, max-age=0')
- res.setHeader('Permissions-Policy','camera=(self), microphone=(), geolocation=(), display-capture=()')
+ res.setHeader('Permissions-Policy','camera=(self), microphone=(self), geolocation=(), display-capture=()')
  res.setHeader('Referrer-Policy','no-referrer')
  res.setHeader('X-Content-Type-Options','nosniff')
  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; media-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'")
@@ -36,7 +36,7 @@ http.createServer(async(req,res)=>{
  req.body=JSON.parse(body||'{}');return handler(req,res)
  }
  if(path==='/')path='/index.html'
- if(['/nutq.onnx','/ort-wasm-simd-threaded.wasm','/ort.wasm.min.mjs','/ort-wasm-simd-threaded.mjs','/ort-license.txt','/nutq-license.txt','/nutq-notice.txt','/mp3-license.txt'].includes(path)){
+ if(['/tashkil.onnx','/nutq.onnx','/ort-wasm-simd-threaded.wasm','/ort.wasm.min.mjs','/ort-wasm-simd-threaded.mjs','/ort-license.txt','/nutq-license.txt','/nutq-notice.txt','/mp3-license.txt'].includes(path)){
   res.setHeader('Content-Type',({wasm:'application/wasm',onnx:'application/octet-stream',mjs:'text/javascript',txt:'text/plain'})[path.split('.').pop()])
   return res.end(fs.readFileSync('public'+path))
  }

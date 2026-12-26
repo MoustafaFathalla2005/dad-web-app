@@ -60,6 +60,7 @@ function previewAudio(player,file){
  player.src=src
  dlg.addEventListener('close',()=>{player.pause();URL.revokeObjectURL(src)},{once:true})
 }
+import {practice} from './features/study/reading.js'
 import {studio,attachVoice} from './features/study/studio.js'
 function modal(title,html){dlg.innerHTML='<div class="row"><h2>'+esc(title)+'</h2>'+btn('إغلاق','dismiss')+'</div>'+html+'<p class="error" role="alert"></p>';const f=dlg.querySelector('form:is(#lesson,#task,#exam,#slot)')
  if(f&&['lesson','task','exam'].includes(f.id))studio(f,previewAudio)
@@ -350,6 +351,16 @@ function receipt(id){
 }
 function question(written){
  $('#questions').insertAdjacentHTML('beforeend','<fieldset><legend>'+(written?'مقالي':'اختيار من متعدد')+'</legend><textarea placeholder="نص السؤال" required maxlength="600"></textarea>'+(written?'':[1,2,3,4].map(i=>'<input required placeholder="الاختيار '+i+'">').join('')+'الإجابة الصحيحة <select>'+options([1,2,3,4],0)+'</select>')+btn('حذف السؤال','remove')+'</fieldset>')
+ const field=$('#questions').lastElementChild
+ const enable=document.createElement('button')
+ enable.type='button';enable.className='addClip';enable.textContent='＋ صوت للسؤال'
+ field.append(enable)
+ enable.onclick=()=>{
+  const area=document.createElement('div')
+  area.className='questionVoice'
+  enable.replaceWith(area)
+  studio(area,previewAudio)
+ }
 }
 function solve(id){
  exam=id;let e=test(id),end=pupils()[0].work[id].start+60000*e.minutes
@@ -357,24 +368,35 @@ function solve(id){
  const seed=attempt.variant?id+':'+attempt.variant:''
  const cache=pendingDraft(()=>sessionStorage,student.id,e,attempt)
  const restored=cache.restore(db.serverNow||Date.now(),()=>confirm('تختلف نسخة الخادم عن المسودة على جهازك. لاستعادة مسودة هذا التبويب اختر موافق، ولاستخدام نسخة الخادم اختر إلغاء.'))
- modal(e.title+(attempt.variant?' · نموذج '+attempt.variant:''),'<form id="solve"><strong id="clock"></strong><div id="saveState" role="status"></div>'+(demo||pupils()[0].exceptions?.[id]==='yes'?'':cameraPanel(true))+order(e.q,seed).map(({item:q,index:i})=>'<fieldset><legend>'+esc(q.text)+'</legend>'+(q.options.length?order(q.options,seed?seed+':'+i:'').map(({item:v,index:j})=>'<label><input required type="radio" name="a'+i+'" value="'+j+'">'+esc(v)+'</label>').join(''):'<textarea required maxlength="1200" name="a'+i+'"></textarea>')+'</fieldset>').join('')+submit('تسليم نهائي')+'</form>')
+ modal(e.title+(attempt.variant?' · نموذج '+attempt.variant:''),'<form id="solve"><strong id="clock"></strong><div id="saveState" role="status"></div>'+(demo||pupils()[0].exceptions?.[id]==='yes'?'':cameraPanel(true))+order(e.q,seed).map(({item:q,index:i})=>'<fieldset data-index="'+i+'"><legend>'+esc(q.text)+'</legend>'+(q.options.length?order(q.options,seed?seed+':'+i:'').map(({item:v,index:j})=>'<label><input required type="radio" name="a'+i+'" value="'+j+'">'+esc(v)+'</label>').join(''):'<textarea required maxlength="1200" name="a'+i+'"></textarea>')+'</fieldset>').join('')+submit('تسليم نهائي')+'</form>')
  let draft=restored||attempt.draft;draft?.forEach((v,i)=>{if(v!==null)$('#solve').elements.namedItem('a'+i).value=String(v)});const form=$('#solve'),offset=(db.serverNow||Date.now())-Date.now()
- if(e.audio){
+ function addPlayer(host,index){
   const block=document.createElement('div')
   block.innerHTML='<strong>مقطع الاستماع</strong><audio controls hidden></audio><button type="button">تحميل المقطع</button>'
-  form.querySelector('#saveState').after(block)
+  if(host){
+   host.querySelector('legend').after(block)
+   block.querySelector('strong').textContent='صوت السؤال'
+  }else form.querySelector('#saveState').after(block)
   const load=block.querySelector('button')
   load.onclick=async()=>{
    load.disabled=true
    try{
-    const voice=await call({op:'audio',exam:id})
+    const voice=await call({op:'audio',exam:id,index})
     if(!form.isConnected||!voice.data)throw Error()
     previewAudio(block.querySelector('audio'),new Blob([Uint8Array.from(atob(voice.data),c=>c.charCodeAt(0))],{type:'audio/mpeg'}))
     load.remove()
    }catch{load.textContent='تعذّر تحميل المقطع · أعد المحاولة';load.disabled=false}
   }
-  load.click()
+  if(!host)load.click()
  }
+ if(e.audio&&(!e.slices||e.slices[0]))addPlayer()
+ for(const field of form.querySelectorAll('fieldset[data-index]')){
+  const i=Number(field.dataset.index)
+  if(e.slices?.[i+1])addPlayer(field,i)
+ }
+ form.addEventListener('play',event=>{
+  for(const a of form.querySelectorAll('audio'))if(a!==event.target)a.pause()
+ },true)
  form.cache=cache
  if(restored){queueSave();$('#saveState').textContent='استُعيدت مسودة هذا التبويب · جارٍ المزامنة'}
  else if(draft)$('#saveState').textContent='استُعيدت آخر إجابات محفوظة على الخادم'
@@ -530,6 +552,39 @@ document.onclick=async ev=>{
   if(!can('lesson'))break
   modal('استوديو نُطق','<section id="voiceDesk"></section>')
   studio($('#voiceDesk'),previewAudio)
+  const library=[...lessons().map(l=>[l,'lesson']),...(db.tasks||[]).filter(scoped).map(t=>[t,'task']),...(can('grade')?exams().map(e=>[e,'exam']):[])]
+  const tracks=[]
+  for(const [item,type] of library){
+   if(!item.audio)continue
+   const title=({lesson:'درس',task:'واجب',exam:'امتحان'})[type]+' · '+item.title
+   if(!item.slices||item.slices[0])tracks.push({item,type,title})
+   item.slices?.slice(1).forEach((span,index)=>{if(span)tracks.push({item,type,title:title+' · سؤال '+(index+1),index})})
+  }
+  if(tracks.length){
+   const shelf=document.createElement('details')
+   shelf.innerHTML='<summary>مكتبة تسجيلات الصف · '+tracks.length+'</summary><select aria-label="تسجيلات الصف"></select><button type="button">فتح التسجيل</button><audio controls hidden></audio><a hidden download="bayan.mp3">تنزيل التسجيل</a><small role="status"></small>'
+   $('#voiceDesk').append(shelf)
+   const select=shelf.querySelector('select'),player=shelf.querySelector('audio'),download=shelf.querySelector('a'),button=shelf.querySelector('button')
+   select.append(...tracks.map(({title},i)=>new Option(title,i)))
+   select.onchange=()=>{previewAudio(player,null);download.hidden=true}
+   button.onclick=async()=>{
+    const {item,type,index}=tracks[select.value]
+    button.disabled=select.disabled=true
+    shelf.querySelector('small').textContent=''
+    try{
+     const voice=await call({op:'audio',[type]:item.id,index})
+     if(!shelf.isConnected)return
+     previewAudio(player,new Blob([Uint8Array.from(atob(voice.data),c=>c.charCodeAt(0))],{type:'audio/mpeg'}))
+     download.href=player.src;download.hidden=false
+    }catch{shelf.querySelector('small').textContent='تعذّر فتح التسجيل.'}
+    finally{button.disabled=select.disabled=false}
+   }
+  }
+  break
+ }
+ case 'practice':{
+  const lesson=lessons().find(l=>l.id===id)
+  if(!staff()&&lesson&&canStudy())practice(modal,lesson,update)
   break
  }
  case 'extract':extract(id);break
@@ -539,7 +594,12 @@ document.onclick=async ev=>{
  case 'desk':if(!demo)await (await import('./desk.js')).openDesk({db,call,modal,child:chosenChild});break
  case 'tutor':{
   const lesson=lessons().find(l=>l.id===id)
-  if(!lesson?.pdf||!canStudy())break
+  if(!lesson||!canStudy())break
+  if(!lesson.pdf){
+   const {tutor}=await import('./features/study/tutor.js')
+   tutor(modal,lesson,{pages:1,total:1,sources:[{page:1,text:lesson.text}]})
+   break
+  }
   const original=db
   const file=await call({op:'pdf',lesson:id})
   const {lessonText}=await import('./features/study/lesson-text.js')
@@ -753,7 +813,7 @@ document.onsubmit=async ev=>{
  if(['installment','discount','expense'].includes(op)){b.amount=Number(b.amount);b.month=month}
  if(batchId&&['installment','discount','roll','exam','lesson','slot','task'].includes(op))b.batch=batchId
  if(op==='note')b.id=profile
- if(op==='exam'){b.opens=b.opens?Date.parse(b.opens):null;b.lastEntry=b.lastEntry?Date.parse(b.lastEntry):null;b.shuffle=data.has('shuffle');b.coverage=data.getAll('coverage');if(b.kind==='comprehensive'&&b.coverage.length<2)throw Error('اختر درسين على الأقل للشامل');if(b.lesson)b.batch=db.lessons.find(x=>x.id===b.lesson)?.batch||batchId;if(b.lesson&&db.isAdmin)b.owner=db.lessons.find(x=>x.id===b.lesson)?.owner||'F';b.minutes=+b.minutes;b.q=[...f.querySelectorAll('fieldset')].map(x=>({text:x.querySelector('textarea').value,options:[...x.querySelectorAll('input')].map(x=>x.value),key:Number(x.querySelector('select')?.value||0)}))}
+ if(op==='exam'){b.opens=b.opens?Date.parse(b.opens):null;b.lastEntry=b.lastEntry?Date.parse(b.lastEntry):null;b.shuffle=data.has('shuffle');b.coverage=data.getAll('coverage');if(b.kind==='comprehensive'&&b.coverage.length<2)throw Error('اختر درسين على الأقل للشامل');if(b.lesson)b.batch=db.lessons.find(x=>x.id===b.lesson)?.batch||batchId;if(b.lesson&&db.isAdmin)b.owner=db.lessons.find(x=>x.id===b.lesson)?.owner||'F';b.minutes=+b.minutes;b.q=[...f.querySelectorAll('fieldset')].map(x=>({text:x.querySelector('textarea').value,options:[...x.querySelectorAll(':scope > input')].map(x=>x.value),key:Number(x.querySelector(':scope > select')?.value||0)}))}
  if(op==='solve'){if(!demo&&!live&&pupils()[0].exceptions?.[exam]!=='yes')throw Error('الكاميرا متوقفة');if(!confirm('تأكيد التسليم؟ لن تستطيع تعديل الإجابات.'))return;clearTimeout(draftTimeout)
  const answers=answersOf(f,test(exam).q)
  f.inert=true
@@ -866,7 +926,7 @@ function studentHome(p){
  return '<div class="hero vista">'+river+'<div><p>ملفي الدراسي</p><h1>'+esc(p.name)+'</h1><p>'+grades[g]+' · منصة بيان</p>'+btn('جدولي','nav',8)+btn('ملخص المذاكرة','summary')+'</div></div><div class="cols"><div>'+card('درجاتي وتعليقات المعلم',examList(results))+card('امتحانات متاحة',examList(exams().filter(e=>!e.closed&&!p.work[e.id]?.end)))+'</div><div>'+card('المواعيد القادمة',list(slots.slice(0,4),s=>row(slotText(s),tag(s.when.slice(0,10)))))+card('محتوى صفي',btn('الدروس','nav',4)+btn('المراجعات','nav',7))+'</div></div>'
 }
 function library(reviewMode){
- return (can('lesson')?card(grades[g],primary(reviewMode?'＋ نشر مراجعة':'＋ نشر درس','lesson')+btn('استوديو نُطق','voiceDesk')):'')+list(lessons().filter(l=>!!l.review===reviewMode),l=>card(esc(l.groupTitle?l.groupTitle+' · '+l.title:l.title),tag(l.subject||'اللغة العربية')+' <small>'+date(l.at)+'</small><p class="paper">'+esc(l.text)+'</p><div class="actions">'+(canStudy()?btn('ملخص الدرس','extract',l.id):'')+(l.audio?primary('استمع للدرس','listen',l.id):'')+(l.pdf?primary('تنزيل PDF','pdf',l.id)+(canStudy()?btn(can('grade')?'توليد امتحان من PDF':'اسأل الملف وبطاقات المراجعة','tutor',l.id):''):'')+(l.url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(l.url)+'">المادة الخارجية</a>':'')+(can('grade')?btn('＋ امتحان مرتبط','exam',l.id)+(l.pdf?btn('اقتراح أسئلة من PDF','pdfQuestions',l.id):''):'')+'</div>'+examList(exams().filter(e=>e.lesson===l.id||e.coverage?.includes(l.id)))))
+ return (can('lesson')?card(grades[g],primary(reviewMode?'＋ نشر مراجعة':'＋ نشر درس','lesson')+btn('استوديو نُطق','voiceDesk')):'')+list(lessons().filter(l=>!!l.review===reviewMode),l=>card(esc(l.groupTitle?l.groupTitle+' · '+l.title:l.title),tag(l.subject||'اللغة العربية')+' <small>'+date(l.at)+'</small><p class="paper">'+esc(l.text)+'</p><div class="actions">'+(canStudy()?btn('ملخص الدرس','extract',l.id):'')+(!staff()&&canStudy()&&/[ء-غف-ي]/u.test(l.text)?btn('تدريب القراءة','practice',l.id):'')+(l.audio?primary('استمع للدرس','listen',l.id):'')+(!l.pdf&&l.text&&canStudy()?btn('اسأل الدرس','tutor',l.id):'')+(l.pdf?primary('تنزيل PDF','pdf',l.id)+(canStudy()?btn(can('grade')?'توليد امتحان من PDF':'اسأل الملف وبطاقات المراجعة','tutor',l.id):''):'')+(l.url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(l.url)+'">المادة الخارجية</a>':'')+(can('grade')?btn('＋ امتحان مرتبط','exam',l.id)+(l.pdf?btn('اقتراح أسئلة من PDF','pdfQuestions',l.id):''):'')+'</div>'+examList(exams().filter(e=>e.lesson===l.id||e.coverage?.includes(l.id)))))
 }
 function overview(){
  let dueMonth=day().slice(0,7)
@@ -1290,6 +1350,7 @@ function reportCards(r){
  return '<div class="ledgerstats">'+stat('متوسط الامتحانات',i.mean===null?'لم يُصحّح بعد':i.mean+'٪')+stat('واجبات متأخرة',i.missed)+(r.days.length?stat('غياب دون عذر',i.absent):'')+'</div>'+
  (i.change!==null?'<p>متوسط آخر ٣ امتحانات مقارنة بالثلاثة السابقة · '+(i.change>0?'زيادة ':i.change<0?'انخفاض ':'ثابت ')+Math.abs(i.change)+' نقطة مئوية</p>':'')+
  (i.tips.length?card('نقاط للمتابعة',i.tips.map(t=>'<p>'+esc(t)+'</p>').join('')):'')+
+ (r.readings?.length?card('تدريبات القراءة',list(r.readings,x=>row(esc(x.title)+' · '+date(x.at)+'<br><small>'+(x.automatic?'مطابقة كلمات تقديرية':'تقييم ذاتي')+' · للمراجعة '+(x.total-x.matched)+' كلمات</small>',tag(x.matched+' من '+x.total)))):'')+
  card('الامتحانات والدرجات',list(r.attempts,x=>row('<b>'+esc(x.title)+'</b> · '+esc(x.subject)+'<br><small>'+date(x.at)+(x.auto?' · تسليم تلقائي':'')+'</small><p>'+esc(x.feedback)+'</p>',tag(x.pending?'بانتظار التصحيح':x.score+' / '+x.total))))+
  card('امتحانات لم تُسلّم',list(r.openExams,x=>row(esc(x.title)+' · '+x.minutes+' دقيقة',tag(x.status))))+
  card('الواجبات والتسليمات',list(r.tasks,x=>row('<b>'+esc(x.title)+'</b><br>'+esc(x.text)+'<br><small>الموعد · '+date(x.deadline)+(x.at?'<br>تم التسليم · '+date(x.at):'')+'</small><p>'+esc(x.comment)+'</p>',tag(x.submitted?(x.score===undefined?'تم التسليم · قيد التصحيح':x.score+' / 100'):x.deadline<Date.now()?'فات الموعد':'مطلوب'))))+
