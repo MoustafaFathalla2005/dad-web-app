@@ -80,3 +80,9 @@ html[data-mode=dark] .river{filter:saturate(.7)}
  #app .workspace .batchbar label{display:flex;flex-wrap:nowrap}
  #app .workspace .batchbar .batchTools{align-self:end}
 }
+
+.voiceUpload{padding:12px;border:1px solid var(--edge);border-radius:14px;margin-block:12px}
+.voiceUpload summary{font-weight:700;cursor:pointer}
+dialog audio{width:100%;margin-block:10px}
+.listening label{display:flex;align-items:center;gap:10px}
+.listening .paper{font-size:1.18rem;line-height:2.1;white-space:pre-wrap}

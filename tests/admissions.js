@@ -54,3 +54,8 @@ test('marketing cohorts keep legacy and unrecognized sources separate from confi
  const data=channelStats([{channel:'whatsapp',state:'confirmed'},{channel:'whatsapp',state:'new'},{state:'closed'},{channel:'constructor',state:'confirmed'}])
  assert.deepEqual(data.map(x=>[x.total,x.confirmed,x.ratio]),[[2,1,50],[2,1,50]])
 })
+
+test('Acquisition channels separate linked accounts from paid months',()=>{
+ const [a]=channelStats([{channel:'facebook',progress:{name:'demo',first:'2026-10',months:2}},{channel:'facebook'}])
+ assert.deepEqual([a.total,a.linked,a.paid,a.repeat],[2,1,1,1])
+})

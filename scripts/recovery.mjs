@@ -51,4 +51,5 @@ if(process.argv[2]==='init'){
  assert(Array.isArray(JSON.parse(restored).students))
  console.log('Restored in isolation and verified, version',pack.v,'files',pack.files.length)
  db.close()
+ if(pack.format===2)await (await import('./rehearse.mjs')).rehearse(pack)
 }else throw Error('Use init or verify <backup.pgp>')

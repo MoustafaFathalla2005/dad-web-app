@@ -10,7 +10,7 @@
     "start": "node server.js",
     "test": "node --test tests/*.js",
     "stage": "node server.js --staging",
-    "test:db": "node tests/postgres.mjs",
+    "test:db": "node tests/postgres.mjs && node tests/rehearse.mjs",
     "test:load": "node tests/load600.mjs"
   },
   "dependencies": {

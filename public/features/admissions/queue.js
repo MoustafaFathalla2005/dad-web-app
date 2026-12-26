@@ -17,7 +17,7 @@ function lifecycle(x,db){
 export function paintQueue(target,requests,db,grades){
  const rows=requests.map(x=>{
   const teacher=db.isAdmin?db.teachers.find(t=>t.id===x.owner)?.name:db.instructor
-  return `<article class="ticket"><strong>${esc(x.name)} · ${grades[x.grade]}</strong>
+  return `<article class="ticket" data-stage="${x.state}"><strong>${esc(x.name)} · ${grades[x.grade]}</strong>
    <p>${esc(teacher||'معلم سابق')} · ${times[x.time]} · ${new Date(x.created).toLocaleString('ar-EG')}</p>
    ${x.referral?'<p>دعوة · '+esc(x.referral)+'</p>':''}
    <a dir="ltr" href="tel:${esc(x.phone)}">${esc(x.phone)}</a> · <a href="https://wa.me/2${esc(x.phone)}" target="_blank" rel="noopener noreferrer">واتساب</a>
@@ -29,7 +29,13 @@ export function paintQueue(target,requests,db,grades){
  const referrals=requests.filter(x=>x.referral)
  const confirmed=xs=>xs.filter(x=>x.state==='confirmed').length
  target.innerHTML=rows.length?'<p>من الطلبات المعروضة · '+rows.length+' طلبًا · '+confirmed(requests)+' مؤكد · '+referrals.length+' بدعوة منها '+confirmed(referrals)+' مؤكدة · '+(rows.length-referrals.length)+' دون رمز دعوة</p>'+rows.join(''):'<p>لا توجد طلبات حاليًا.</p>'
- if(rows.length)target.insertAdjacentHTML('afterbegin','<details class="ticket"><summary>مصادر الحجز ونسبة التأكيد</summary><p>الحالة الحالية للطلبات المعروضة حسب إجابة صاحب الطلب. الحجز المؤكد لا يعني سداد الرسوم.</p>'+channelStats(requests).map(x=>'<p>'+x.label+' · '+x.confirmed+' من '+x.total+' مؤكد · '+x.ratio+'٪</p>').join('')+'</details>')
+ if(rows.length)target.insertAdjacentHTML('afterbegin','<details class="ticket"><summary>مصادر الحجز ونسبة التأكيد</summary><p>الحالة الحالية للطلبات المعروضة حسب إجابة صاحب الطلب. الحجز المؤكد لا يعني سداد الرسوم.</p>'+channelStats(requests).map(x=>'<p>'+x.label+' · '+x.confirmed+' من '+x.total+' مؤكد · '+x.ratio+'٪'+(db.isAdmin?' · مرتبط '+x.linked+' · دفع '+x.paid+' · أكثر من شهر '+x.repeat:'')+'</p>').join('')+'</details>')
+ if(rows.length){
+  target.insertAdjacentHTML('afterbegin','<label>عرض الطلبات<select id="queueStage"><option value="">كل الحالات</option>'+Object.entries(statuses).map(([value,label])=>'<option value="'+value+'">'+label+' ('+requests.filter(x=>x.state===value).length+')</option>').join('')+'</select></label><small>الفلتر يغيّر القائمة فقط. الإحصائيات لكل الطلبات المتاحة.</small>')
+  target.querySelector('#queueStage').onchange=e=>{
+   for(const item of target.querySelectorAll('article[data-stage]'))item.hidden=!!e.target.value&&item.dataset.stage!==e.target.value
+  }
+ }
  if(rows.length&&db.isAdmin){
   const linked=requests.map(x=>x.progress).filter(r=>r?.name)
   target.insertAdjacentHTML('afterbegin','<p class="paper">حسابات مرتبطة '+linked.length+' · حضروا '+linked.filter(r=>r.attended).length+' · دفعوا '+linked.filter(r=>r.first).length+' · دفعوا لأكثر من شهر '+linked.filter(r=>r.months>1).length+'</p>')

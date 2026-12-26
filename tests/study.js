@@ -73,3 +73,15 @@ test('PDF drafts interleave pages, preserve sources and remove repeated sentence
  for(const q of qs)assert(rows.some(r=>r.text===q.text&&r.page===q.page))
  assert.equal(drafts([]).length,0)
 })
+
+import {conversation as dialogue} from '../public/features/study/conversation.js'
+test('Reading context stays on the selected source page',()=>{
+ const rows=['الصفحة السابقة','الدرس الأول','الفاعل مرفوع','مثال من الدرس','صفحة أخرى'].map((text,i)=>({text,page:i===0?1:i===4?3:2}))
+ const ask=dialogue(rows)
+ assert.deepEqual(ask('السياق'),[])
+ ask('الفاعل',true)
+ assert.deepEqual(ask('السياق'),rows.slice(1,4))
+ assert.deepEqual(ask('بعدها'),[rows[3]])
+ ask('الدرس الأول',true)
+ assert.deepEqual(ask('قبلها'),[])
+})

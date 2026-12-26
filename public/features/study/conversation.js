@@ -3,23 +3,30 @@ import {studyIndex} from './search.js'
 
 export function conversation(rows){
  const search=studyIndex(rows)
- let previous=[],cursor=0
+ let previous=[],cursor=0,topic=null
  return (query,remember=false)=>{
   const q=query.trim()
   if(q.length<3)return []
+  if(/^(?:اشرح أكثر|اشرح اكتر|وضح أكتر|قبلها|بعدها|السياق|وضح أكثر)[؟! ]*$/.test(q)){
+   if(!topic)return []
+   const i=rows.indexOf(topic)
+   const nearby=[rows[i-1],topic,rows[i+1]].filter(x=>x&&x.page===topic.page)
+   return q.startsWith('قبل')?nearby.slice(0,nearby.indexOf(topic)):q.startsWith('بعد')?nearby.slice(nearby.indexOf(topic)+1):nearby
+  }
   if(/^(المزيد|كمل|كمّل|مثال آخر|مثال تاني|وضح أكثر)[؟! ]*$/.test(q)){
    const hits=previous.slice(cursor,cursor+2)
-   if(remember)cursor+=hits.length
+   if(remember){cursor+=hits.length;topic=hits[0]||topic}
    return hits
   }
   const hits=search(q,8).map(x=>x.item)
-  if(remember){previous=hits;cursor=2}
+  if(remember){previous=hits;cursor=2;topic=hits[0]}
   return hits.slice(0,2)
  }
 }
 export function attachConversation(rows,source){
  const ask=document.querySelector('#askBook'),output=document.querySelector('#citations')
- const chat=conversation(rows),turns=[]
+ let chat=conversation(rows)
+ const turns=[]
  function draw(commit){
   const q=ask.value.trim()
   const hits=chat(q,commit)
@@ -35,6 +42,8 @@ export function attachConversation(rows,source){
  ask.oninput=()=>draw(false)
  ask.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();draw(true)}}
  document.querySelector('#askSend').onclick=()=>draw(true)
+ document.querySelector('#askContext').onclick=()=>{ask.value='السياق';draw(true)}
+ document.querySelector('#askReset').onclick=()=>{turns.length=0;ask.value='';output.replaceChildren();chat=conversation(rows);ask.focus()}
  document.querySelector('#askMore').onclick=()=>{ask.value='المزيد';draw(true)}
 }
 

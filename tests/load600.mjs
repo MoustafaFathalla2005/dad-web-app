@@ -13,11 +13,13 @@ for(const k of ['KEY','SECRET','DATABASE_SECRET','TEACHER_HASH','VAULT_KEY'])pro
 let users=Array.from({length:600},(_,i)=>({username:'pupil'+i,code:randomUUID(),id:randomUUID(),g:Math.floor(i/50)}))
 if(!child){
 const data={students:users.map(({code,...s})=>({...s,hash:createHash('sha256').update(code).digest('hex'),work:{['e'+s.g]:{start:Date.now()}},days:{},fees:{}})),lessons:[],events:[],exams:Array.from({length:12},(_,g)=>({g,id:'e'+g,title:'test',minutes:30,q:[{text:'Q',options:[]}]}))}
-await db.exec('create role anon;create role authenticated;create role service_role bypassrls;'+sql('001_bayan')+sql('002_files')+sql('003_server_access').replace('__SERVER_DIGEST__','fake')+'create or replace function bayan_private.server_allowed() returns boolean language sql as $$select true$$;')
+await db.exec('create role anon;create role authenticated;create role service_role bypassrls;'+sql('001_bayan')+sql('002_files')+sql('003_server_access').replace('__SERVER_DIGEST__',createHash('sha256').update(process.env.BAYAN_DATABASE_SECRET).digest('hex')))
 await db.query('update bayan_private.school set body=$1',[JSON.stringify(data)])
-await db.exec(sql('004_recovery')+'begin;'+sql('006_split')+'commit;'+sql('007_attempts')+sql('009_parallel')+'set role anon;')
+await db.exec(sql('004_recovery')+'begin;'+sql('006_split')+'commit;'+sql('007_attempts')+sql('009_parallel')+sql('010_light_reads')+sql('011_admissions')+sql('013_personal_menu')+sql('014_notification_dismissals')+sql('016_daily_mail')+'set role anon;')
+await db.query("select set_config('request.headers',$1,false)",[JSON.stringify({'x-bayan-db':process.env.BAYAN_DATABASE_SECRET})])
 let reads=0
 globalThis.fetch=async(url,opts)=>{
+ assert.equal(opts.headers['x-bayan-db'],process.env.BAYAN_DATABASE_SECRET)
  const rpc=url.split('/').pop(),input=JSON.parse(opts.body)
  assert(['bayan_read','bayan_attempt','bayan_save_answer'].includes(rpc))
  if(rpc==='bayan_read')reads++
@@ -86,6 +88,8 @@ try{
  assert(results.every(r=>r.ok))
 }
  await burst('login')
+ await burst('draft')
+ // Repeat without re-authentication to exercise session reuse and idempotent saves.
  await burst('draft')
  process.disconnect()
 }

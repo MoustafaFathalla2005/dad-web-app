@@ -4,6 +4,8 @@ export function channelStats(requests){
   const rows=requests.filter(x=>(Object.hasOwn(channels,x.channel)?x.channel:'unknown')===id)
   if(!rows.length)return []
   const confirmed=rows.filter(x=>x.state==='confirmed').length
-  return [{label,total:rows.length,confirmed,ratio:Math.round(100*confirmed/rows.length)}]
+  const linked=rows.filter(x=>x.progress?.name)
+  const paid=linked.filter(x=>x.progress.first)
+  return [{label,linked:linked.length,paid:paid.length,repeat:paid.filter(x=>x.progress.months>1).length,total:rows.length,confirmed,ratio:Math.round(100*confirmed/rows.length)}]
  })
 }

@@ -14,7 +14,30 @@ import {promisify} from "node:util"
 import {createCipheriv,createDecipheriv,scrypt,randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto'
 import {guardianView,audience,nextDeadline,finishDue,inbox,markSeen,dismissNotice,act,view,empty,allowed,cleanName,teachingScope,linksOf,roster} from '../public/core.js'
 const derive=promisify(scrypt)
+import {telegramAPI,flushTelegram} from './_telegram.js'
+import {lessonAudio} from './_audio.js'
 const env=process.env
+export async function cloudRelay(b,update){
+ if(local||env.VERCEL_ENV!=='production'||!env.BAYAN_TG_TOKEN)throw Error('Cloud unavailable')
+ for(let retry=0;retry<4;retry++){
+  const row=await read(),school=JSON.parse(row.body)
+  if(update!==undefined){
+   const recent=school.telegramUpdates||[]
+   if(recent.includes(update))return {duplicate:true,out:[]}
+   school.telegramUpdates=[...recent.slice(-127),update]
+  }
+  const result=routeMessages(school,b,pendingFor,vault)
+  if(update===undefined&&!result.out.length)return result
+  if(await write(row.v,JSON.stringify(school)))return result
+ }
+ throw Error('Busy')
+}
+async function alertTelegram(db,since){
+ if(local||env.VERCEL_ENV!=='production'||!env.BAYAN_TG_TOKEN||!(db.sequence>since)||
+    !db.routes?.some(x=>x.channel==='telegram'&&x.destination&&x.until>Date.now()))return
+ const {waitUntil}=await import('@vercel/functions')
+ waitUntil(flushTelegram(cloudRelay,telegramAPI(env.BAYAN_TG_TOKEN)).catch(()=>console.warn('Telegram delivery deferred')))
+}
 const strong=async (v,salt)=>Buffer.from(await derive(v,salt,32,{N:32768,maxmem:64*1024*1024})).toString('hex')
 const hash=x=>createHash('sha256').update(x).digest('hex')
 const token=()=>randomBytes(18).toString('base64url')
@@ -492,7 +515,8 @@ export default async function handler(req,res){
  if(['contacts','complaint','resolve'].includes(b.op)){
   try{changeCommunity(db,u,b)}catch(e){return send({error:e.message},400)}
   if(!await write(row.v,JSON.stringify(db)))continue
-  if(db.devices?.length&&db.pushKeys&&db.sequence>initialSequence){
+  await alertTelegram(db,initialSequence).catch(()=>{})
+ if(db.devices?.length&&db.pushKeys&&db.sequence>initialSequence){
    const push=dispatchPush(db,initialSequence).catch(()=>{})
    if(!local)try{(await import('@vercel/functions')).waitUntil(push)}catch{}
   }
@@ -552,6 +576,13 @@ export default async function handler(req,res){
  const key=b.exam+u
  if(local?!streams.has(key):!['T','F'].some(r=>db.channels?.[key+r]?.expires>Date.now()))return send({error:'شغّل الكاميرا أو اطلب إعفاءً أولًا'},403)
  }
+ if(b.op==='audio'){
+  const lesson=db.lessons.find(x=>x.id===b.lesson)
+  if(!lesson?.audio||!(student?audience(lesson,student):scope.resource(lesson)))return send({error:'غير متاح'},403)
+  const data=local?local.prepare('select data from files where id=?').get(lesson.audio)?.data:await rpc('file_read',{file_id:lesson.audio})
+  if(!data)return send({error:'الصوت غير موجود'},404)
+  return send({data})
+ }
  if(b.op==='pdf'){
  let lesson=db.lessons.find(x=>x.id===b.lesson&&x.pdf)
  if(b.task){
@@ -571,7 +602,12 @@ export default async function handler(req,res){
  return send({data})
  }
  if(!login&&b.op!=='state'){
- delete b.hashServer;delete b.pdfServer
+ delete b.hashServer;delete b.pdfServer;delete b.audioServer
+ if(b.op==='lesson'&&b.audioData){
+  if(!(manager||u==='A'&&allowed(db,'lesson')))return send({error:'غير متاح'},403)
+  if(!lessonAudio(b.audioData)||b.audioData.length+(b.data?.length||0)>4000000)return send({error:'اختر MP3 سليمًا. إجمالي المرفقات حتى ٣ ميجابايت.'},400)
+  b.audioServer=crypto.randomUUID()
+ }
  const custom=typeof b.custom==='string'?b.custom.trim():''
  if(b.custom){
  if(!(u==='F'&&(b.op==='account'||b.op==='code'&&scope.lead.accounts))&&(u!=='T'||!(['account','code'].includes(b.op)||['instructor','assistant','guardian'].includes(b.op)&&b.member!==undefined&&b.rotate&&!b.disable)))return send({error:'تعيين كلمة المرور غير متاح لهذا الحساب'},403)
@@ -642,11 +678,16 @@ export default async function handler(req,res){
  if(!saved)continue
  return send({saved:true})
  }
+ if(b.audioServer){
+  if(local)local.prepare('insert into files values(?,?)').run(b.audioServer,b.audioData)
+  else await rpc('file_add',{file_id:b.audioServer,file_data:b.audioData})
+ }
  if(b.pdfServer){
  if(local)local.prepare('insert into files values(?,?)').run(b.pdfServer,b.data)
  else await rpc('file_add',{file_id:b.pdfServer,file_data:b.data})
  }
  if(!await write(row.v,JSON.stringify(db)))continue
+ await alertTelegram(db,initialSequence).catch(()=>{})
  if(db.devices?.length&&db.pushKeys&&db.sequence>initialSequence){
  const task=dispatchPush(db,initialSequence).catch(()=>console.warn('Delivery unavailable'))
  if(!local)try{(await import('@vercel/functions')).waitUntil(task)}catch{}

@@ -26,8 +26,10 @@ http.createServer(async(req,res)=>{
  try{
  let path=req.url.split('?')[0]
  res.setHeader('Cache-Control','private, no-store, max-age=0')
+ res.setHeader('Permissions-Policy','camera=(self), microphone=(), geolocation=(), display-capture=()')
+ res.setHeader('Referrer-Policy','no-referrer')
  res.setHeader('X-Content-Type-Options','nosniff')
- res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+ res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; media-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'")
  if(path==='/ocr-worker.js')res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'")
  if(path==='/api/school'){
  let body='';req.setEncoding('utf8');for await(let part of req){body+=part;if(body.length>4200000){res.writeHead(413).end();return}}
