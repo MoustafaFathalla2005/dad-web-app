@@ -1,3 +1,4 @@
+import {attachCoach} from './coach.js'
 import {voiceChat} from './reading.js'
 import {esc} from '../../shared/html.js'
 import {studyIndex} from './search.js'
@@ -26,7 +27,8 @@ export function conversation(rows){
 }
 export function attachConversation(rows,source){
  const ask=document.querySelector('#askBook'),output=document.querySelector('#citations')
- voiceChat(ask,output)
+ const resetCoach=attachCoach(ask.closest("label")||ask,rows,ask)
+ if(!resetCoach)voiceChat(ask,output)
  let chat=conversation(rows)
  const turns=[]
  function draw(commit){
@@ -42,10 +44,10 @@ export function attachConversation(rows,source){
   if(!commit&&q.length>=3)output.insertAdjacentHTML('afterbegin',answer)
  }
  ask.oninput=()=>draw(false)
- ask.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();draw(true)}}
+ if(!resetCoach)ask.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();draw(true)}}
  document.querySelector('#askSend').onclick=()=>draw(true)
  document.querySelector('#askContext').onclick=()=>{ask.value='السياق';draw(true)}
- document.querySelector('#askReset').onclick=()=>{turns.length=0;ask.value='';output.replaceChildren();chat=conversation(rows);ask.focus()}
+ document.querySelector('#askReset').onclick=()=>{resetCoach?.();turns.length=0;ask.value='';output.replaceChildren();chat=conversation(rows);ask.focus()}
  document.querySelector('#askMore').onclick=()=>{ask.value='المزيد';draw(true)}
 }
 

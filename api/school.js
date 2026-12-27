@@ -103,7 +103,7 @@ function validOrigin(headers){
  if(headers.origin===undefined)return true
  try{
   const url=new URL(headers.origin)
-  return ['https:','http:'].includes(url.protocol)&&url.host===headers.host&&url.origin===headers.origin
+  return (url.protocol==='https:'||local&&url.protocol==='http:')&&url.host===headers.host&&url.origin===headers.origin
  }catch{return false}
 }
 export default async function handler(req,res){
@@ -115,7 +115,7 @@ export default async function handler(req,res){
 
  if(!local&&env.VERCEL_ENV==='preview')return send({error:'المعاينة معزولة عن قاعدة البيانات الفعلية'},503)
  if(!local&&(!env.BAYAN_KEY||!env.BAYAN_DATABASE_SECRET||!env.BAYAN_SECRET||!env.BAYAN_TEACHER_HASH||!env.BAYAN_VAULT_KEY))return send({error:'إعدادات الخادم غير مكتملة'},503)
- if(req.method!=='POST'||req.headers['x-bayan']!=='1'||!req.headers['content-type']?.startsWith('application/json')||!validOrigin(req.headers))return send({error:'طلب غير مسموح'},403)
+ if(req.method!=='POST'||req.headers['x-bayan']!=='1'||req.headers['content-type']?.split(';')[0].trim().toLowerCase()!=='application/json'||!validOrigin(req.headers))return send({error:'طلب غير مسموح'},403)
  const b=req.body
  if(!b||JSON.stringify(b).length>4200000)return send({error:'حجم الطلب غير مناسب'},400)
  const localCatalog=()=>catalog(JSON.parse(local.prepare('select body from school where id=1').get()?.body||'{}'))

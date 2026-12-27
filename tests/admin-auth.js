@@ -20,12 +20,17 @@ test('opt-in admin confirmation and single-use recovery against an in-memory sch
  async function post(op,data={},status=200,extra={}){
   let value
   const res={setHeader(k,v){if(k==='Set-Cookie')cookie=v.split(';')[0]},end(v){value=JSON.parse(v)}}
-  await handler({method:'POST',headers:{...extra,cookie,'content-type':'application/json','x-bayan':'1','x-bayan-page':page},socket:{remoteAddress:'local'},body:{op,...data}},res)
+  await handler({method:'POST',headers:{cookie,'content-type':'application/json','x-bayan':'1','x-bayan-page':page,...extra},socket:{remoteAddress:'local'},body:{op,...data}},res)
   assert.equal(res.statusCode,status,op)
   return value
  }
  assert.equal((await post('login',login)).security.enabled,false)
  await post('state',{},403,{origin:'null'})
+ await post('state',{},403,{host:'school.test',origin:'https://elsewhere.test'})
+ await post('state',{},403,{'x-bayan':''})
+ await post('state',{},403,{'content-type':'text/plain'})
+ await post('state',{},200,{'content-type':'application/json; charset=UTF-8'})
+ await post('state',{},200,{host:'school.test',origin:'https://school.test'})
  const report=await post('automation',{action:'rotate',old:temp})
  await post('digest',{},403)
  const summary=await post('digest',{},200,{'x-bayan-report':report.key})

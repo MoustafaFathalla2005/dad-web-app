@@ -36,3 +36,9 @@ assert.throws(()=>linkChannel({},{channel:'telegram',action:'pair'},'P:demo','F'
 assert.equal(channelStats([{state:'confirmed'}])[0].ratio,100)
 assert.equal(drafts(passages([{page:2,text:'العلم نور يضيء طريق المستقبل.'}]))[0].page,2)
 console.log('Browser and API syntax and offline assets verified')
+
+for(const [name,expected] of Object.entries({
+ 'hear-decoder.onnx':'6c0c125986b007d2e3734bec84c18bda0152071b90b87fadac6d7764499927a0',
+ 'hear-encoder.onnx':'fd9d995b9dcb0520f0dbf6cf68651af639fc385f594d9d876e69ca2802dc438e',
+ 'hear-vocab.json':'a10aaa0575ffdbc4e5c8510089063b8fb97400efefdb0916509b1f8561ffa39d'
+}))assert.equal(createHash('sha256').update(readFileSync('public/'+name)).digest('hex'),expected,name)

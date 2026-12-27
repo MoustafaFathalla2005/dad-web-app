@@ -16,7 +16,7 @@ export function compareWords(text,heard){
  }
  return missed
 }
-function speakButton(container,source,highlight=()=>{},label='استمع للنص'){
+export function speakButton(container,source,highlight=()=>{},label='استمع للنص'){
  const play=document.createElement('button'),status=document.createElement('small')
  play.type='button';play.textContent=label
  container.append(play,status)
@@ -25,7 +25,7 @@ function speakButton(container,source,highlight=()=>{},label='استمع للن�
   if(speaking)window.speechSynthesis?.cancel()
   speaking=false;clearTimeout(timer);worker?.terminate();player?.pause()
   if(url)URL.revokeObjectURL(url)
-  url=null;play.textContent=label;highlight(-1)
+  url=null;play.textContent=label;status.textContent='';highlight(-1)
  }
  container.closest('dialog').addEventListener('close',stop,{once:true})
  play.onclick=()=>{
@@ -148,6 +148,24 @@ function localReplay(root){
   finally{button.disabled=false}
  }
 }
+export const pairs=[
+ ['س','ص','سَارَ','صَارَ','جرّب السين بترقيق، ثم ارفع مؤخرة اللسان قليلًا لتفخيم الصاد.'],
+ ['ت','ط','تِين','طِين','المس بطرف اللسان أصل الأسنان العليا، وفخّم الطاء دون التاء.'],
+ ['ك','ق','كَلْب','قَلْب','قُل الكاف ثم جرّب القاف من موضع أعمق في أقصى اللسان.'],
+ ['ح','ه','حَال','هَال','جرّب الحاء من وسط الحلق والهاء من أقصاه من غير ضغط.'],
+ ['ذ','ز','ذَابَ','زَادَ','قرّب طرف لسانك من أطراف الأسنان العليا مع الذال، وأرجعه خلف الأسنان مع الزاي.']
+]
+function articulation(root,list){
+ const section=document.createElement('details')
+ section.innerHTML='<summary>تدريب مخارج الحروف</summary><select aria-label="الحروف"></select><p></p><div class="actions"></div><small>استمع ثم سجّل صوتك للمقارنة. لا يعطي هذا التمرين درجة لنطقك.</small>'
+ root.querySelector('.feedback').after(section)
+ const select=section.querySelector('select'),output=section.querySelector('p')
+ select.append(...pairs.map(([a,b],i)=>new Option(a+' و '+b,i)))
+ select.value=String(Math.max(0,pairs.findIndex(([a,b])=>list.some(word=>word.includes(a)||word.includes(b)))))
+ const play=speakButton(section.querySelector('div'),()=>pairs[select.value].slice(2,4).join('. '),undefined,'استمع للفرق')
+ const refresh=()=>{const [,,a,b,hint]=pairs[select.value];output.textContent=a+' · '+b+' — '+hint}
+ select.onchange=()=>{play();refresh()};refresh()
+}
 export function practice(modal,lesson,save){
  const list=words(lesson.text).slice(0,25)
  modal('تدريب القراءة','<section class="practice"><p>اقرأ المقطع ثم حدّد الكلمات التي احتجت فيها مساعدة. يمكنك تجربة الميكروفون للتعرّف المحلي فقط. لا يُرسل صوتك.</p><div class="sample"></div><div class="actions"><button type="button">جرّب القراءة بالميكروفون</button><small role="status"></small></div><p class="feedback"></p><small>تطابق الكلمات تقديري ولا يقيس صحة مخارج الحروف أو الحركات. سيظهر ملخص المحاولة لولي الأمر المرتبط بحسابك.</small><div class="actions"><button type="button" class="shareReading">حفظ الملخص</button></div></section>')
@@ -165,6 +183,7 @@ export function practice(modal,lesson,save){
  }
  draw()
  localReplay(root)
+ articulation(root,list)
  const status=tools.lastChild
  dictate(tools.firstChild,status,heard=>{
   missed=new Set(compareWords(list.join(' '),heard));automatic=true;status.textContent='راجع الكلمات المميزة.';draw()

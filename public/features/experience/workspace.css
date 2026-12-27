@@ -107,3 +107,11 @@ dialog audio{width:100%;margin-block:10px}
 
 .practice audio,#voiceDesk audio{display:block;max-width:100%;margin-block:.65rem}
 .practice audio[hidden],#voiceDesk audio[hidden]{display:none}
+
+.voiceCoach{padding:clamp(12px,2vw,22px);border:1px solid var(--edge);border-radius:18px;background:var(--soft);margin-block:14px}
+.voiceCoach .coachReply{font-size:1.18rem;line-height:2;overflow-wrap:anywhere}
+.voiceCoach .actions,.coachField{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-block:12px}
+.voiceCoach button{min-height:44px;padding:.55rem .85rem;margin:0}
+.coachField input{min-width:8em;flex:1;margin:0}
+.voiceCoach small{display:block;line-height:1.7}
+@media(max-width:520px){.coachField input{min-width:100%;order:-1}.voiceCoach button{flex:1 0 40%}}

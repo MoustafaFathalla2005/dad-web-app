@@ -1,0 +1,146 @@
+import {studyIndex} from './search.js'
+import {speakButton} from './reading.js'
+const plain=s=>s.normalize('NFC').replace(/[ً-ْٰـ]/gu,'').replace(/[أإآ]/g,'ا').replace(/[؟!.،]/gu,'').trim()
+const grammar=[
+ ['الفاعل','اسأل نفسك من الذي قام بالفعل؟','رَسَمَتْ مَرْيَمُ وَرْدَةً.','من رسم الوردة؟','مريم','مَرْيَمُ هي الفاعل لأنها قامت بالرسم.'],
+ ['المفعول به','اسأل عن الشيء الذي وقع عليه الفعل.','قَرَأَ عُمَرُ قِصَّةً.','ماذا قرأ عمر؟','قصة','قِصَّةً هي المفعول به لأن القراءة وقعت عليها.'],
+ ['المبتدأ','حدّد ما نتحدّث عنه في الجملة الاسمية.','الْحَدِيقَةُ وَاسِعَةٌ.','ما الذي نتحدث عنه؟','الحديقة','الْحَدِيقَةُ مبتدأ، وواسعة خبر.'],
+ ['الخبر','ابحث عمّا أتمّ معنى الجملة وأخبرنا بشيء عن المبتدأ.','السَّمَاءُ صَافِيَةٌ.','ما الكلمة التي أخبرتنا عن السماء؟','صافية','صَافِيَةٌ خبر المبتدأ السماء.'],
+ ['الفعل الماضي','تخيّل أن الحدث حصل أمس وانتهى.','نَامَ الطِّفْلُ مُبَكِّرًا.','ما الفعل الذي حدث في الماضي؟','نام','نَامَ فعل ماض.'],
+ ['الفعل المضارع','فكّر في حدث يقع الآن أو سيقع لاحقًا.','يَكْتُبُ عَلِيٌّ دَرْسَهُ.','ما الفعل المضارع؟','يكتب','يَكْتُبُ فعل مضارع.']
+]
+export function lessonCoach(rows){
+ const search=studyIndex(rows)
+ let index=0,quiz=null,topic
+ return (action,input='')=>{
+  const q=plain(input)
+  if(action==='reset'){index=0;quiz=null;topic=null;return}
+  if(!rows.length)return {text:'أضف نصًا أوضح للدرس أولًا.'}
+  if(action==='ask'&&quiz&&q){
+   const ok=q===plain(quiz.answer)
+   if(!ok&&!quiz.attempted){quiz.attempted=true;return {text:'حاول مرة أخرى. تبدأ الكلمة بحرف '+quiz.answer[0]+'. '+quiz.prompt,page:rows[index].page}}
+   const text=(ok?'أحسنت. ':'الإجابة في هذا التدريب هي '+quiz.answer+'. ')+quiz.reason
+   quiz=null
+   return {text,page:rows[index].page}
+  }
+  quiz=null
+  if(action==='ask'&&q){
+   if(/^(كمل|التالي|بعدها)$/.test(q))action='next'
+   else if(/^(مثال|اديني مثال|مثال تاني)$/.test(q))action='example'
+   else if(/^(اختبرني|اسالني)$/.test(q))action='quiz'
+   else if(/^(بسط|بسطها|مش فاهم|اشرح تاني)$/.test(q))action='explain'
+   else{
+    const match=search(q,1)[0]
+    if(!match)return {text:'لم أجد هذا في الدرس. اسألني بكلمة من النص أو اختَر الفكرة التالية.'}
+    index=rows.indexOf(match.item)
+    topic=grammar.find(entry=>plain(match.item.text).includes(plain(entry[0]))&&q.includes(plain(entry[0])))
+   }
+  }
+  if(action==='next'){index=(index+1)%rows.length;topic=null}
+  if(action==='start'){index=0;topic=null}
+  const {text,page}=rows[index],base=plain(text)
+  const guide=topic||grammar.find(entry=>base.includes(plain(entry[0])))
+  if(action==='quiz'){
+   const key=text.match(/[ء-غف-ي][ء-غف-يً-ْ]{3,}/gu)?.sort((a,b)=>b.length-a.length)[0]
+   if(guide)quiz={prompt:guide[2]+' '+guide[3],answer:guide[4],reason:guide[5]}
+   else if(key)quiz={prompt:'أكمل بكلمة واحدة. '+text.replaceAll(key,' فراغ '),answer:plain(key),reason:text}
+   if(quiz)return {text:quiz.prompt,page,example:!!guide}
+  }
+  if(action==='example'){
+   if(guide)return {text:guide[2]+' '+guide[5],page,example:true}
+   const next=rows[index+1]
+   return {text:next?.page===page?'من سياق الفكرة. '+next.text:'لا يوجد مثال إضافي هنا. جرّب سؤال المراجعة.',page}
+  }
+  return {text:guide?text+'. '+guide[1]:text,page,example:!!guide}
+ }
+}
+function microphone(host,onText){
+ const mic=host.querySelector('.coachMic'),status=host.querySelector('[role=status]')
+ const dialog=host.closest('dialog')
+ let recorder,stream,timer,worker,version=0
+ function stop(){
+  version++;clearTimeout(timer)
+  worker?.terminate();worker=null
+  if(recorder?.state==='recording')recorder.stop()
+  stream?.getTracks().forEach(t=>t.stop())
+  mic.disabled=false;mic.textContent='تكلّم'
+ }
+ const observer=new MutationObserver(()=>{if(!host.isConnected){stop();observer.disconnect()}})
+ observer.observe(dialog,{childList:true})
+ dialog.addEventListener('close',()=>{observer.disconnect();stop()},{once:true})
+ mic.onclick=async()=>{
+  if(worker){stop();status.textContent='تم الإلغاء.';return}
+  if(recorder?.state==='recording'){recorder.stop();return}
+  if(!host.dataset.accepted&&!confirm('تحميل نموذج اختياري نحو ٤٢ ميجابايت أول مرة؟ سيُعالج صوتك على الجهاز فقط.'))return
+  host.dataset.accepted='1'
+  const id=++version
+  const valid=()=>id===version&&host.isConnected&&dialog.open
+  const fail=()=>{if(valid()){stop();status.textContent='تعذّر الإملاء. استخدم الكتابة أو أعد المحاولة.'}}
+  try{
+   host.stopSpeech()
+   mic.disabled=true
+   stream=await navigator.mediaDevices.getUserMedia({audio:true,video:false})
+   if(!valid()){stream.getTracks().forEach(t=>t.stop());return}
+   recorder=new MediaRecorder(stream)
+   const parts=[]
+   recorder.ondataavailable=e=>{if(e.data.size)parts.push(e.data)}
+   recorder.onerror=fail
+   recorder.onstop=async()=>{
+    clearTimeout(timer);stream.getTracks().forEach(t=>t.stop())
+    if(!valid())return
+    mic.disabled=true
+    status.textContent='أحوّل سؤالك إلى نص على جهازك…'
+    try{
+     const ctx=new OfflineAudioContext(1,16000,16000)
+     const sound=await ctx.decodeAudioData(await new Blob(parts).arrayBuffer())
+     if(!valid())return
+     const pcm=sound.getChannelData(0).slice(0,16000*12)
+     worker=new Worker('/dictation-worker.js',{type:'module'})
+     mic.disabled=false;mic.textContent='إلغاء التحويل'
+     worker.onerror=fail
+     worker.onmessage=({data})=>{
+      if(!valid())return
+      stop()
+      if(!data.text){status.textContent=data.error||'لم أسمع كلمات واضحة.';return}
+      onText(data.text);status.textContent='راجع ما سمعته وصححه ثم اضغط «جاوبني».'
+     }
+     timer=setTimeout(fail,90000)
+     worker.postMessage({pcm},[pcm.buffer])
+    }catch{fail()}
+   }
+   recorder.start();mic.disabled=false;mic.textContent='انتهيت'
+   status.textContent='أستمع لسؤالك لمدة اثنتي عشرة ثانية كحد أقصى.'
+   timer=setTimeout(()=>{if(recorder.state==='recording')recorder.stop()},12000)
+  }catch{fail()}
+ }
+ return stop
+}
+export function attachCoach(anchor,rows,ask){
+ if(!rows.length)return
+ const el=document.createElement('section')
+ el.className='voiceCoach'
+ el.innerHTML='<div class="row"><strong>المعلّم الصوتي</strong><small class="coachPage"></small></div><p class="coachReply" aria-live="polite">ابدأ الشرح أو اسألني عن فكرة في الدرس.</p><div class="actions"><button type="button" data-mode="start" class="primary">ابدأ الشرح</button><button type="button" data-mode="example">مثال</button><button type="button" data-mode="quiz">اختبرني</button><button type="button" data-mode="next">الفكرة التالية</button></div><div class="coachField"><button type="button" class="coachMic">تكلّم</button><input aria-label="سؤال أو إجابة" maxlength="160" placeholder="اكتب سؤالك أو إجابتك"><button type="button" class="primary coachAsk">جاوبني</button></div><small role="status">الإملاء اختياري وقد يخطئ. صوتك يبقى على الجهاز.</small><div class="actions coachListen"></div>'
+ anchor.before(el)
+ const reply=el.querySelector('p'),input=ask,chat=lessonCoach(rows)
+ el.querySelector('input').replaceWith(input)
+ input.placeholder='اكتب سؤالك أو إجابتك'
+ input.setAttribute('aria-label','سؤال أو إجابة')
+ if(anchor!==ask)anchor.hidden=true
+ const player=el.querySelector('.coachListen')
+ el.stopSpeech=speakButton(player,()=>reply.textContent,undefined,'أعد الاستماع')
+ const cancel=microphone(el,text=>{input.value=text.slice(0,160);input.dispatchEvent(new Event('input'));input.focus()})
+ function turn(action){
+  if(action==='ask'&&!input.value.trim())return input.focus()
+  cancel();el.stopSpeech()
+  el.querySelector('[role=status]').textContent=''
+  const result=chat(action,input.value)
+  input.value=''
+  reply.textContent=result.text
+  el.querySelector('.coachPage').textContent=result.page?'ص '+result.page+(result.example?' · مع تدريب إضافي':''):''
+  player.querySelector('button').click()
+ }
+ el.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>turn(b.dataset.mode))
+ el.querySelector('.coachAsk').onclick=()=>turn('ask')
+ input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();turn('ask')}}
+ return ()=>{cancel();el.stopSpeech();chat('reset');input.value='';reply.textContent='ابدأ الشرح أو اسألني عن فكرة في الدرس.';el.querySelector('.coachPage').textContent=''}
+}

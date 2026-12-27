@@ -1,0 +1,64 @@
+from playwright.sync_api import sync_playwright
+import subprocess,os,tempfile,shutil,sys
+from pathlib import Path
+os.chdir(Path(__file__).resolve().parents[1])
+with tempfile.TemporaryDirectory() as td:
+ for n in ['public','api']:shutil.copytree(n,Path(td)/n)
+ for n in ['package.json','server.js']:shutil.copy(n,td)
+ (Path(td)/'teacher.local').write_text('temporarytest')
+ proc=subprocess.Popen(['node','server.js'],cwd=td,env={**os.environ,'PORT':'32899'},stdout=subprocess.PIPE)
+ try:
+  proc.stdout.readline()
+  with sync_playwright() as pw:
+   browser=pw.chromium.launch()
+   p=browser.new_page()
+   p.on('console',lambda m:print(m.text[:200]))
+   p.on('response',lambda r:print(r.status,r.url) if r.status>=400 else None)
+   p.goto('http://127.0.0.1:32899/')
+   p.set_viewport_size(dict(width=360,height=760))
+   p.on('dialog',lambda d:d.accept())
+   p.wait_for_selector('#login')
+   p.evaluate('''async()=>{
+    const {tutor}=await import('/features/study/tutor.js')
+    const d=document.querySelector('dialog')
+    tutor((title,html)=>{d.innerHTML=html;d.showModal()},{title:'الفاعل'},{pages:1,total:1,sources:[{page:1,text:'الفاعل اسم مرفوع يدل على من قام بالفعل. ذهب الطالب إلى المدرسة.'}]})
+    const play=HTMLMediaElement.prototype.play
+    window.plays=0
+    HTMLMediaElement.prototype.play=async function(){await play.call(this);window.plays++}
+    const t=new Worker('/voice-worker.js',{type:'module'})
+    const voice=await new Promise((resolve,reject)=>{
+     t.onmessage=e=>{if(e.data.audio)resolve(e.data.audio);if(e.data.error)reject(e.data.error)}
+     t.postMessage({text:'ذَهَبَ الطَّالِبُ إِلَى الْمَدْرَسَةِ.',speed:.9})
+    })
+    t.terminate()
+    navigator.mediaDevices.getUserMedia=async()=>{
+     const ctx=new AudioContext(),source=ctx.createBufferSource(),dest=ctx.createMediaStreamDestination()
+     source.buffer=await ctx.decodeAudioData(await voice.arrayBuffer())
+     source.connect(dest);await ctx.resume();source.start(ctx.currentTime+.2);window.track=dest.stream.getTracks()[0]
+     return dest.stream
+    }
+   }''')
+   p.click('.coachMic')
+   p.wait_for_selector('.coachMic:has-text("انتهيت")')
+   p.wait_for_timeout(4700)
+   p.click('.coachMic')
+   p.wait_for_selector('.voiceCoach [role=status]:has-text("راجع")',timeout=85000)
+   assert p.input_value('#askBook').strip()
+   assert p.evaluate("window.track.readyState==='ended'")
+   p.fill('#askBook','الفاعل')
+   p.click('.coachAsk')
+   p.wait_for_selector('.coachReply:has-text("من الذي")')
+   for i in range(50):
+    if p.evaluate('window.plays'):break
+    p.wait_for_timeout(400)
+   print('Playback count',p.evaluate('window.plays'))
+   assert p.evaluate('window.plays')
+   assert p.evaluate("document.querySelector('dialog').scrollWidth<=document.querySelector('dialog').clientWidth+2")
+   p.click('[data-mode=quiz]')
+   p.fill('#askBook','مريم')
+   p.click('.coachAsk')
+   p.wait_for_selector('.coachReply:has-text("أحسنت")')
+   p.click('#askReset')
+   print('Coach, microphone off, layout, quiz and reset OK')
+   browser.close()
+ finally:proc.terminate();proc.wait()

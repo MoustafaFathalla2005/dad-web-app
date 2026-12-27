@@ -30,14 +30,14 @@ http.createServer(async(req,res)=>{
  res.setHeader('Referrer-Policy','no-referrer')
  res.setHeader('X-Content-Type-Options','nosniff')
  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; media-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'")
- if(path==='/ocr-worker.js'||path==='/voice-worker.js')res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'")
+ if(path==='/ocr-worker.js'||path==='/dictation-worker.js'||path==='/voice-worker.js')res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'")
  if(path==='/api/school'){
  let body='';req.setEncoding('utf8');for await(let part of req){body+=part;if(body.length>4200000){res.writeHead(413).end();return}}
  req.body=JSON.parse(body||'{}');return handler(req,res)
  }
  if(path==='/')path='/index.html'
- if(['/tashkil.onnx','/nutq.onnx','/ort-wasm-simd-threaded.wasm','/ort.wasm.min.mjs','/ort-wasm-simd-threaded.mjs','/ort-license.txt','/nutq-license.txt','/nutq-notice.txt','/mp3-license.txt'].includes(path)){
-  res.setHeader('Content-Type',({wasm:'application/wasm',onnx:'application/octet-stream',mjs:'text/javascript',txt:'text/plain'})[path.split('.').pop()])
+ if(['/hear-encoder.onnx','/hear-decoder.onnx','/hear-vocab.json','/tashkil.onnx','/nutq.onnx','/ort-wasm-simd-threaded.wasm','/ort.wasm.min.mjs','/ort-wasm-simd-threaded.mjs','/ort-license.txt','/nutq-license.txt','/nutq-notice.txt','/mp3-license.txt'].includes(path)){
+  res.setHeader('Content-Type',({json:'application/json',wasm:'application/wasm',onnx:'application/octet-stream',mjs:'text/javascript',txt:'text/plain'})[path.split('.').pop()])
   return res.end(fs.readFileSync('public'+path))
  }
  if(path==='/ara.traineddata.gz'){res.setHeader('Content-Type','application/octet-stream');return res.end(fs.readFileSync('public'+path))}

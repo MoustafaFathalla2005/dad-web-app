@@ -48,3 +48,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Offline dictation: Xenova/whisper-tiny, Apache-2.0 (nutq-license.txt)
+https://huggingface.co/Xenova/whisper-tiny/tree/5332fcc35e32a33b86612b9a57a89be7906102b1
+Quantized multilingual encoder and merged decoder unchanged. The tokenizer vocabulary
+was converted to a byte lookup table with suppression IDs from generation_config.json.
+Whisper, Copyright (c) 2022 OpenAI. MIT terms as reproduced above.
