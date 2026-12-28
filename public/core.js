@@ -30,6 +30,15 @@ function chooseLevels(list,valid=allGrades){
  return [...new Set(list)].sort((a,b)=>a-b)
 }
 export const audience=(item,p)=>!!item&&!!p&&item.g===p.g&&(!item.recipients||item.recipients.includes(p.id))
+export function canOpenMaterial(db,user,item){
+ if(!item)return false
+ if(!['T','F','A'].includes(user))return audience(item,db.students.find(s=>s.id===user))
+ const scope=teachingScope(db,user)
+ if(!scope.grade(item))return false
+ if(user==='T'||!item.access?.staff)return true
+ const key=user==='A'?'A:'+db.operator?.id:'F:'+scope.owner
+ return item.access.staff.some(a=>a.id===key)
+}
 function editRight(item,user,db){
  if(user==='T')return true
  const list=item.access?.staff
@@ -59,7 +68,7 @@ function setAccess(db,item,config,exam){
  if(config.staff!==null){
   check(Array.isArray(config.staff))
   const eligible=new Set(roster(db).filter(t=>t.active&&t.levels.includes(item.g)).map(t=>'F:'+t.id))
-  for(const a of db.assistants||[])if(!a.disabled&&linksOf(a).some(l=>l.lead===owner&&l.levels.includes(item.g)))eligible.add('A:'+a.id)
+  for(const a of db.assistants||[])if(!a.disabled&&linksOf(a).some(l=>(item.term&&item.title&&!item.owner||l.lead===owner)&&l.levels.includes(item.g)))eligible.add('A:'+a.id)
   staff=config.staff.map(a=>{check(eligible.delete(a.id),'راجع تكليف فريق التدريس');return {id:a.id,edit:a.edit===true,marks:a.edit===true||a.marks===true}})
  }
  item.access={results,staff}
@@ -75,10 +84,10 @@ export function act(db,user,b){
  const linked=(['upload','markTask'].includes(b.op)?db.tasks.find(x=>x.id===b.task):b.op==='cancel'?db.slots.find(x=>x.id===b.slot):['submit','grade','permit','askPause','start','close'].includes(b.op)?e:null)
  const scope=teachingScope(db,user), courseOwner=linked?(linked.owner||'F'):user==='T'?(b.owner||'F'):scope.owner
  const batch=b.batch?db.groups?.find(x=>x.id===b.batch):null
- if(b.batch)check(t&&batch&&scope.resource(batch)&&batch.g===g,'المجموعة غير متاحة')
+ if(b.batch)check(t&&batch&&scope.resource(batch)&&editRight(batch,user,db)&&batch.g===g,'المجموعة غير متاحة')
  const noticeBatch=linked?.batch||batch?.id
  const log=(label,s=p)=>{
- const entry=linked||(b.op==='slot'?db.slots.at(-1):null)||({lesson:db.lessons,exam:db.exams,task:db.tasks,slot:db.slots})[b.op]?.[0]
+ const entry=linked||(b.op==='slot'?db.slots.at(-1):null)||({lesson:db.lessons,exam:db.exams,task:db.tasks,slot:db.slots,resource:db.resources||[],bank:db.bank||[],group:db.groups||[]})[b.op]?.[0]
  db.events.unshift({resourceId:entry?.id,access:entry?.access,seq:db.sequence=(db.sequence||0)+1,role:t?user:'S',
  member:['assign','assistant','instructor'].includes(b.op)?b.member:undefined,
  forHelper:['approveFamily','denyFamily'].includes(b.op)?db.familyRequests?.find(r=>r.id===b.request)?.helper:undefined,batch:noticeBatch,recipients:['lesson','task','slot','exam','cancel','close'].includes(b.op)?entry?.recipients||batch?.members:undefined,owner:batch?.owner||courseOwner,actor:user==='A'?db.operator?.username||'المساعد':user==='T'?'الأدمن':user==='F'?scope.lead.name:'الطالب',kind:b.op,at:now,label,s:s?.id,g:s?.g??g})
@@ -146,12 +155,14 @@ export function act(db,user,b){
  const course=roster(db).find(x=>x.id===owner)
  const stamp={owner,...(b.audioServer?{audio:b.audioServer}:{}),subject:course?.subject,...(batch?{batch:batch.id,groupTitle:batch.name,recipients:[...batch.members]}:{})}
  if(b.op==='shareItem'||b.op==='reviseItem'){
-  const collection={lesson:db.lessons,exam:db.exams,task:db.tasks,slot:db.slots}
+  const collection={lesson:db.lessons,exam:db.exams,task:db.tasks,slot:db.slots,resource:db.resources||[],bank:db.bank||[],group:db.groups||[]}
   check(Object.hasOwn(collection,b.type))
   const item=collection[b.type].find(x=>x.id===b.item&&x.g===g)
   check(item&&scope.resource(item))
   if(b.op==='shareItem'){
    check(user==='T')
+   if(['bank','group'].includes(b.type))check(b.access?.students===null)
+   if(b.type==='group'&&b.access?.staff)check(b.access.staff.every(a=>!a.id.startsWith('F:')||a.id==='F:'+(item.owner||'F')))
    setAccess(db,item,b.access,b.type==='exam')
    for(const x of db.events)if(x.resourceId===item.id){x.recipients=item.recipients;x.access=item.access}
   }else{
@@ -261,7 +272,7 @@ export function act(db,user,b){
  case 'archiveQuestion':{
  check(user==='T'||user==='F'||assistant&&allowed(db,'grade'))
  const item=db.bank?.find(x=>x.id===b.item)
- check(scope.resource(item)&&item.g===g)
+ check(scope.resource(item)&&item.g===g&&editRight(item,user,db))
  item.archived=!item.archived;break}
  case 'instructor':{
  check(user==='T')
@@ -414,8 +425,8 @@ export function view(db,u){
  const can=op=>teacher||assistant&&allowed(db,op)
  const scope=teachingScope(db,u),admin=u==='T'
  const groups=(db.groups||[]).filter(x=>staff?scope.resource(x):x.members.includes(u)).map(x=>{
- const {members,fee,...meta}=x
- return {...meta,...(staff?{members}:{}),...(admin||u==='F'&&scope.lead.billing||assistant&&can('pay')?{fee}:{})}
+ const {members,fee,access,...meta}=x
+ return {...meta,...(admin?{access}:staff?{readOnly:!editRight(x,u,db)}:{}),...(staff?{members}:{}),...(admin||u==='F'&&scope.lead.billing||assistant&&can('pay')?{fee}:{})}
  })
  const visibleKeys=map=>Object.fromEntries(Object.entries(map||{}).filter(([key,v])=>{
  const parts=(typeof v==='object'&&v?v.key:key).replace(/^(discount|due):/,'').split(':')
@@ -455,8 +466,8 @@ export function view(db,u){
  return !link?[]:[{id:m.id,name:m.username,limit:link.limit.filter(i=>scope.levels.includes(i)),levels:link.levels.filter(i=>scope.levels.includes(i)),cap:link.cap,permissions:link.permissions}]
  }):[]
  const contexts=assistant?roster(db).filter(t=>t.active&&linksOf(db.assistants?.find(m=>m.id===db.operator?.id)).some(link=>link.lead===t.id)).map(({id,name,subject})=>({id,name,subject})):[]
- return {programAccess:admin||staff&&(db.programs||[]).some(c=>teacher?c.teacher==='F:'+scope.owner:c.helpers.includes('A:'+db.operator?.id)),familyAccess:familyAccess(db,u,scope),resources:(db.resources||[]).filter(x=>staff?scope.grade(x):x.g===students[0].g),guardians:admin?(db.guardians||[]).map(({id,name,username,children,disabled})=>({id,name,username,children,disabled})):[],
- bank:can('grade')?(db.bank||[]).filter(scope.resource):[],groups,expenses:admin?db.expenses||[]:[],inbox:inbox(db,u),contexts,context:assistant?scope.owner:undefined,billing:admin||u==='F'&&!!scope.lead.billing,accounts:admin||u==='F'&&!!scope.lead.accounts,delegated,teachers:admin?roster(db):[],levels:staff?scope.levels:[students[0].g],instructor:u==='F'?scope.lead.name:undefined,subject:staff&&!admin?scope.lead?.subject:undefined,
+ return {programAccess:admin||staff&&(db.programs||[]).some(c=>teacher?c.teacher==='F:'+scope.owner:c.helpers.includes('A:'+db.operator?.id)),familyAccess:familyAccess(db,u,scope),resources:(db.resources||[]).filter(x=>canOpenMaterial(db,u,x)).map(safe),guardians:admin?(db.guardians||[]).map(({id,name,username,children,disabled})=>({id,name,username,children,disabled})):[],
+ bank:can('grade')?(db.bank||[]).filter(scope.resource).map(safe):[],groups,expenses:admin?db.expenses||[]:[],inbox:inbox(db,u),contexts,context:assistant?scope.owner:undefined,billing:admin||u==='F'&&!!scope.lead.billing,accounts:admin||u==='F'&&!!scope.lead.accounts,delegated,teachers:admin?roster(db):[],levels:staff?scope.levels:[students[0].g],instructor:u==='F'?scope.lead.name:undefined,subject:staff&&!admin?scope.lead?.subject:undefined,
  members:admin?(db.assistants||[]).map(m=>({id:m.id,username:m.username,disabled:m.disabled,links:linksOf(m)})):[],facultyActive:admin&&!!db.facultyHash,hasMonitor:!staff&&((db.assistants||[]).some(x=>!x.disabled&&linksOf(x).some(l=>l.levels.includes(students[0]?.g)&&l.permissions.includes('monitor')))||!!db.assistantHash&&canMonitor(db)),isAdmin:u==='T',faculty:u==='F',teacher,assistant,admin:admin?db.admin||'Moustafa Fathalla':undefined,assistantName:assistant?db.operator?.username||db.assistantName||'assistant':undefined,tasks:assistant&&!can('grade')?[]:(db.tasks||[]).filter(match).map(safe),permissions:assistant?db.operator?.permissions||db.permissions||[]:[],assistantActive:admin&&!!db.assistantHash,students,events,
  slots:(db.slots||[]).filter(x=>match(x)&&(staff||!x.target||x.target===u)).map(safe),
  lessons:db.lessons.filter(match).map(safe),exams:assistant&&!can('grade')&&!can('monitor')?[]:db.exams.filter(match).map(e=>assistant&&!can('grade')?{...safe(e),q:[],count:e.q.length}:staff?safe(e):{...safe(e),...(e.closed&&students[0].work[e.id]?.end&&!students[0].work[e.id].pending?{missed:e.q.flatMap((q,i)=>q.options.length&&q.key!==students[0].work[e.id].answers?.[i]?[i]:[])}:{}),q:students[0].work[e.id]?e.q.map(({key,...q})=>q):[],count:e.q.length})}

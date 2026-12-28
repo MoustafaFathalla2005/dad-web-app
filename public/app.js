@@ -321,10 +321,10 @@ function accessForm(type,x={}){
  const people=db.students.filter(p=>p.g===(x.g??g)&&(!group||group.members.includes(p.id))&&(!x.target||p.id===x.target))
  const field=(k,label,ids)=>'<div class="shareSet"><strong>'+label+'</strong><select aria-label="'+label+'" data-list="'+k+'"><option value="all">النطاق المعتاد</option><option value="some" '+(ids?'selected':'')+'>أشخاص محددون فقط</option></select><div class="sharePeople" '+(ids?'':'hidden')+'>'+people.map(p=>'<label><input type="checkbox" data-person="'+k+'" value="'+esc(p.id)+'" '+(ids?.includes(p.id)?'checked':'')+'> '+esc(p.name)+'</label>').join('')+'</div></div>'
  const staffList=x.access?.staff
- const team=[...db.teachers.filter(t=>t.active&&t.levels.includes(x.g??g)).map(t=>['F:'+t.id,'معلم · '+t.name]),...db.members.filter(a=>!a.disabled&&a.links.some(l=>l.levels.includes(x.g??g)&&(!x.owner||x.owner===l.lead))).map(a=>['A:'+a.id,'مساعد · '+a.username])]
- return '<details class="shareOptions" '+(x.id?'open':'')+'><summary>مشاركة · تحديد من يرى المحتوى</summary><small>النطاق المعتاد هو الصف أو المجموعة وفريق المعلم. اختيار أشخاص دون تحديد أسماء يخفي القسم عنهم جميعًا. الأدمن يحتفظ بصلاحياته.</small>'+field('students','الطلاب',x.access?x.recipients:null)+(type==='exam'?field('results','إظهار النتيجة للطالب وولي أمره',x.access?.results):'')+'<div class="shareSet"><strong>فريق التدريس</strong><select aria-label="فريق التدريس" data-list="staff"><option value="all">الفريق المعتاد</option><option value="some" '+(staffList?'selected':'')+'>تحديد الأشخاص</option></select><div class="sharePeople" '+(staffList?'':'hidden')+'>'+team.map(([key,label])=>{
+ const team=[...db.teachers.filter(t=>(type!=='group'||t.id===(x.owner||'F'))&&t.active&&t.levels.includes(x.g??g)).map(t=>['F:'+t.id,'معلم · '+t.name]),...db.members.filter(a=>!a.disabled&&a.links.some(l=>l.levels.includes(x.g??g)&&(!x.owner||x.owner===l.lead))).map(a=>['A:'+a.id,'مساعد · '+a.username])]
+ return '<details class="shareOptions" '+(x.id?'open':'')+'><summary>مشاركة · تحديد من يرى المحتوى</summary><small>النطاق المعتاد هو الصف أو المجموعة وفريق المعلم. اختيار أشخاص دون تحديد أسماء يخفي القسم عنهم جميعًا. الأدمن يحتفظ بصلاحياته.</small>'+(['bank','group'].includes(type)?'':field('students','الطلاب',x.access?x.recipients:null))+(type==='exam'?field('results','إظهار النتيجة للطالب وولي أمره',x.access?.results):'')+'<div class="shareSet"><strong>فريق التدريس</strong><select aria-label="فريق التدريس" data-list="staff"><option value="all">الفريق المعتاد</option><option value="some" '+(staffList?'selected':'')+'>تحديد الأشخاص</option></select><div class="sharePeople" '+(staffList?'':'hidden')+'>'+team.map(([key,label])=>{
  const member=staffList?.find(a=>a.id===key)
- return '<label>'+esc(label)+'<select data-team="'+esc(key)+'"><option value="">غير مشارك</option><option value="read" '+(member&&!member.edit&&!member.marks?'selected':'')+'>عرض فقط</option>'+(['exam','task'].includes(type)?'<option value="marks" '+(member?.marks&&!member.edit?'selected':'')+'>عرض مع الدرجات والتسليمات</option>':'')+'<option value="edit" '+(member?.edit?'selected':'')+'>عرض وتعديل في حدود الدور</option></select></label>'
+ return '<label>'+esc(label)+'<select data-team="'+esc(key)+'"><option value="">غير مشارك</option><option value="read" '+(member&&!member.edit&&!member.marks?'selected':'')+'>عرض فقط</option>'+(['exam','task'].includes(type)?'<option value="marks" '+(member?.marks&&!member.edit?'selected':'')+'>عرض مع الدرجات والتسليمات</option>':'')+(type==='resource'?'':'<option value="edit" '+(member?.edit?'selected':'')+'>عرض وتعديل في حدود الدور</option>')+'</select></label>'
  }).join('')+'</div></div></details>'
 }
 function accessValue(f){
@@ -505,10 +505,10 @@ document.onclick=async ev=>{
  try{switch(op){
  case 'shareOpen':case 'reviseOpen':{
   const [type,key]=id.split(':')
-  const item=db[type+'s'].find(x=>x.id===key)
+  const item=db[type==='bank'?'bank':type+'s'].find(x=>x.id===key)
   if(!item)break
   const share=op==='shareOpen'
-  modal(item.title,'<form id="'+(share?'shareItem':'reviseItem')+'"><input type="hidden" name="type" value="'+type+'"><input type="hidden" name="item" value="'+key+'"><input type="hidden" name="g" value="'+item.g+'">'+(share?accessForm(type,item):'<label>العنوان<input required name="title" value="'+esc(item.title)+'"></label>'+(type==='lesson'?'<label>النص<textarea required name="text">'+esc(item.text)+'</textarea></label>':''))+'<button class="primary">حفظ</button></form>')
+  modal(item.title||item.text||item.name,'<form id="'+(share?'shareItem':'reviseItem')+'"><input type="hidden" name="type" value="'+type+'"><input type="hidden" name="item" value="'+key+'"><input type="hidden" name="g" value="'+item.g+'">'+(share?accessForm(type,item):'<label>العنوان<input required name="title" value="'+esc(item.title)+'"></label>'+(type==='lesson'?'<label>النص<textarea required name="text">'+esc(item.text)+'</textarea></label>':''))+'<button class="primary">حفظ</button></form>')
   break
  }
  case 'askBayan':{
@@ -1279,7 +1279,7 @@ function batchPicker(){
  const rows=(db.groups||[]).filter(x=>x.g===g)
  if(!rows.length&&!db.teacher)return ''
  return '<div class="batchbar"><label>المجموعة<select id="batchPicker"><option value="">الصف بالكامل</option>'+rows.map(x=>'<option value="'+x.id+'" '+(x.id===batchId?'selected':'')+'>'+esc(x.name)+' · '+x.members.length+' طلاب'+(db.isAdmin?' · '+esc(db.teachers.find(t=>t.id===x.owner)?.name):'')+'</option>').join('')+'</select></label>'+
- (db.teacher?'<div class="batchTools">'+btn('＋ مجموعة جديدة','cohort')+(batchId?btn('تعديل المجموعة','cohort',batchId):'')+'</div>':'')+'</div>'+
+ (db.teacher?'<div class="batchTools">'+btn('＋ مجموعة جديدة','cohort')+(batchId?shareButton('group',batchNow())+(batchNow().readOnly?'':btn('تعديل المجموعة','cohort',batchId)):'')+'</div>':'')+'</div>'+
  (batchId?'<p class="muted">الحضور والشهرية والنشر هنا للمجموعة المختارة. إضافة حساب جديد تتم من الصف بالكامل.</p>':'')
 }
 function cohortForm(id){
@@ -1433,8 +1433,8 @@ function bankPage(){
  const pool=db.bank.filter(x=>x.g===g&&!x.archived)
  return card('بنك أسئلة المراجعة · '+grades[g],primary('＋ سؤال جديد','newQuestion')+btn('إنشاء امتحان من البنك','bankExam')+btn('طباعة الأسئلة','print')+
  '<div class="bankFilters"><input id="bankQuery" placeholder="بحث في السؤال أو الوحدة"><select id="bankLevel" aria-label="الصعوبة"><option value="">كل المستويات</option><option>سهل</option><option>متوسط</option><option>متقدم</option></select><select id="bankTerm" aria-label="الترم"><option value="">الترمان</option><option value="1">الترم الأول</option><option value="2">الترم الثاني</option></select></div>'+
- list(pool,q=>'<div class="bankLine" data-level="'+q.level+'" data-term="'+q.term+'">'+row('<b>'+esc(q.text)+'</b><br>'+esc(q.subject)+' · '+esc(q.unit)+' · ترم '+q.term+' · '+q.level+'<br>'+esc(q.options.join(' / '))+(q.options.length?'<span class="answerKey"><br>الإجابة الصحيحة · '+esc(q.options[q.key])+'</span>':' · مقالي'),btn('أرشفة','archiveQuestion',q.id))+'</div>'))+
- '<div class="bankArchive">'+card('الأرشيف',list(db.bank.filter(x=>x.g===g&&x.archived),q=>row(esc(q.text),btn('استعادة','archiveQuestion',q.id))))+'</div>'
+ list(pool,q=>'<div class="bankLine" data-level="'+q.level+'" data-term="'+q.term+'">'+row('<b>'+esc(q.text)+'</b><br>'+esc(q.subject)+' · '+esc(q.unit)+' · ترم '+q.term+' · '+q.level+'<br>'+esc(q.options.join(' / '))+(q.options.length?'<span class="answerKey"><br>الإجابة الصحيحة · '+esc(q.options[q.key])+'</span>':' · مقالي'),shareButton('bank',q)+(q.readOnly?'':btn('أرشفة','archiveQuestion',q.id)))+'</div>'))+
+ '<div class="bankArchive">'+card('الأرشيف',list(db.bank.filter(x=>x.g===g&&x.archived),q=>row(esc(q.text),shareButton('bank',q)+(q.readOnly?'':btn('استعادة','archiveQuestion',q.id)))))+'</div>'
 }
 function filterBank(){
  for(const el of document.querySelectorAll('.bankLine'))el.hidden=!el.textContent.includes($('#bankQuery').value.trim())||!!$('#bankLevel').value&&el.dataset.level!==$('#bankLevel').value||!!$('#bankTerm').value&&el.dataset.term!==$('#bankTerm').value

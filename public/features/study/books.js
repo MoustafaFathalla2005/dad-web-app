@@ -12,7 +12,7 @@ export function booksPage(db,g,manual){
  const publishers=[{title:'الأضواء',url:'https://aladwaa.com/ar/'}]
  if(g<6)publishers.push({title:'سلاح التلميذ',url:'https://books.selaheltelmeez.net/'})
  if(g>=10)publishers.push({title:'الامتحان',url:'https://www.maktabaa.com/series/elemtehan'})
- const drop=x=>x.id&&db.isAdmin?`<button class="dropBook" data-op="dropResource" data-id="${esc(x.id)}">إزالة</button>`:''
+ const drop=x=>x.id&&db.isAdmin?`<button type="button" data-op="shareOpen" data-id="resource:${esc(x.id)}">مشاركة</button><button class="dropBook" data-op="dropResource" data-id="${esc(x.id)}">إزالة</button>`:''
  const add=(id,label)=>db.isAdmin?`<button data-op="resource" data-id="${id}">＋ ${label}</button>`:''
  const tile=(x,i)=>`<article class="bookTile"><div aria-hidden="true" class="bookSpine">${['ض','ق','ع'][i%3]}</div><div><small>${x.file?x.file.ext.toUpperCase()+' · '+(x.file.bytes/1000000).toFixed(2)+' MB':x.pdf?'وزارة التربية والتعليم · PDF':'رابط معتمد'}</small><h3>${esc(x.title)}</h3>${x.file?'<button data-op="downloadMaterial" data-id="'+esc(x.id)+'">تنزيل الملف ↓</button>':link(x.url,x.pdf?'فتح الكتاب':'فتح الرابط')}${drop(x)}</div></article>`
  return `<section class="bookRoom">

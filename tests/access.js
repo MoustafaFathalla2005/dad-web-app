@@ -59,3 +59,18 @@ test('Homework and appointment shares cannot escape a group',()=>{
  assert.equal(view(db,'F').students[0].submissions.q,undefined)
  assert.throws(()=>act(db,'F',{op:'cancel',slot:'s',g:0}))
 })
+
+test('Library, bank and group scopes do not grant management rights',()=>{
+ const db={...empty(),facultyHash:'x',students:['a','b'].map(id=>({id,name:id,g:0,work:{}})),groups:[{id:'g',g:0,owner:'F',members:['a']}],resources:[{id:'r',title:'Book',term:1,g:0}],bank:[{id:'k',owner:'F',g:0}]}
+ for(const [type,item] of [['resource','r'],['group','g'],['bank','k']]){
+  const req={op:'shareItem',type,item,g:0,access:{staff:[{id:'F:F',edit:false}],students:type==='resource'?['a']:null}}
+  assert.throws(()=>act(db,'F',req))
+  act(db,'T',req)
+ }
+ assert.equal(view(db,'a').resources.length,1)
+ assert.equal(view(db,'b').resources.length,0)
+ assert.equal(view(db,'a').resources[0].access,undefined)
+ assert.throws(()=>act(db,'F',{op:'archiveQuestion',g:0,item:'k'}))
+ assert.throws(()=>act(db,'F',{op:'cohort',g:0,batch:'g',fee:1,members:['a'],name:'New'}))
+ assert.throws(()=>act(db,'F',{op:'dropResource',g:0,item:'r'}))
+})

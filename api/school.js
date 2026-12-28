@@ -12,7 +12,7 @@ import {initAdmissions,catalog,localAdmissions,requestData,teamAdmissions} from 
 import {community,changeCommunity,directory} from './_community.js'
 import {promisify} from "node:util"
 import {createCipheriv,createDecipheriv,scrypt,randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto'
-import {guardianView,audience,nextDeadline,finishDue,inbox,markSeen,dismissNotice,act,view,empty,allowed,cleanName,teachingScope,linksOf,roster} from '../public/core.js'
+import {canOpenMaterial,guardianView,audience,nextDeadline,finishDue,inbox,markSeen,dismissNotice,act,view,empty,allowed,cleanName,teachingScope,linksOf,roster} from '../public/core.js'
 const derive=promisify(scrypt)
 import {telegramAPI,flushTelegram} from './_telegram.js'
 import {validPdf} from './_pdf.js'
@@ -378,7 +378,7 @@ export default async function handler(req,res){
  }
  if(b.op==='readMaterial'){
   const item=db.resources?.find(x=>x.id===b.item)
-  if(!item?.file||!Number.isInteger(b.index)||!item.file.parts[b.index]||!(student?student.g===item.g:(manager||u==='A')&&scope.grade(item)))return send({error:'المادة غير متاحة'},403)
+  if(!item?.file||!Number.isInteger(b.index)||!item.file.parts[b.index]||!canOpenMaterial(db,u,item))return send({error:'المادة غير متاحة'},403)
   const id=item.file.parts[b.index]
   const data=local?local.prepare('select data from files where id=?').get(id)?.data:await rpc('file_read',{file_id:id})
   return data?send({data}):send({error:'تعذر تحميل المادة'},404)
