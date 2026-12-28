@@ -541,7 +541,7 @@ export default async function handler(req,res){
  const watcher=manager||u==='A'&&allowed(db,'monitor')
  const person=student||(watcher&&db.students.find(s=>s.id===b.id))
  const e=db.exams.find(x=>x.id===b.exam),attempt=person?.work?.[b.exam]
- if(!student&&!scope.resource(e))return send({error:'غير متاح'},403)
+ if(!student&&(!scope.resource(e)||u!=='T'&&((e.owner||'F')!==scope.owner||e.access?.staff&&!e.access.staff.some(a=>a.id===(u==='A'?'A:'+db.operator?.id:'F:'+scope.owner)&&a.edit))))return send({error:'غير متاح'},403)
  if(!person||person.disabled||!audience(e,person))return send({error:'غير متاح'},403)
  const channel=e.id+person.id,now=Date.now()
  const viewers={T:'Moustafa Fathalla',F:'Fathalla Omar',A:'المساعد'}
@@ -609,6 +609,7 @@ export default async function handler(req,res){
  if(!student&&!scope.resource(task))return send({error:'غير متاح'},403)
  if(!task||u==='A'&&!allowed(db,'grade'))return send({error:'غير متاح'},403)
  if(b.id){
+ if(!student&&u!=='T'&&task.access?.staff&&!task.access.staff.some(a=>a.id===(u==='A'?'A:'+db.operator?.id:'F:'+scope.owner)&&(a.edit||a.marks)))return send({error:'غير متاح'},403)
  const owner=db.students.find(s=>s.id===b.id&&s.g===task.g)
  if(!owner||student&&owner.id!==student.id)return send({error:'غير متاح'},403)
  lesson={g:task.g,pdf:owner.submissions?.[task.id]?.pdf}

@@ -65,7 +65,7 @@ import {studio,attachVoice} from './features/study/studio.js'
 function modal(title,html){dlg.innerHTML='<div class="row"><h2>'+esc(title)+'</h2>'+btn('إغلاق','dismiss')+'</div>'+html+'<p class="error" role="alert"></p>';const f=dlg.querySelector('form:is(#lesson,#task,#exam,#slot)')
  if(f&&['lesson','task','exam'].includes(f.id))studio(f,previewAudio)
  if(f&&batchId)f.insertAdjacentHTML('afterbegin',tag('للمجموعة · '+batchNow().name))
- if(f&&db.isAdmin&&!batchId&&!f.querySelector("[name=owner]"))f.insertAdjacentHTML('afterbegin',ownerSelect());privateFields(dlg);dlg.showModal()}
+ if(f&&db.isAdmin&&!batchId&&!f.querySelector("[name=owner]"))f.insertAdjacentHTML('afterbegin',ownerSelect());if(f&&db.isAdmin&&!demo)f.insertAdjacentHTML('afterbegin',accessForm(f.id));privateFields(dlg);dlg.showModal()}
 let trialRole=''
 function clearTrial(){
  demo=null;user=null;manualTerm=0
@@ -310,8 +310,29 @@ function history(s){
  }).sort((a,b)=>b.date.localeCompare(a.date))
  return list(rows,x=>row(x.date+' · '+esc(x.label),tag(x.v)))
 }
-function status(e,s){let a=s.work[e.id];return !a&&e.opens>Date.now()+clockSkew?'لم يفتح بعد':!a&&e.lastEntry&&e.lastEntry<=Date.now()+clockSkew?'انتهى الدخول':a?.end?a.pending?'بانتظار التصحيح':a.score+' / '+e.q.length:a?Date.now()>a.start+60000*e.minutes?'انتهى الوقت':'بدأ الحل':'لم يبدأ'}
-function examList(arr){return list(arr,e=>{let p=pupils()[0],t=staff(),a=p?.work[e.id];return row('<b>'+esc(e.groupTitle?e.groupTitle+' · '+e.title:e.title)+'</b><br><small>'+esc(e.subject||'اللغة العربية')+examTopics(e)+(e.opens?' · يفتح '+date(e.opens):'')+(e.lastEntry?' · آخر دخول '+date(e.lastEntry):'')+' · '+e.minutes+' دقيقة · '+(e.count??e.q.length)+' سؤال · '+(e.closed?'مغلق':'مفتوح')+'</small>',t?btn('المتابعة','monitor',e.id)+(can('grade')?btn(e.closed?'فتح':'إغلاق','close',e.id):''):tag(status(e,p))+(a?.end?btn('مراجعة','review',e.id):e.closed?'':primary(a?'متابعة':'ابدأ','start',e.id)))})}
+function status(e,s){let a=s.work[e.id];return !a&&e.opens>Date.now()+clockSkew?'لم يفتح بعد':!a&&e.lastEntry&&e.lastEntry<=Date.now()+clockSkew?'انتهى الدخول':a?.end?a.withheld?'لم تُنشر الدرجة':a.pending?'بانتظار التصحيح':a.score+' / '+e.q.length:a?Date.now()>a.start+60000*e.minutes?'انتهى الوقت':'بدأ الحل':'لم يبدأ'}
+function shareButton(type,x){
+ const key=type+':'+x.id
+ return (db.isAdmin?btn(x.access?'مشاركة · مخصّصة':'مشاركة','shareOpen',key):'')+
+ (['lesson','exam'].includes(type)&&(db.faculty||db.assistant&&can(type==='exam'?'grade':type))&&!x.readOnly&&x.accessibleEdit?btn('تعديل','reviseOpen',key):'')
+}
+function accessForm(type,x={}){
+ const group=x.batch?db.groups.find(c=>c.id===x.batch):x.id?null:batchNow()
+ const people=db.students.filter(p=>p.g===(x.g??g)&&(!group||group.members.includes(p.id))&&(!x.target||p.id===x.target))
+ const field=(k,label,ids)=>'<div class="shareSet"><strong>'+label+'</strong><select aria-label="'+label+'" data-list="'+k+'"><option value="all">النطاق المعتاد</option><option value="some" '+(ids?'selected':'')+'>أشخاص محددون فقط</option></select><div class="sharePeople" '+(ids?'':'hidden')+'>'+people.map(p=>'<label><input type="checkbox" data-person="'+k+'" value="'+esc(p.id)+'" '+(ids?.includes(p.id)?'checked':'')+'> '+esc(p.name)+'</label>').join('')+'</div></div>'
+ const staffList=x.access?.staff
+ const team=[...db.teachers.filter(t=>t.active&&t.levels.includes(x.g??g)).map(t=>['F:'+t.id,'معلم · '+t.name]),...db.members.filter(a=>!a.disabled&&a.links.some(l=>l.levels.includes(x.g??g)&&(!x.owner||x.owner===l.lead))).map(a=>['A:'+a.id,'مساعد · '+a.username])]
+ return '<details class="shareOptions" '+(x.id?'open':'')+'><summary>مشاركة · تحديد من يرى المحتوى</summary><small>النطاق المعتاد هو الصف أو المجموعة وفريق المعلم. اختيار أشخاص دون تحديد أسماء يخفي القسم عنهم جميعًا. الأدمن يحتفظ بصلاحياته.</small>'+field('students','الطلاب',x.access?x.recipients:null)+(type==='exam'?field('results','إظهار النتيجة للطالب وولي أمره',x.access?.results):'')+'<div class="shareSet"><strong>فريق التدريس</strong><select aria-label="فريق التدريس" data-list="staff"><option value="all">الفريق المعتاد</option><option value="some" '+(staffList?'selected':'')+'>تحديد الأشخاص</option></select><div class="sharePeople" '+(staffList?'':'hidden')+'>'+team.map(([key,label])=>{
+ const member=staffList?.find(a=>a.id===key)
+ return '<label>'+esc(label)+'<select data-team="'+esc(key)+'"><option value="">غير مشارك</option><option value="read" '+(member&&!member.edit&&!member.marks?'selected':'')+'>عرض فقط</option>'+(['exam','task'].includes(type)?'<option value="marks" '+(member?.marks&&!member.edit?'selected':'')+'>عرض مع الدرجات والتسليمات</option>':'')+'<option value="edit" '+(member?.edit?'selected':'')+'>عرض وتعديل في حدود الدور</option></select></label>'
+ }).join('')+'</div></div></details>'
+}
+function accessValue(f){
+ const pick=k=>f.querySelector('[data-list="'+k+'"]')?.value==='some'?[...f.querySelectorAll('[data-person="'+k+'"]:checked')].map(e=>e.value):null
+ return {students:pick('students'),results:pick('results'),staff:pick('staff')?[...f.querySelectorAll('[data-team]')].filter(e=>e.value).map(e=>({id:e.dataset.team,edit:e.value==='edit',marks:e.value==='marks'})):null}
+}
+dlg.addEventListener('change',e=>{if(e.target.matches('[data-list]'))e.target.nextElementSibling.hidden=e.target.value!=='some'})
+function examList(arr){return list(arr,e=>{let p=pupils()[0],t=staff(),a=p?.work[e.id];return row('<b>'+esc(e.groupTitle?e.groupTitle+' · '+e.title:e.title)+'</b><br><small>'+esc(e.subject||'اللغة العربية')+examTopics(e)+(e.opens?' · يفتح '+date(e.opens):'')+(e.lastEntry?' · آخر دخول '+date(e.lastEntry):'')+' · '+e.minutes+' دقيقة · '+(e.count??e.q.length)+' سؤال · '+(e.closed?'مغلق':'مفتوح')+'</small>',t?shareButton('exam',e)+(e.hideMarks?'':btn('المتابعة','monitor',e.id))+(can('grade')&&!e.readOnly?btn(e.closed?'فتح':'إغلاق','close',e.id):''):tag(status(e,p))+(a?.end?(a.withheld?'':btn('مراجعة','review',e.id)):e.closed?'':primary(a?'متابعة':'ابدأ','start',e.id)))})}
 
 function showProfile(id){
  profile=id;let s=student(id);if(db.assistant){modal(s.name,(can('note')?'<form id="note"><textarea required name="note">'+esc(s.note)+'</textarea>'+submit('حفظ الملاحظة')+'</form>':'')+(can('grade')?examList(exams()):'')+history(s));return}
@@ -325,7 +346,7 @@ function monitor(id){
 }
 function review(id){
  exam=id;let e=test(id),s=staff()?student(profile):pupils()[0],a=s.work[id]
- modal(e.title,'<form id="gradeForm">'+(a.auto?tag('تسليم تلقائي'):'')+tag(date(a.end))+esc(s.name)+' · '+tag(status(e,s))+e.q.map((q,i)=>'<fieldset><legend>'+esc(q.text)+'</legend>'+esc(q.options.length?q.options[a.answers[i]]:a.answers[i])+(staff()?q.options.length?'<p>الصواب · '+esc(q.options[q.key])+'</p>':essayGuide(lessons().find(l=>l.id===e.lesson),q.text,a.answers[i])+'<label><input type="checkbox" name="correct" value="'+i+'" '+(a.correct?.includes(i)?'checked':'')+'>إجابة صحيحة</label>':'')+'</fieldset>').join('')+(staff()?'<label>تعليق للطالب<textarea name="feedback" maxlength="800">'+esc(a.feedback)+'</textarea></label>'+submit('اعتماد التصحيح'):'<p>'+esc(a.feedback)+'</p>')+'</form>')
+ modal(e.title,'<form id="gradeForm">'+(a.auto?tag('تسليم تلقائي'):'')+tag(date(a.end))+esc(s.name)+' · '+tag(status(e,s))+e.q.map((q,i)=>'<fieldset><legend>'+esc(q.text)+'</legend>'+esc(q.options.length?q.options[a.answers[i]]:a.answers[i])+(staff()?q.options.length?'<p>الصواب · '+esc(q.options[q.key])+'</p>':essayGuide(lessons().find(l=>l.id===e.lesson),q.text,a.answers[i])+'<label><input type="checkbox" name="correct" value="'+i+'" '+(a.correct?.includes(i)?'checked':'')+'>إجابة صحيحة</label>':'')+'</fieldset>').join('')+(staff()&&!e.readOnly?'<label>تعليق للطالب<textarea name="feedback" maxlength="800">'+esc(a.feedback)+'</textarea></label>'+submit('اعتماد التصحيح'):'<p>'+esc(a.feedback)+'</p>')+'</form>')
 }
 async function confirmExpiry(form,id){
  await saving
@@ -482,6 +503,14 @@ document.onclick=async ev=>{
  let b=ev.target.closest('[data-op]');if(!b)return
  let {op,id}=b.dataset;b.disabled=true
  try{switch(op){
+ case 'shareOpen':case 'reviseOpen':{
+  const [type,key]=id.split(':')
+  const item=db[type+'s'].find(x=>x.id===key)
+  if(!item)break
+  const share=op==='shareOpen'
+  modal(item.title,'<form id="'+(share?'shareItem':'reviseItem')+'"><input type="hidden" name="type" value="'+type+'"><input type="hidden" name="item" value="'+key+'"><input type="hidden" name="g" value="'+item.g+'">'+(share?accessForm(type,item):'<label>العنوان<input required name="title" value="'+esc(item.title)+'"></label>'+(type==='lesson'?'<label>النص<textarea required name="text">'+esc(item.text)+'</textarea></label>':''))+'<button class="primary">حفظ</button></form>')
+  break
+ }
  case 'askBayan':{
   const session=db
   const {helpChat}=await import('./features/help/chat.js')
@@ -765,6 +794,8 @@ document.onsubmit=async ev=>{
  }
  if(op==='login'&&button){button.textContent='جارٍ تسجيل الدخول…';if($('#loginError'))$('#loginError').textContent=''}
  try{
+ if(f.querySelector('.shareOptions'))b.access=accessValue(f)
+ if(['shareItem','reviseItem'].includes(op)){await update({...b,g:+b.g,op});notify('تم الحفظ');return}
  if(['mfaSetup','mfaOff','revokeAdmin','mfaConfirm'].includes(op)){await configureAdmin(op,b);return}
  if(op==='requestSeat'){await sendBooking(b,modal);return}
  if(op==='admissionLink'){
@@ -851,7 +882,7 @@ async function boot(){
 
 let weekOffset=0,allGroups=true
 function weekStart(offset){let today=Date.parse(day());return today+(offset*7-(new Date(today).getUTCDay()+1)%7)*86400000}
-function slotText(x){return '<b>'+esc(x.title)+'</b><br>'+esc(x.subject||'اللغة العربية')+' · '+grades[x.g]+' · '+(x.target?esc(student(x.target)?.name):esc(x.groupTitle||'الصف كله'))+'<br><time>'+x.when.slice(11)+'</time> · '+x.duration+' دقيقة<br>'+esc(x.place)}
+function slotText(x){return shareButton('slot',x)+'<b>'+esc(x.title)+'</b><br>'+esc(x.subject||'اللغة العربية')+' · '+grades[x.g]+' · '+(x.target?esc(student(x.target)?.name):esc(x.groupTitle||'الصف كله'))+'<br><time>'+x.when.slice(11)+'</time> · '+x.duration+' دقيقة<br>'+esc(x.place)}
 function calendar(){
  let start=weekStart(weekOffset),slots=db.slots.filter(x=>batchId?scoped(x):allGroups||x.g===g).sort((a,b)=>a.when.localeCompare(b.when))
  let days=Array.from({length:7},(_,i)=>new Date(start+i*86400000).toISOString().slice(0,10))
@@ -925,7 +956,7 @@ function studentHome(p){
  return '<div class="hero vista">'+river+'<div><p>ملفي الدراسي</p><h1>'+esc(p.name)+'</h1><p>'+grades[g]+' · منصة بيان</p>'+btn('جدولي','nav',8)+btn('ملخص المذاكرة','summary')+'</div></div><div class="cols"><div>'+card('درجاتي وتعليقات المعلم',examList(results))+card('امتحانات متاحة',examList(exams().filter(e=>!e.closed&&!p.work[e.id]?.end)))+'</div><div>'+card('المواعيد القادمة',list(slots.slice(0,4),s=>row(slotText(s),tag(s.when.slice(0,10)))))+card('محتوى صفي',btn('الدروس','nav',4)+btn('المراجعات','nav',7))+'</div></div>'
 }
 function library(reviewMode){
- return (can('lesson')?card(grades[g],primary(reviewMode?'＋ نشر مراجعة':'＋ نشر درس','lesson')+btn('استوديو نُطق','voiceDesk')):'')+list(lessons().filter(l=>!!l.review===reviewMode),l=>card(esc(l.groupTitle?l.groupTitle+' · '+l.title:l.title),tag(l.subject||'اللغة العربية')+' <small>'+date(l.at)+'</small><p class="paper">'+esc(l.text)+'</p><div class="actions">'+(canStudy()?btn('ملخص الدرس','extract',l.id):'')+(!staff()&&canStudy()&&/[ء-غف-ي]/u.test(l.text)?btn('تدريب القراءة','practice',l.id):'')+(l.audio?primary('استمع للدرس','listen',l.id):'')+(!l.pdf&&l.text&&canStudy()?btn('المعلّم الصوتي','tutor',l.id):'')+(l.pdf?primary('تنزيل PDF','pdf',l.id)+(canStudy()?btn(can('grade')?'توليد امتحان من PDF':'المعلّم الصوتي وبطاقات المراجعة','tutor',l.id):''):'')+(l.url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(l.url)+'">المادة الخارجية</a>':'')+(can('grade')?btn('＋ امتحان مرتبط','exam',l.id)+(l.pdf?btn('اقتراح أسئلة من PDF','pdfQuestions',l.id):''):'')+'</div>'+examList(exams().filter(e=>e.lesson===l.id||e.coverage?.includes(l.id)))))
+ return (can('lesson')?card(grades[g],primary(reviewMode?'＋ نشر مراجعة':'＋ نشر درس','lesson')+btn('استوديو نُطق','voiceDesk')):'')+list(lessons().filter(l=>!!l.review===reviewMode),l=>card(esc(l.groupTitle?l.groupTitle+' · '+l.title:l.title),tag(l.subject||'اللغة العربية')+' <small>'+date(l.at)+'</small><p class="paper">'+esc(l.text)+'</p><div class="actions">'+shareButton('lesson',l)+(canStudy()?btn('ملخص الدرس','extract',l.id):'')+(!staff()&&canStudy()&&/[ء-غف-ي]/u.test(l.text)?btn('تدريب القراءة','practice',l.id):'')+(l.audio?primary('استمع للدرس','listen',l.id):'')+(!l.pdf&&l.text&&canStudy()?btn('المعلّم الصوتي','tutor',l.id):'')+(l.pdf?primary('تنزيل PDF','pdf',l.id)+(canStudy()?btn(can('grade')?'توليد امتحان من PDF':'المعلّم الصوتي وبطاقات المراجعة','tutor',l.id):''):'')+(l.url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(l.url)+'">المادة الخارجية</a>':'')+(can('grade')?btn('＋ امتحان مرتبط','exam',l.id)+(l.pdf?btn('اقتراح أسئلة من PDF','pdfQuestions',l.id):''):'')+'</div>'+examList(exams().filter(e=>e.lesson===l.id||e.coverage?.includes(l.id)))))
 }
 function overview(){
  let dueMonth=day().slice(0,7)
@@ -940,7 +971,7 @@ function settings(){return card('بيانات حسابي',row('اسم الدخو
 function taskList(){
  return (staff()?card('واجبات '+grades[g],primary('＋ واجب جديد','task')):'')+list(db.tasks.filter(scoped),x=>{
  let sub=pupils()[0]?.submissions?.[x.id]
- return card(esc(x.groupTitle?x.groupTitle+' · '+x.title:x.title),tag(x.subject||'اللغة العربية')+' <small>آخر موعد · '+date(x.deadline)+'</small><p class="paper">'+esc(x.text)+'</p>'+(x.audio?btn('استمع للواجب','listenTask',x.id):'')+(x.pdf?btn('تنزيل الواجب','paper',x.id):'')+(staff()?btn('متابعة التسليم والتصحيح','papers',x.id):sub?tag(sub.score===undefined?'تم التسليم':sub.score+' / 100')+btn('ملفي','paper',x.id+':'+pupils()[0].id)+'<p>'+esc(sub.comment)+'</p>':Date.now()<x.deadline?primary('رفع الحل','upload',x.id):tag('انتهى الموعد')))
+ return card(esc(x.groupTitle?x.groupTitle+' · '+x.title:x.title),shareButton('task',x)+tag(x.subject||'اللغة العربية')+' <small>آخر موعد · '+date(x.deadline)+'</small><p class="paper">'+esc(x.text)+'</p>'+(x.audio?btn('استمع للواجب','listenTask',x.id):'')+(x.pdf?btn('تنزيل الواجب','paper',x.id):'')+(staff()?btn('متابعة التسليم والتصحيح','papers',x.id):sub?tag(sub.score===undefined?'تم التسليم':sub.score+' / 100')+btn('ملفي','paper',x.id+':'+pupils()[0].id)+'<p>'+esc(sub.comment)+'</p>':Date.now()<x.deadline?primary('رفع الحل','upload',x.id):tag('انتهى الموعد')))
  })
 }
 function papers(id){

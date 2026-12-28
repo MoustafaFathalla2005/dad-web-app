@@ -130,3 +130,9 @@ dialog audio{width:100%;margin-block:10px}
 .bayanChat{max-height:52vh;overflow:auto}
 .bayanChat button,.studyOutput button{margin:.3rem}
 .studyOutput [hidden]{display:none}
+
+.shareOptions{padding:12px;border:1px solid #659e9855;border-radius:16px;margin-block:12px}
+.shareOptions summary{font-weight:bold;cursor:pointer}
+.shareOptions .shareSet{min-width:0;border:1px solid #659e9855;border-radius:12px;margin:12px 0}
+.sharePeople:not([hidden]){display:grid;gap:8px;max-height:240px;overflow:auto;padding:8px}
+.sharePeople input[type=checkbox]{width:auto}

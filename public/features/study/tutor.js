@@ -1,3 +1,4 @@
+import {sources} from './sources.js'
 import {notebook} from './notebook.js'
 import {attachConversation,multipleChoice} from './conversation.js'
 import {studyIndex} from './search.js'
@@ -57,6 +58,7 @@ export function tutor(modal,lesson,parsed,openDraft){
  filter+'<div id="studyCards">'+(questions.length?questions.map((x,i)=>openDraft?'<label class="ticket"><input type="checkbox" data-draft="'+i+'">'+x.level+' · '+esc(x.prompt)+'<br>'+source(x)+'</label>':'<details><summary>'+x.level+' · '+esc(x.prompt)+'</summary><p>'+source(x)+'</p></details>').join(''):'<p>النص غير كافٍ. جرّب ملفًا بنص أوضح.</p>')+'</div>'+
  (openDraft&&questions.length?'<button type="button" id="openDraft" disabled>مراجعة الامتحان</button>':''))
  attachConversation(rows,source)
+ if(rows.length)sources(document.querySelector(".voiceCoach"),lesson.title,rows,passages)
  if(rows.length)notebook(document.querySelector(".voiceCoach"),lesson.title,rows,choices)
  const chooser=document.querySelector('#choiceDraft')
  if(chooser)chooser.onchange=()=>{

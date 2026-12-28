@@ -71,7 +71,7 @@ with tempfile.TemporaryDirectory() as td:
    p.click('.coachAsk')
    p.wait_for_selector('.coachReply:has-text("أحسنت")')
    p.click('#askReset')
-   p.click('.studyNotebook summary')
+   p.click('.studyNotebook:has(.studyOutput) summary')
    p.click('.studyNotebook button:text-is("جدول")')
    assert p.locator('.studyOutput tr').count()>=2
    p.click('.studyNotebook button:text-is("خريطة")')

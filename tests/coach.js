@@ -64,3 +64,11 @@ test('Notebook retains provenance for repeated text',()=>{
  const result=highlights([...rows,...rows.map(r=>({...r,page:7}))],'الفاعل')
  assert.deepEqual(result.map(x=>x.page),[2,3])
 })
+
+import {research} from '../public/features/study/sources.js'
+test('Research interleaves sources and preserves page references',()=>{
+ const ask=research(['كتاب','ملخص'].map((name,i)=>({name,rows:[{text:'مساحة المستطيل',title:'',page:i+1}]})))
+ assert.deepEqual(ask('مساحة المستطيل').map(x=>[x.source,x.page]),[['كتاب',1],['ملخص',2]])
+ assert.deepEqual(ask('المزيد'),[])
+ assert.deepEqual(ask('الاستعارة'),[])
+})

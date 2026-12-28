@@ -1,3 +1,4 @@
+import {narrate} from './narrate.js'
 import {studyIndex} from './search.js'
 import {speakButton} from './reading.js'
 import {esc} from '../../shared/html.js'
@@ -16,6 +17,7 @@ function paint(canvas,x,i,total,title,progress){
  c.fillStyle='#103d39';c.fillRect(0,0,960,540)
  c.direction='rtl';c.textAlign='right';c.font='bold 30px sans-serif';c.fillStyle='#ffd989'
  c.fillText(title.slice(0,50),895,73,820)
+ c.save();c.translate(0,26*(1-Math.min(1,progress*6))**2);c.globalAlpha=.35+.65*Math.min(1,progress*7)
  c.fillStyle='#fff';c.font='bold 34px sans-serif'
  const lines=['']
  for(const word of x.text.split(' ')){
@@ -23,7 +25,7 @@ function paint(canvas,x,i,total,title,progress){
   lines[lines.length-1]+=' '+word
  }
  for(const [j,line] of lines.slice(0,6).entries())c.fillText(line+(j===5&&lines.length>6?'…':''),895,148+j*53,820)
- c.font='26px sans-serif';c.fillStyle='#9adfc8'
+ c.restore();c.font='26px sans-serif';c.fillStyle='#9adfc8'
  c.fillText('بيان   ·   ص '+x.page+'   ·   '+(i+1)+' من '+total,895,490)
  c.fillRect(960*(1-progress),528,960*progress,12)
 }
@@ -75,27 +77,54 @@ export function notebook(anchor,title,rows,questions){
    button('السابق',()=>{i=Math.max(0,i-1);draw()},controls)
    button('التالي',()=>{i=Math.min(ideas.length-1,i+1);draw()},controls)
    const status=node('small','فيديو نصّي صامت · ٦ ثوانٍ لكل فكرة. اترك النافذة مفتوحة أثناء التجهيز.')
-   const release=()=>stream?.getTracks().forEach(t=>t.stop())
-   dispose=()=>{closed=true;cancelAnimationFrame(frame);if(rec?.state==='recording')rec.stop();release()}
+   const cancel=new AbortController()
+   let ctx
+   const release=()=>{stream?.getTracks().forEach(t=>t.stop());if(ctx&&ctx.state!=='closed')ctx.close().catch(()=>{})}
+   dispose=()=>{closed=true;cancel.abort();cancelAnimationFrame(frame);if(rec?.state==='recording')rec.stop();release()}
    if(!canvas.captureStream||!window.MediaRecorder?.isTypeSupported('video/webm'))return void(status.textContent='العرض متاح. تصدير الفيديو يحتاج متصفحًا يدعم WebM.')
-   button('تصدير فيديو',()=>{
+   button('تصدير فيديو',()=>exportVideo(false),controls)
+   button('فيديو بصوت عربي',()=>exportVideo(true),controls)
+   async function exportVideo(voice){
     const chunks=[]
     try{
-     stream=canvas.captureStream(12);rec=new MediaRecorder(stream,{mimeType:'video/webm'})
+     controls.hidden=true
+     let clips=[],dest
+     if(voice){
+      ctx=new AudioContext();await ctx.resume()
+      clips=await narrate(ctx,ideas,status,cancel.signal)
+      if(closed)return
+      dest=ctx.createMediaStreamDestination()
+     }
+     stream=canvas.captureStream(12)
+     if(dest)stream.addTrack(dest.stream.getAudioTracks()[0])
+     rec=new MediaRecorder(stream,{mimeType:'video/webm'})
      rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
      rec.onstop=()=>{
       release();if(closed)return
       controls.hidden=false;draw()
       if(!chunks.length){status.textContent='تعذر حفظ الفيديو';return}
-      const a=node('a','تحميل الفيديو الصامت');a.download='Bayan.webm';a.href=URL.createObjectURL(new Blob(chunks,{type:'video/webm'}))
+      const a=node('a',voice?'تحميل الفيديو بالصوت':'تحميل الفيديو الصامت');a.download='Bayan.webm';a.href=URL.createObjectURL(new Blob(chunks,{type:'video/webm'}))
       const prev=dispose;dispose=()=>{URL.revokeObjectURL(a.href);prev()}
-      controls.lastChild.disabled=true;status.textContent='تم التجهيز'
+      status.textContent='تم التجهيز'
      }
-     rec.start();controls.hidden=true
-     const start=performance.now()
+     status.textContent='جارٍ التسجيل. اترك النافذة ظاهرة.'
+     rec.start()
+     const now=()=>voice?ctx.currentTime:performance.now()/1000
+     const start=now()
+     let duration=0
+     const ends=ideas.map((_,j)=>{
+      if(voice){
+       const src=ctx.createBufferSource();src.buffer=clips[j];src.connect(dest);src.start(start+duration+.35)
+      }
+      duration+=voice?clips[j].duration+1:6
+      return duration
+     })
      function tick(){
       if(closed||rec.state!=='recording')return
-      const pos=(performance.now()-start)/6000
+      const elapsed=now()-start
+      const j=ends.findIndex(end=>elapsed<end)
+      const begin=ends[j-1]||0
+      const pos=j<0?ideas.length:j+(elapsed-begin)/(ends[j]-begin)
       if(pos>=ideas.length){rec.stop();return}
       i=Math.floor(pos);caption.textContent=ideas[i].text
       paint(canvas,ideas[i],i,ideas.length,title,pos-i)
@@ -103,7 +132,7 @@ export function notebook(anchor,title,rows,questions){
      }
      tick()
     }catch{release();controls.hidden=false;status.textContent='تعذر التجهيز على هذا الجهاز.'}
-   },controls)
+   }
   }else{
    out.innerHTML=ideas.map(x=>'<p><small>ص '+esc(String(x.page))+'</small> '+esc(x.text)+'</p>').join('')
    stop=speakButton(out,()=>ideas.map(x=>x.text).join('. ').slice(0,400),undefined,'استمع لأول ٤٠٠ حرف')
