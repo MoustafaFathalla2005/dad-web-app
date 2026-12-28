@@ -74,3 +74,22 @@ test('Library, bank and group scopes do not grant management rights',()=>{
  assert.throws(()=>act(db,'F',{op:'cohort',g:0,batch:'g',fee:1,members:['a'],name:'New'}))
  assert.throws(()=>act(db,'F',{op:'dropResource',g:0,item:'r'}))
 })
+
+test('Admin grants and revokes independently for the teacher and assistant',()=>{
+ const db={...empty(),facultyHash:'seed',assistants:[{id:'a',links:[{lead:'F',levels:[0],limit:[0],cap:[],permissions:[]}]}],operator:{id:'a',lead:'F',levels:[0],permissions:['pay']},students:[{id:'s',g:0,name:'N',fee:50,fees:{},username:'user',work:{}}]}
+ const set=(target,n)=>({op:'officePolicy',target,rights:{fees:n,accounts:n,settings:n}})
+ for(const [role,key] of [['F','F:F'],['A','A:a:F']]){
+  for(const u of ['A','F','s'])assert.throws(()=>act(db,u,set(key,2)))
+  const edit={op:'edit',id:'s',g:0,name:'Edited',username:'user'}
+  const pay={op:'installment',id:'s',g:0,month:'2026-12',amount:1,ref:'test'+role}
+  act(db,'T',set(key,1))
+  assert.equal(view(db,role).students[0].fee,50)
+  assert.equal(view(db,role).students[0].username,'user')
+  assert.throws(()=>act(db,role,edit));assert.throws(()=>act(db,role,pay))
+  act(db,'T',set(key,2));act(db,role,edit);act(db,role,pay)
+  act(db,'T',set(key,0))
+  assert.equal(view(db,role).students[0].fee,undefined)
+  assert.equal(view(db,role).students[0].username,undefined)
+  assert.throws(()=>act(db,role,edit))
+ }
+})

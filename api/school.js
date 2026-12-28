@@ -12,7 +12,7 @@ import {initAdmissions,catalog,localAdmissions,requestData,teamAdmissions} from 
 import {community,changeCommunity,directory} from './_community.js'
 import {promisify} from "node:util"
 import {createCipheriv,createDecipheriv,scrypt,randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto'
-import {canOpenMaterial,guardianView,audience,nextDeadline,finishDue,inbox,markSeen,dismissNotice,act,view,empty,allowed,cleanName,teachingScope,linksOf,roster} from '../public/core.js'
+import {office,canOpenMaterial,guardianView,audience,nextDeadline,finishDue,inbox,markSeen,dismissNotice,act,view,empty,allowed,cleanName,teachingScope,linksOf,roster} from '../public/core.js'
 const derive=promisify(scrypt)
 import {telegramAPI,flushTelegram} from './_telegram.js'
 import {validPdf} from './_pdf.js'
@@ -523,6 +523,15 @@ export default async function handler(req,res){
   const respond=(data,status)=>send(u==='T'&&data.requests?{...data,requests:data.requests.map(x=>({...x,progress:milestones(db,x)}))}:data,status)
   return await teamAdmissions(b,u,scope,storeAdmissions,respond)
  }
+ if(b.op==='officeSettings'){
+  if(office(db,u)?.settings!==2)return send({error:'تعديل الإعدادات غير متاح'},403)
+  const current=directory(db.contacts)
+  if(typeof b.headline!=='string'||!b.headline.trim()||b.headline.length>100)return send({error:'راجع العنوان'},400)
+  db.contacts={...current,headline:b.headline.trim()}
+  db.events.unshift({seq:db.sequence=(db.sequence||0)+1,role:u,kind:'officeSettings',actor:u==='A'?db.operator.username:scope.lead.name,label:'تعديل عنوان المنصة',at:Date.now()})
+  if(!await write(row.v,JSON.stringify(db)))continue
+  return send({...view(db,u),...community(db,u)})
+ }
  if(['contacts','complaint','resolve'].includes(b.op)){
   try{changeCommunity(db,u,b)}catch(e){return send({error:e.message},400)}
   if(!await write(row.v,JSON.stringify(db)))continue
@@ -638,7 +647,7 @@ export default async function handler(req,res){
  }
  const custom=typeof b.custom==='string'?b.custom.trim():''
  if(b.custom){
- if(!(u==='F'&&(b.op==='account'||b.op==='code'&&scope.lead.accounts))&&(u!=='T'||!(['account','code'].includes(b.op)||['instructor','assistant','guardian'].includes(b.op)&&b.member!==undefined&&b.rotate&&!b.disable)))return send({error:'تعيين كلمة المرور غير متاح لهذا الحساب'},403)
+ if(!(u==='F'&&(b.op==='account'||b.op==='code'&&(office(db,u)?office(db,u).accounts===2:scope.lead.accounts)))&&(u!=='T'||!(['account','code'].includes(b.op)||['instructor','assistant','guardian'].includes(b.op)&&b.member!==undefined&&b.rotate&&!b.disable)))return send({error:'تعيين كلمة المرور غير متاح لهذا الحساب'},403)
  if(custom.length<12||custom.length>128)return send({error:'اختر كلمة مرور من ١٢ إلى ١٢٨ حرفًا'},400)
  }
  const issue=async()=>{
@@ -661,7 +670,7 @@ export default async function handler(req,res){
  cookie('',0);return send({login:true})
  }
  if((b.op==='guardian'&&manager||b.op==='instructor'&&u==='T')&&b.rotate&&!b.disable){b.hashServer=await issue()}
- if(b.op==='account'&&manager){b.hashServer=await issue()}
+ if(b.op==='account'&&(manager||office(db,u)?.accounts===2)){b.hashServer=await issue()}
  if(b.op==='assistant'&&manager&&(b.rotate||b.disable)){
  if(b.member===undefined)db.assistantRevoked=Date.now()+28800000
  if(!b.disable){b.hashServer=await issue()}

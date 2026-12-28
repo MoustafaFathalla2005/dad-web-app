@@ -72,3 +72,12 @@ test('Research interleaves sources and preserves page references',()=>{
  assert.deepEqual(ask('المزيد'),[])
  assert.deepEqual(ask('الاستعارة'),[])
 })
+
+import {storyboard} from '../public/features/study/notebook.js'
+test('Narrated lesson distinguishes teacher sources, examples and pause for recall',()=>{
+ const scenes=storyboard([{text:'مساحة المستطيل تساوي الطول في العرض',page:4}],'مساحة المستطيل','احسب مساحة الحديقة','deep')
+ assert.equal(scenes[1].page,4)
+ assert.equal(scenes.find(x=>x.draw).page,null)
+ assert(scenes.some(x=>x.kind.includes('فكّر')))
+ assert(scenes.every(x=>x.text))
+})

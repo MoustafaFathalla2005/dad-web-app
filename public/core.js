@@ -75,6 +75,30 @@ function setAccess(db,item,config,exam){
  if(recipients)item.recipients=recipients
  else delete item.recipients
 }
+// Per-person policy. Missing entries preserve pre-existing role permissions.
+export function office(db,u){
+ if(!['F','A'].includes(u))return null
+ const scope=teachingScope(db,u)
+ const key=u==='F'?'F:'+scope.owner:'A:'+db.operator?.id+':'+scope.owner
+ const saved=db.office?.[key]
+ if(!saved)return null
+ if(!scope.levels.length)return {fees:0,accounts:0,settings:0}
+ return saved
+}
+function configureOffice(db,u,b){
+ check(u==='T','للأدمن فقط')
+ const valid=new Set()
+ for(const t of roster(db))valid.add('F:'+t.id)
+ for(const a of db.assistants||[])for(const link of linksOf(a))valid.add('A:'+a.id+':'+link.lead)
+ check(valid.has(b.target))
+ const next={}
+ for(const k of ['fees','accounts','settings']){
+  check([0,1,2].includes(b.rights?.[k]))
+  next[k]=b.rights[k]
+ }
+ db.office??={}
+ db.office[b.target]=next
+}
 export function act(db,user,b){
  db.slots??=[];db.tasks??=[];
  const username=(v,except)=>{let key=cleanName(v);check(/^[\p{L}\p{N}_. -]{3,48}$/u.test(key),'اسم المستخدم من ٣ إلى ٤٨ حرفًا أو رقمًا');check(![cleanName(db.admin||'Moustafa Fathalla'),'admin','assistant','fathalla omar',db.assistantName].includes(key)&&!roster(db).some(x=>x.username===key)&&!(db.guardians||[]).some(x=>x.username===key)&&!(db.assistants||[]).some(x=>x.username===key)&&!db.students.some(s=>s.id!==except&&s.username===key),'اسم المستخدم محجوز');return key}
@@ -92,11 +116,22 @@ export function act(db,user,b){
  member:['assign','assistant','instructor'].includes(b.op)?b.member:undefined,
  forHelper:['approveFamily','denyFamily'].includes(b.op)?db.familyRequests?.find(r=>r.id===b.request)?.helper:undefined,batch:noticeBatch,recipients:['lesson','task','slot','exam','cancel','close'].includes(b.op)?entry?.recipients||batch?.members:undefined,owner:batch?.owner||courseOwner,actor:user==='A'?db.operator?.username||'المساعد':user==='T'?'الأدمن':user==='F'?scope.lead.name:'الطالب',kind:b.op,at:now,label,s:s?.id,g:s?.g??g})
  }
+ const rights=office(db,user)
+ const moneyOp=['pay','installment','discount','cancelPayment'].includes(b.op)
+ const accountOp=['account','edit','add','code'].includes(b.op)
+ if(b.op==='officePolicy'){configureOffice(db,user,b);log('تحديث صلاحيات الإدارة',null);return}
+ if(rights){
+  if(moneyOp)check(rights.fees===2,'المالية للعرض فقط أو غير متاحة')
+  if(accountOp){
+   check(rights.accounts===2&&!(assistant&&b.op==='code'),'الحسابات للعرض فقط أو غير متاحة')
+   if(rights.fees!==2&&['add','account'].includes(b.op))check(b.fee===0,'تحديد الشهرية يحتاج صلاحية المالية')
+  }
+ }
  if(['F','A'].includes(user)){
  check(!['assistant','instructor','faculty','password'].includes(b.op),'للأدمن فقط')
  if(user==='F'){
- if(['edit','code'].includes(b.op))check(scope.lead.accounts,'حسابات الطلاب للأدمن')
- if(['pay','installment','discount','cancelPayment'].includes(b.op))check(scope.lead.billing,'الحسابات المالية غير متاحة')
+ if(!rights&&['edit','code'].includes(b.op))check(scope.lead.accounts,'حسابات الطلاب للأدمن')
+ if(!rights&&moneyOp)check(scope.lead.billing,'الحسابات المالية غير متاحة')
  }
  if(b.op!=='assign'){
  check(scope.levels.includes(g),'الصف غير متاح')
@@ -106,7 +141,7 @@ export function act(db,user,b){
  }
  }
  }
- if(assistant&&b.op!=='linkFamily')check(allowed(db,b.op==='reviseItem'?b.type:b.op),'ليست لديك صلاحية لهذه العملية')
+ if(assistant&&b.op!=='linkFamily'&&!(rights&&(accountOp||moneyOp)))check(allowed(db,b.op==='reviseItem'?b.type:b.op),'ليست لديك صلاحية لهذه العملية')
  check(t||p,'غير مصرح')
  if(b.op==='askPause'||b.op==='permit'){
  check(audience(e,p)&&!e.closed&&!p.work[e.id]?.end)
@@ -202,7 +237,7 @@ export function act(db,user,b){
  db.groups??=[]
  check(!db.groups.some(x=>x.id!==batch?.id&&x.g===g&&x.owner===owner&&cleanName(x.name)===cleanName(name)),'اسم المجموعة مستخدم')
  const record=batch||{id:id(),g,owner}
- if(user==='F'&&!scope.lead.billing)b.fee=batch?.fee??0
+ if(user==='F'&&!(rights?rights.fees===2:scope.lead.billing))b.fee=batch?.fee??0
  if(!batch)db.groups.push(record)
  Object.assign(record,{name,members:[...new Set(b.members)],fee:b.fee})
  log((batch?'تعديل مجموعة · ':'إنشاء مجموعة · ')+name,null)
@@ -422,11 +457,13 @@ export const permissions={monitor:'مراقبة الامتحان والبت في
 export function allowed(db,op){return (db.operator?.permissions??db.permissions)?.includes(({installment:'pay',discount:'pay',task:'grade',markTask:'grade',permit:'monitor',cancel:'slot',exam:'grade',bank:'grade',archiveQuestion:'grade',close:'grade'})[op]||op)}
 export function view(db,u){
  const teacher=u==='T'||u==='F',assistant=u==='A',staff=teacher||assistant
- const can=op=>teacher||assistant&&allowed(db,op)
+ const rights=office(db,u)
+ const can=op=>rights&&op==='pay'?!!rights.fees:teacher||assistant&&allowed(db,op)
+ const seeFees=rights?!!rights.fees:teacher?u==='T'||!!teachingScope(db,u).lead?.billing:assistant&&can('pay')
  const scope=teachingScope(db,u),admin=u==='T'
  const groups=(db.groups||[]).filter(x=>staff?scope.resource(x):x.members.includes(u)).map(x=>{
  const {members,fee,access,...meta}=x
- return {...meta,...(admin?{access}:staff?{readOnly:!editRight(x,u,db)}:{}),...(staff?{members}:{}),...(admin||u==='F'&&scope.lead.billing||assistant&&can('pay')?{fee}:{})}
+ return {...meta,...(admin?{access}:staff?{readOnly:!editRight(x,u,db)}:{}),...(staff?{members}:{}),...(seeFees?{fee}:{})}
  })
  const visibleKeys=map=>Object.fromEntries(Object.entries(map||{}).filter(([key,v])=>{
  const parts=(typeof v==='object'&&v?v.key:key).replace(/^(discount|due):/,'').split(':')
@@ -443,7 +480,7 @@ export function view(db,u){
  if(scope.owner!=='F')s.note=s.notes?.[scope.owner]||''
  delete s.notes;delete s.enrolledBy
  if(!can('note'))delete s.note
- if(!can('pay')||u==='F'&&!scope.lead.billing){delete s.fees;delete s.fee}
+ if(!seeFees){delete s.fees;delete s.fee}
  if(assistant&&!can('grade')){s.work=can('monitor')?Object.fromEntries(Object.entries(s.work).map(([k,v])=>[k,{start:v.start,end:v.end}])):{};delete s.submissions}
  if(!staff){
  delete s.days
@@ -454,20 +491,20 @@ export function view(db,u){
  }))
  s.submissions=Object.fromEntries(Object.entries(s.submissions||{}).filter(([id])=>db.tasks?.some(t=>t.id===id&&audience(t,s))))
  }
- if(assistant||u==='F'&&!scope.lead.accounts)delete s.username
+ if(rights?!rights.accounts:assistant||u==='F'&&!scope.lead.accounts)delete s.username
  if(assistant&&!can('monitor'))delete s.exceptions
  return s})
  check(staff||students.length,'انتهت الجلسة')
  let match=x=>staff?scope.resource(x):audience(x,students[0])
  const safe=x=>{if(admin)return x;const {access,recipients,...rest}=x;return staff?{...rest,recipients,accessibleEdit:!!access?.staff&&editRight(x,u,db),hideMarks:!canSeeMarks(x),readOnly:!editRight(x,u,db)}:rest}
- let events=staff?db.events.filter(x=>admin||scope.resource(x)&&(!['pay','discount','installment','cancelPayment','expense','reverseExpense'].includes(x.kind)||admin||!['expense','reverseExpense'].includes(x.kind)&&(u==='A'?can('pay'):scope.lead.billing))&&!['guardian','assistant','assign','instructor'].includes(x.kind)&&(teacher||x.kind&&allowed(db,x.kind))).slice(0,2000).map(({access,...x})=>x):[]
+ let events=staff?db.events.filter(x=>admin||x.kind!=='officePolicy'&&scope.resource(x)&&(!['pay','discount','installment','cancelPayment','expense','reverseExpense'].includes(x.kind)||admin||!['expense','reverseExpense'].includes(x.kind)&&seeFees)&&!['guardian','assistant','assign','instructor'].includes(x.kind)&&(teacher||x.kind&&allowed(db,x.kind))).slice(0,2000).map(({access,...x})=>x):[]
  const delegated=u==='F'?(db.assistants||[]).filter(x=>!x.disabled).flatMap(m=>{
  const link=linksOf(m).find(l=>l.lead===scope.owner)
  return !link?[]:[{id:m.id,name:m.username,limit:link.limit.filter(i=>scope.levels.includes(i)),levels:link.levels.filter(i=>scope.levels.includes(i)),cap:link.cap,permissions:link.permissions}]
  }):[]
  const contexts=assistant?roster(db).filter(t=>t.active&&linksOf(db.assistants?.find(m=>m.id===db.operator?.id)).some(link=>link.lead===t.id)).map(({id,name,subject})=>({id,name,subject})):[]
  return {programAccess:admin||staff&&(db.programs||[]).some(c=>teacher?c.teacher==='F:'+scope.owner:c.helpers.includes('A:'+db.operator?.id)),familyAccess:familyAccess(db,u,scope),resources:(db.resources||[]).filter(x=>canOpenMaterial(db,u,x)).map(safe),guardians:admin?(db.guardians||[]).map(({id,name,username,children,disabled})=>({id,name,username,children,disabled})):[],
- bank:can('grade')?(db.bank||[]).filter(scope.resource).map(safe):[],groups,expenses:admin?db.expenses||[]:[],inbox:inbox(db,u),contexts,context:assistant?scope.owner:undefined,billing:admin||u==='F'&&!!scope.lead.billing,accounts:admin||u==='F'&&!!scope.lead.accounts,delegated,teachers:admin?roster(db):[],levels:staff?scope.levels:[students[0].g],instructor:u==='F'?scope.lead.name:undefined,subject:staff&&!admin?scope.lead?.subject:undefined,
+ bank:can('grade')?(db.bank||[]).filter(scope.resource).map(safe):[],groups,expenses:admin?db.expenses||[]:[],inbox:inbox(db,u),contexts,context:assistant?scope.owner:undefined,office:admin?db.office||{}:rights,billing:rights?!!rights.fees:admin||u==='F'&&!!scope.lead.billing,accounts:rights?rights.accounts===2:admin||u==='F'&&!!scope.lead.accounts,delegated,teachers:admin?roster(db):[],levels:staff?scope.levels:[students[0].g],instructor:u==='F'?scope.lead.name:undefined,subject:staff&&!admin?scope.lead?.subject:undefined,
  members:admin?(db.assistants||[]).map(m=>({id:m.id,username:m.username,disabled:m.disabled,links:linksOf(m)})):[],facultyActive:admin&&!!db.facultyHash,hasMonitor:!staff&&((db.assistants||[]).some(x=>!x.disabled&&linksOf(x).some(l=>l.levels.includes(students[0]?.g)&&l.permissions.includes('monitor')))||!!db.assistantHash&&canMonitor(db)),isAdmin:u==='T',faculty:u==='F',teacher,assistant,admin:admin?db.admin||'Moustafa Fathalla':undefined,assistantName:assistant?db.operator?.username||db.assistantName||'assistant':undefined,tasks:assistant&&!can('grade')?[]:(db.tasks||[]).filter(match).map(safe),permissions:assistant?db.operator?.permissions||db.permissions||[]:[],assistantActive:admin&&!!db.assistantHash,students,events,
  slots:(db.slots||[]).filter(x=>match(x)&&(staff||!x.target||x.target===u)).map(safe),
  lessons:db.lessons.filter(match).map(safe),exams:assistant&&!can('grade')&&!can('monitor')?[]:db.exams.filter(match).map(e=>assistant&&!can('grade')?{...safe(e),q:[],count:e.q.length}:staff?safe(e):{...safe(e),...(e.closed&&students[0].work[e.id]?.end&&!students[0].work[e.id].pending?{missed:e.q.flatMap((q,i)=>q.options.length&&q.key!==students[0].work[e.id].answers?.[i]?[i]:[])}:{}),q:students[0].work[e.id]?e.q.map(({key,...q})=>q):[],count:e.q.length})}
@@ -507,7 +544,8 @@ function notices(db,u){
   if(!x.seq)continue
   const k=x.kind, student=students?.get(x.s)
   let show=false
-  if(k==='financeDue'&&u!=='T')continue
+  if(u!=='T'&&(k==='financeDue'||k==='officePolicy'))continue
+  if(['F','A'].includes(u)&&['pay','discount','installment','cancelPayment','expense','reverseExpense'].includes(k)&&office(db,u)?.fees===0)continue
   if(u==='T')show=k==='financeDue'||x.role!=='T'&&['complaint','guardian','linkFamily','approveFamily','denyFamily','account','add','edit','assign','askPause','close','lesson','task','exam'].includes(k)
   else if(u==='F'){
    show=k==='instructor'?x.member===scope.owner:
