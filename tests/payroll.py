@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory() as td:
  db=sqlite3.connect(root/'bayan.sqlite')
  db.execute('create table school(id integer primary key,v integer,body text)')
  db.execute('insert into school values(1,0,?)',(json.dumps(data),));db.commit();db.close()
- proc=subprocess.Popen(['node','server.js'],cwd=root,env={**os.environ,'PORT':'32784'},stdout=subprocess.PIPE)
+ proc=subprocess.Popen(['node','server.js'],cwd=root,env={**os.environ,'PORT':'32785'},stdout=subprocess.PIPE)
  proc.stdout.readline()
  try:
   with sync_playwright() as play:
@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory() as td:
    tab.set_default_timeout(5000)
    errors=[]
    tab.on('pageerror',lambda e:errors.append(str(e)))
-   url='http://127.0.0.1:32784/'
+   url='http://127.0.0.1:32785/'
    tab.goto(url)
    def locked(t):
     t.wait_for_selector('#login')

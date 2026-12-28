@@ -115,3 +115,18 @@ dialog audio{width:100%;margin-block:10px}
 .coachField input{min-width:8em;flex:1;margin:0}
 .voiceCoach small{display:block;line-height:1.7}
 @media(max-width:520px){.coachField input{min-width:100%;order:-1}.voiceCoach button{flex:1 0 40%}}
+
+.voiceCoach select{max-width:100%;width:100%;min-width:0;text-overflow:ellipsis}
+
+.askBayan,.studyNotebook summary,.bayanChat summary{font-weight:700;cursor:pointer}
+.askBayan{padding:.3rem .75rem;margin-inline-end:.45rem;border-radius:1.5rem}
+.studyNotebook,.bayanChat article{margin-block:1rem;padding:1rem;border:1px solid #81afaa66;border-radius:16px;background:#72bda511;overflow-wrap:anywhere}
+.studyNotebook summary,.bayanChat summary{padding-block:.55rem}
+.studyNotebook details{border-inline-start:3px solid #67b99c;padding-inline-start:1rem;margin-block:.4rem}
+.studyOutput canvas{width:100%;border-radius:12px}
+.studyOutput{margin-top:.8rem;overflow:auto}
+.studyOutput table{width:100%;min-width:0;white-space:normal}
+.studyOutput :is(td,th){padding:.45rem;white-space:normal;overflow-wrap:anywhere}
+.bayanChat{max-height:52vh;overflow:auto}
+.bayanChat button,.studyOutput button{margin:.3rem}
+.studyOutput [hidden]{display:none}

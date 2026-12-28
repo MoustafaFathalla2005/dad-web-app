@@ -21,3 +21,46 @@ test('Voice coach stays in lesson, gives examples, handles retry and resets',()=
 test('Contrast exercises give examples for both target letters',()=>{
  for(const [a,b,x,y,hint] of pairs){assert(x.startsWith(a)&&y.startsWith(b)&&hint.length>15)}
 })
+
+import {courses,linkIdeas,shortSpeech} from '../public/features/study/curriculum.js'
+import {passages} from '../public/features/study/tutor.js'
+test('Cross-subject tutorial cards match sources, quizzes and page transitions',()=>{
+ for(const [key,tip,example,prompt,answer] of courses){
+  const c=lessonCoach([{text:'درس '+key,page:7,title:''}])
+  assert(c('start').text.includes(tip),key)
+  assert(c('example').text.includes(example),key)
+  assert(c('quiz').text.includes(prompt),key)
+  assert.match(c('ask',answer).text,/أحسنت/)
+ }
+ const c=lessonCoach([{text:'مساحة المستطيل',page:1,title:''},{text:'التبخر',page:5,title:''}])
+ c('quiz');assert.match(c('ask','١٥').text,/أحسنت/)
+ assert.equal(c('jump','1').page,5)
+ assert.match(c('explain').text,/بخار/)
+ assert.match(linkIdeas('يتبخر الماء بسبب الحرارة'),/السبب/)
+ assert.match(shortSpeech('٣ × ٤'),/ثلاثة.*في.*أربعة/)
+ assert(passages([{text:'مسافة 3.5 متر. '+('عبارة '.repeat(200)),page:2}]).length>2)
+})
+
+import {compareSound} from '../public/features/study/contrast.js'
+test('Unclear and identical sounds are never classified',()=>{
+ const tone=Float32Array.from({length:8000},(_,i)=>.4*Math.sin(i*.15))
+ assert.equal(compareSound(new Float32Array(8000),[tone,tone]),-1)
+ assert.equal(compareSound(tone,[tone,tone]),-1)
+})
+
+import {helpSearch} from '../public/features/help/chat.js'
+import {highlights} from '../public/features/study/notebook.js'
+test('Platform assistant ranks business tasks and isolates families',()=>{
+ const search=helpSearch({isAdmin:true,teacher:true,levels:[1]},()=>true)
+ assert.equal(search('ازاي احسب مرتب المعلم')[0].key,'wages')
+ assert.equal(search('ازاي اضيف طالب')[0].key,'students')
+ assert.equal(search('احجز')[0].key,'leads')
+ const family=helpSearch({guardian:true},()=>false)
+ for(const q of ['مرتب المعلم','المالية','شكاوى','درجات'])assert(family(q).every(x=>[0,20].includes(x.id)))
+ const student=helpSearch({},()=>false)
+ assert(!student('مرتب المعلم').some(x=>x.key==='wages'))
+})
+test('Notebook retains provenance for repeated text',()=>{
+ const result=highlights([...rows,...rows.map(r=>({...r,page:7}))],'الفاعل')
+ assert.deepEqual(result.map(x=>x.page),[2,3])
+})

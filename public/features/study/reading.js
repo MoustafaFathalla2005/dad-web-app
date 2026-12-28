@@ -1,3 +1,4 @@
+import {shortSpeech} from './curriculum.js'
 // Local-only reading practice. Never submit a recording or speech transcript.
 const words=s=>s.match(/[ء-غف-يٱً-ْٰ]+/gu)?.filter(w=>/[ء-غف-يٱ]/u.test(w))||[]
 const norm=s=>s.replace(/[ً-ْٰ]/gu,'').replace(/[أإآٱ]/gu,'ا')
@@ -20,42 +21,59 @@ export function speakButton(container,source,highlight=()=>{},label='استمع 
  const play=document.createElement('button'),status=document.createElement('small')
  play.type='button';play.textContent=label
  container.append(play,status)
- let speaking=false,worker,url,player,timer
+ const saved=new Map()
+ let speaking=false,worker,url,player,timer,epoch=0
  const stop=()=>{
+  epoch++
   if(speaking)window.speechSynthesis?.cancel()
   speaking=false;clearTimeout(timer);worker?.terminate();player?.pause()
   if(url)URL.revokeObjectURL(url)
   url=null;play.textContent=label;status.textContent='';highlight(-1)
  }
- container.closest('dialog').addEventListener('close',stop,{once:true})
+ const dialog=container.closest('dialog')
+ const close=()=>{stop();saved.clear();monitor.disconnect()}
+ const monitor=new MutationObserver(()=>{if(!container.isConnected)close()})
+ monitor.observe(dialog,{childList:true})
+ dialog.addEventListener('close',close,{once:true})
  play.onclick=()=>{
   if(speaking)return stop()
-  const text=source()
+  const text=source(),job=++epoch
   if(!text)return
   status.textContent='';speaking=true;play.textContent='إيقاف'
-  const voice=window.speechSynthesis?.getVoices().find(v=>v.localService&&/^ar/i.test(v.lang))
-  const fail=()=>{stop();status.textContent='تعذّر النطق. راجع النص أو جرّب مقطعًا أقصر.'}
+  const english=/[A-Za-z]/.test(text)&&!/[ء-ي]/u.test(text)
+  const voice=window.speechSynthesis?.getVoices().find(v=>v.localService&&(english?/^en/i:/^ar/i).test(v.lang))
+  const finish=()=>{if(job===epoch)stop()}
+  const fail=()=>{if(job!==epoch)return;stop();status.textContent='تعذّر النطق. راجع النص أو جرّب مقطعًا أقصر.'}
   timer=setTimeout(fail,120000)
-  if(voice){
+  if(voice&&!saved.has(text)){
    const u=new SpeechSynthesisUtterance(text)
-   u.voice=voice;u.lang=voice.lang;u.rate=.85;u.onend=stop;u.onerror=fail
+   u.voice=voice;u.lang=voice.lang;u.rate=.85;u.onend=finish;u.onerror=fail
    u.onboundary=e=>{if(e.name==='word')highlight(words(text.slice(0,e.charIndex)).length)}
    speechSynthesis.speak(u)
    return
   }
+  if(english){stop();status.textContent='يلزم صوت إنجليزي محلي لهذه الفقرة.';return}
+  const playback=blob=>{
+   url=URL.createObjectURL(blob);player=new Audio(url)
+   player.onended=finish;player.onerror=fail;status.textContent=''
+   player.play().catch(fail)
+  }
+  if(saved.has(text))return playback(saved.get(text))
   status.textContent='جارٍ تجهيز النطق…'
   try{
    worker=new Worker('/voice-worker.js',{type:'module'})
    worker.onerror=fail
    worker.onmessage=({data})=>{
+    if(job!==epoch)return
     if(data.error)return fail()
     if(data.marked)return worker.postMessage({text:data.marked,speed:.9})
     if(!data.audio)return
-    worker.terminate();url=URL.createObjectURL(data.audio);player=new Audio(url)
-    player.onended=stop;player.onerror=fail;status.textContent=''
-    player.play().catch(fail)
+    worker.terminate()
+    if(saved.size>=3)saved.delete(saved.keys().next().value)
+    saved.set(text,data.audio)
+    playback(data.audio)
    }
-   worker.postMessage({text,mode:'marks'})
+   worker.postMessage({text:shortSpeech(text),mode:'marks'})
   }catch{fail()}
  }
  return stop
@@ -96,7 +114,7 @@ export function voiceChat(ask,output){
  const stop=speakButton(tools,()=>[...output.querySelectorAll('p')].slice(0,2).map(p=>p.lastChild?.textContent).join('. '),undefined,'استمع للإجابة')
  new MutationObserver(stop).observe(output,{childList:true})
 }
-function localReplay(root){
+function localReplay(root,onClip){
  const button=document.createElement('button'),player=document.createElement('audio')
  button.type='button';button.textContent='سجّل واسمع نفسك'
  player.controls=true;player.hidden=true
@@ -126,7 +144,7 @@ function localReplay(root){
   button.disabled=true
   try{
    if(!window.MediaRecorder)throw Error()
-   player.pause()
+   player.pause();onClip(null)
    stream=await navigator.mediaDevices.getUserMedia({audio:true,video:false})
    if(closed||!root.isConnected)return release()
    const parts=[]
@@ -138,7 +156,8 @@ function localReplay(root){
     button.textContent='سجّل مرة أخرى'
     if(!parts.length)return
     if(url)URL.revokeObjectURL(url)
-    url=URL.createObjectURL(new Blob(parts,{type:parts[0].type}))
+    const blob=new Blob(parts,{type:parts[0].type})
+    onClip(blob);url=URL.createObjectURL(blob)
     player.src=url;player.hidden=false
    }
    rec.start();timer=setTimeout(stop,30000)
@@ -149,6 +168,8 @@ function localReplay(root){
  }
 }
 export const pairs=[
+ ['د','ض','دَلَّ','ضَلَّ','قرّب طرف اللسان من اللثة للدال، ثم جرّب الضاد المفخّمة مع حافة اللسان.'],
+ ['ع','أ','عَلَم','أَلَم','جرّب صوت العين من وسط الحلق ثم الهمزة من أقصى الحلق، من غير إجهاد.'],
  ['س','ص','سَارَ','صَارَ','جرّب السين بترقيق، ثم ارفع مؤخرة اللسان قليلًا لتفخيم الصاد.'],
  ['ت','ط','تِين','طِين','المس بطرف اللسان أصل الأسنان العليا، وفخّم الطاء دون التاء.'],
  ['ك','ق','كَلْب','قَلْب','قُل الكاف ثم جرّب القاف من موضع أعمق في أقصى اللسان.'],
@@ -164,7 +185,37 @@ function articulation(root,list){
  select.value=String(Math.max(0,pairs.findIndex(([a,b])=>list.some(word=>word.includes(a)||word.includes(b)))))
  const play=speakButton(section.querySelector('div'),()=>pairs[select.value].slice(2,4).join('. '),undefined,'استمع للفرق')
  const refresh=()=>{const [,,a,b,hint]=pairs[select.value];output.textContent=a+' · '+b+' — '+hint}
- select.onchange=()=>{play();refresh()};refresh()
+ const compare=document.createElement('button'),result=document.createElement('p')
+ result.setAttribute('role','status')
+ compare.type='button';compare.textContent='قارن الكلمة المسجّلة'
+ section.append(compare,result)
+ let clip,job
+ const reset=blob=>{
+  job?.abort();clip=blob;compare.disabled=!blob
+  result.textContent=blob?'قارن إذا سجّلت كلمة واحدة من الزوج المعروض.':'سجّل كلمة واحدة من الزوج بزر التسجيل بالأعلى، ثم اضغط المقارنة.'
+ }
+ compare.onclick=async()=>{
+  if(!clip)return
+  job?.abort();job=new AbortController()
+  const {signal}=job,choice=pairs[select.value]
+  compare.disabled=true
+  result.textContent='جارٍ تجهيز المثالين على جهازك…'
+  try{
+   const {samples,reference,compareSound}=await import('./contrast.js')
+   const pcm=await samples(clip)
+   if(signal.aborted)return
+   const first=await reference(choice[2],signal)
+   if(signal.aborted)return
+   const other=await reference(choice[3],signal)
+   if(signal.aborted)return
+   const i=compareSound(pcm,[first,other])
+   result.textContent=(i<0?'الفرق غير واضح. جرّب كلمة واحدة في مكان هادئ.':'التسجيل أقرب صوتيًا إلى «'+choice[2+i]+'». قارن بنفسك. ')+choice[4]
+  }catch{if(!signal.aborted)result.textContent='تعذّرت المقارنة. استمع وقارن بنفسك.'}
+  finally{if(!signal.aborted)compare.disabled=false}
+ }
+ root.closest('dialog').addEventListener('close',()=>reset(null),{once:true})
+ select.onchange=()=>{play();refresh();reset(null)};refresh();reset(null)
+ return reset
 }
 export function practice(modal,lesson,save){
  const list=words(lesson.text).slice(0,25)
@@ -182,8 +233,7 @@ export function practice(modal,lesson,save){
   feedback.textContent=(automatic?'مطابقة محلية':'مراجعة ذاتية')+' · '+(list.length-missed.size)+' من '+list.length+(missed.size?' · كرّر '+[...missed].map(i=>list[i]).join('، '):'')
  }
  draw()
- localReplay(root)
- articulation(root,list)
+ localReplay(root,articulation(root,list))
  const status=tools.lastChild
  dictate(tools.firstChild,status,heard=>{
   missed=new Set(compareWords(list.join(' '),heard));automatic=true;status.textContent='راجع الكلمات المميزة.';draw()

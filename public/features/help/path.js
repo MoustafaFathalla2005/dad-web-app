@@ -1,7 +1,7 @@
-const paths=['start','students','attendance','exams','lessons','fees','','review','schedule','staff','results','groups','homework','security','teachers','staff','family','progress','bank','books','complaints','ops','leads']
+export const paths=['start','students','attendance','exams','lessons','fees','','review','schedule','staff','results','groups','homework','security','teachers','staff','family','progress','bank','books','complaints','ops','leads']
 export function guideLink(page,db){
  const id=page===0?(db.guardian?'parents':db.assistant?'assistant':db.faculty?'teacher':db.isAdmin?'start':'student'):paths[page]
- return id?'<a class="guidePath" href="/guide.html#'+id+'" target="_blank" rel="noopener">شرح الخطوات ↗</a>':''
+ return '<button type="button" class="askBayan" data-op="askBayan">✦ اسأل بيان</button> '+(id?'<a class="guidePath" href="/guide.html#'+id+'" target="_blank" rel="noopener">شرح الخطوات ↗</a>':'')
 }
 export function examSections(exams,render,card,canEdit){
  const sets=[

@@ -12,6 +12,7 @@ test('simultaneous students see only their own results and one committed finaliz
  db.students=Array.from({length:50},(_,i)=>({id:randomUUID(),username:'student'+i,hash,g:0,days:{},fees:{},work:{e:{start:1,draft:[i%2]}}}))
  let reads=0,writes=0,saved
  t.mock.method(globalThis,'fetch',async(url,opt)=>{
+  if(url.endsWith('bayan_check_window'))return Response.json(true)
   if(url.endsWith('bayan_read')){
    reads++
    return Response.json({v:reads,body:JSON.stringify(saved||db)})

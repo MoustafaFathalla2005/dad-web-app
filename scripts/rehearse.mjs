@@ -15,7 +15,7 @@ export async function rehearse(pack){
   await db.exec('create role anon;create role authenticated;create role service_role bypassrls;'+sql('001_bayan')+sql('002_files')+sql('003_server_access').replace('__SERVER_DIGEST__',hash))
   phase='split school'
   await db.query('update bayan_private.school set v=$1,body=$2',[pack.v,pack.body])
-  await db.exec(sql('004_recovery')+'begin;'+sql('006_split')+'commit;'+sql('007_attempts')+sql('009_parallel')+sql('010_light_reads')+sql('011_admissions')+sql('013_personal_menu')+sql('014_notification_dismissals')+sql('016_daily_mail'))
+  await db.exec(sql('004_recovery')+'begin;'+sql('006_split')+'commit;'+sql('007_attempts')+sql('009_parallel')+sql('010_light_reads')+sql('011_admissions')+sql('013_personal_menu')+sql('014_notification_dismissals')+sql('016_daily_mail')+sql('017_request_windows'))
   await db.query('update bayan_private.school set v=$1',[pack.v])
   await check("select (public.bayan_read()->>'v')::bigint=$1 ok",[pack.v])
   phase='attachment references'

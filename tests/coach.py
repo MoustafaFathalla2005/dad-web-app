@@ -22,6 +22,7 @@ with tempfile.TemporaryDirectory() as td:
     const {tutor}=await import('/features/study/tutor.js')
     const d=document.querySelector('dialog')
     tutor((title,html)=>{d.innerHTML=html;d.showModal()},{title:'الفاعل'},{pages:1,total:1,sources:[{page:1,text:'الفاعل اسم مرفوع يدل على من قام بالفعل. ذهب الطالب إلى المدرسة.'}]})
+    Object.defineProperty(window.speechSynthesis,'getVoices',{value:()=>[]})
     const play=HTMLMediaElement.prototype.play
     window.plays=0
     HTMLMediaElement.prototype.play=async function(){await play.call(this);window.plays++}
@@ -53,12 +54,33 @@ with tempfile.TemporaryDirectory() as td:
     p.wait_for_timeout(400)
    print('Playback count',p.evaluate('window.plays'))
    assert p.evaluate('window.plays')
+   from time import monotonic
+   play='.coachListen button'
+   p.eval_on_selector(play,"b=>{if(b.textContent==='إيقاف')b.click()}")
+   stamp=monotonic()
+   p.click(play)
+   print(p.inner_text(".coachListen"))
+   for _ in range(100):
+    if p.evaluate("window.plays>=2"):break
+    p.wait_for_timeout(50)
+   assert p.evaluate("window.plays>=2")
+   print('Replay ms',round((monotonic()-stamp)*1000))
    assert p.evaluate("document.querySelector('dialog').scrollWidth<=document.querySelector('dialog').clientWidth+2")
    p.click('[data-mode=quiz]')
    p.fill('#askBook','مريم')
    p.click('.coachAsk')
    p.wait_for_selector('.coachReply:has-text("أحسنت")')
    p.click('#askReset')
-   print('Coach, microphone off, layout, quiz and reset OK')
+   p.click('.studyNotebook summary')
+   p.click('.studyNotebook button:text-is("جدول")')
+   assert p.locator('.studyOutput tr').count()>=2
+   p.click('.studyNotebook button:text-is("خريطة")')
+   assert p.locator('.studyOutput details').count()>=2
+   p.click('.studyNotebook button:text-is("عرض وفيديو")')
+   p.click('button:text-is("تصدير فيديو")')
+   p.wait_for_selector('.studyOutput a[download]',timeout=40000)
+   with p.expect_download() as video:p.click('.studyOutput a[download]')
+   assert video.value.path().stat().st_size>1000
+   print('Coach, microphone off, layout, quiz, reset, table, map and WebM OK')
    browser.close()
  finally:proc.terminate();proc.wait()

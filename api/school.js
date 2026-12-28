@@ -15,6 +15,7 @@ import {createCipheriv,createDecipheriv,scrypt,randomBytes,createHash,createHmac
 import {guardianView,audience,nextDeadline,finishDue,inbox,markSeen,dismissNotice,act,view,empty,allowed,cleanName,teachingScope,linksOf,roster} from '../public/core.js'
 const derive=promisify(scrypt)
 import {telegramAPI,flushTelegram} from './_telegram.js'
+import {validPdf} from './_pdf.js'
 import {lessonAudio,packAudio,readClip} from './_audio.js'
 const env=process.env
 export async function cloudRelay(b,update){
@@ -170,6 +171,10 @@ export default async function handler(req,res){
  if(attempts.size>=10000&&!attempts.has(ip))return send({error:'حاول بعد دقيقة'},429)
  let a=(attempts.get(ip)||[]).filter(x=>now-x<60000)
  if(a.length>=15)return send({error:'حاول بعد دقيقة'},429)
+ if(!local&&!await rpc('check_window',{bucket_in:mac('window:'+ip)})){
+  res.setHeader('Retry-After','60')
+  return send({error:'حاول بعد دقيقة'},429)
+ }
  attempts.set(ip,[...a,now])
  }
  if(!login&&!(Number(until)>Date.now()&&same(sig,signed(u+'.'+until))))return send({login:true},401)
@@ -471,6 +476,12 @@ export default async function handler(req,res){
   if(!await write(row.v,JSON.stringify(db)))continue
   return send({ok:true})
  }
+ if(login&&u==='F'&&!instructor&&!db.facultySalt&&!db.facultyHash.startsWith('scrypt:')){
+  const salt=token()
+  db.facultyHash='scrypt:'+salt+':'+await strong(String(b.code).trim(),salt)
+  if(!await write(row.v,JSON.stringify(db)))continue
+  row.v++
+ }
  let issued
  if(login&&u==='T'){
  reminders(db)
@@ -631,28 +642,13 @@ export default async function handler(req,res){
  }
  const issue=async()=>{
  code=custom||token()
- if(!custom)return hash(code)
  const salt=token()
  return 'scrypt:'+salt+':'+await strong(code,salt)
  }
- if(b.op==='reveal'){
- if(!manager||u==='F'&&!scope.lead.accounts)return send({error:'غير مسموح'},403)
- let pass=String(b.old||'').trim()
- if(!pass||pass.length>128)return send({error:'راجع كلمة المرور'},400)
- const verified=instructor?await matches(pass,instructor.hash):u==='T'?(db.loginSalt?same(await strong(pass,db.loginSalt),db.adminPassword):same(hash(pass),env.BAYAN_TEACHER_HASH)):(db.facultySalt?same(await strong(pass,db.facultySalt),db.facultyHash):await matches(pass,db.facultyHash))
- if(!verified)return send({error:'كلمة المرور الحالية غير صحيحة'},403)
- const owner=db.students.find(x=>x.id===b.id)
- if(!scope.grade(owner))return send({error:'غير متاح'},403)
- if(!owner?.encrypted)return send({error:'أصدر كلمة مرور جديدة أولًا'},400)
- let revealed
- try{revealed=vault(owner.id,owner.encrypted,true)}catch{return send({error:'مفتاح الاسترجاع غير متاح. أعد إصدار كلمة المرور.'},409)}
- db.events.unshift({s:owner.id,g:owner.g,at:Date.now(),label:'عرض كلمة المرور بواسطة '+(u==='T'?'Moustafa Fathalla':scope.lead.name),kind:'reveal'})
- if(!await write(row.v,JSON.stringify(db)))continue
- return send({revealed})
- }
+ if(b.op==='reveal')return send({error:'استخدم تعيين كلمة مرور جديدة.'},403)
  if(b.op==='faculty'){
  if(u!=='T'||db.primary?.disabled)return send({error:'استخدم إدارة المعلمين'},403)
- code=token();db.facultyHash=hash(code);delete db.facultySalt;db.facultyRevoked=Date.now()+28800000
+ db.facultyHash=await issue();delete db.facultySalt;db.facultyRevoked=Date.now()+28800000
  if(!await write(row.v,JSON.stringify(db)))continue
  return send({...view(db,u),...community(db,u),security:u==='T'?securityState(db,issued||until):undefined,serverNow:Date.now(),localVideo:!!local,code})
  }
@@ -670,7 +666,7 @@ export default async function handler(req,res){
  if(!b.disable){b.hashServer=await issue()}
  }
  if(['lesson','task','upload'].includes(b.op)&&b.data){
- if(!(manager||u==='A'&&allowed(db,b.op)||student&&b.op==='upload')||typeof b.data!=='string'||!/^JVBERi0[A-Za-z0-9+/=]+$/.test(b.data)||b.data.length>4000000)return send({error:'اختر ملف PDF صالحًا حتى ٣ ميجابايت'},400)
+ if(!(manager||u==='A'&&allowed(db,b.op)||student&&b.op==='upload')||!validPdf(b.data))return send({error:'اختر ملف PDF صالحًا حتى ٣ ميجابايت'},400)
  b.pdfServer=crypto.randomUUID()
  }
  const attempt=targeted?student?.work?.[b.exam]:null
@@ -679,11 +675,7 @@ export default async function handler(req,res){
  if(b.op==='code'){b.hash=await issue()}
  track(db,u,b)
  act(db,u,b)
- if(b.op==='account'||b.op==='code'){
- const owner=b.op==='account'?db.students.at(-1):db.students.find(s=>s.id===b.id)
- if(!/^[0-9a-f]{64}$/i.test(env.BAYAN_VAULT_KEY||''))return send({error:'يلزم إعداد مفتاح تشفير حسابات الطلاب على الخادم'},503)
- owner.encrypted=vault(owner.id,code)
- }
+ if(b.op==='code')delete db.students.find(s=>s.id===b.id).encrypted
  if(db.channels)for(let [key,room] of Object.entries(db.channels)){
  if(room.expires<Date.now()||b.op==='submit'&&key.startsWith(b.exam+u)||b.op==='close'&&key.startsWith(b.exam))delete db.channels[key]
  }

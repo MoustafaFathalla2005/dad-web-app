@@ -1,14 +1,33 @@
 // Network first. Only the static, public app shell is available offline.
-const shell='bayan-shell-v32'
-const assets=['/','/index.html','/app.js','/automation.js','/features/admissions/analytics.js','/desk.js','/features/study/tutor.js','/features/study/studio.js','/features/study/reading.js','/features/study/coach.js','/features/study/conversation.js','/features/study/ocr.js','/programs.js','/payroll.js','/contracts.js','/finance.js','/export.js','/fflate.js','/core.js','/style.css','/features/experience/river.js','/features/experience/workspace.css','/finish.css','/ui-fixes.css','/latin-400.woff2','/latin-700.woff2','/latin-800.woff2','/dad.svg','/shared/html.js',
+const shell='bayan-shell-v33'
+const assets=['/guide.js','/features/help/chat.js','/features/study/notebook.js','/','/index.html','/app.js','/automation.js','/features/admissions/analytics.js','/desk.js','/features/study/tutor.js','/features/study/studio.js','/features/study/reading.js','/features/study/contrast.js','/features/study/curriculum.js','/features/study/coach.js','/features/study/conversation.js','/features/study/ocr.js','/programs.js','/payroll.js','/contracts.js','/finance.js','/export.js','/fflate.js','/core.js','/style.css','/features/experience/river.js','/features/experience/workspace.css','/finish.css','/ui-fixes.css','/latin-400.woff2','/latin-700.woff2','/latin-800.woff2','/dad.svg','/shared/html.js',
  '/800.woff2','/400.woff2','/700.woff2','/features/help/reload.js','/features/help/manual.js','/features/help/personal.js','/features/help/personal.css','/features/help/menu.css','/features/help/menu.js','/features/help/about.css','/features/help/about.js','/features/help/path.js','/features/help/navigation.js',
  '/features/community/panel.js','/features/study/books.css','/features/study/uploads.js','/features/study/books.js','/features/study/search.js','/features/exams/attempt.js',
  '/features/admissions/landing.js','/features/admissions/queue.js','/features/experience/preferences.js',
  '/features/experience/tools.js','/features/experience/progress.js','/features/experience/screen.css']
 self.addEventListener('install',ev=>ev.waitUntil(caches.open(shell).then(cache=>cache.addAll(assets))))
 self.addEventListener('activate',ev=>ev.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('bayan-shell-')&&k!==shell).map(k=>caches.delete(k))))))
+// Only versioned, public model weights and runtime. No recordings, lessons, or API replies.
+const modelCache='bayan-speech-1'
+const models=new Set(['/nutq.onnx','/tashkil.onnx','/hear-encoder.onnx','/hear-decoder.onnx','/hear-vocab.json','/ort-wasm-simd-threaded.wasm'])
+async function modelResponse(request){
+ let cache
+ try{
+  cache=await caches.open(modelCache)
+  const cached=await cache.match(request)
+  if(cached)return cached
+ }catch{}
+ const response=await fetch(request)
+ if(cache&&response.status===200&&!response.redirected&&!response.headers.get('content-type')?.includes('text/html')){
+  try{await cache.put(request,response.clone())}catch{}
+ }
+ return response
+}
 self.addEventListener('fetch',ev=>{
  const url=new URL(ev.request.url)
+ if(ev.request.method==='GET'&&url.origin===self.location.origin&&!url.search&&models.has(url.pathname)&&!ev.request.headers.has('range')){
+  ev.respondWith(modelResponse(ev.request));return
+ }
  if(ev.request.method!=='GET'||url.origin!==self.location.origin||!assets.includes(url.pathname))return
  ev.respondWith((async()=>{
   const controller=new AbortController()

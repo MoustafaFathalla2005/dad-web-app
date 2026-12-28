@@ -1,4 +1,4 @@
-const book=[
+export const book=[
  {
   "id": "start",
   "day": "1",
@@ -769,6 +769,7 @@ const book=[
  }
 ]
 const pictures={}
+if(typeof document!=='undefined'&&location.pathname.endsWith('/guide.html')&&document.getElementById('reader')&&document.getElementById('zoom')){
 const $=id=>document.getElementById(id)
 const names=['','الإعداد والحجز','الحصة والامتحان','المتابعة والإدارة']
 const fmt=n=>n.toLocaleString('ar-EG')
@@ -834,3 +835,5 @@ window.onafterprint=draw
 draw()
 if(document.documentElement.classList.contains('dark'))$('night').textContent='الوضع النهاري'
 if(location.hash)$('reader').scrollIntoView()
+
+}

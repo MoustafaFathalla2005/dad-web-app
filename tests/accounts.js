@@ -37,6 +37,20 @@ test('admin creates teacher and two independent assistants; access persists and 
  await master('assistant',{member:first.members[0].id,permissions:[],disable:true})
  await a('state',{},401)
  assert.deepEqual((await b('state')).permissions,['pay'])
+ {
+ const created=await master('account',{fee:10,name:'Sample',username:'example'})
+ const pupil=agent()
+ await pupil('login',{role:'S',username:'example',code:created.code})
+ const entry=created.students.find(s=>s.username==='example')
+ assert(entry)
+ await master('reveal',{id:entry.id,old:admin},403)
+ const replacement=await master('code',{id:entry.id})
+ await pupil('state',{},401)
+ await pupil('login',{role:'S',username:'example',code:created.code},401)
+ await pupil('login',{role:'S',username:'example',code:replacement.code})
+ const stored=JSON.parse(db.prepare('select body from school').get().body).students[0]
+ assert(stored.hash.startsWith('scrypt:')&&!stored.encrypted)
+ }
  await master('logout')
  assert.equal((await master('login',{role:'T',username:'Moustafa Fathalla',code:admin})).members.length,2)
  await faculty('assistant',{member:'',rotate:true,username:'blocked',permissions:[]},403)

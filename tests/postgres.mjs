@@ -5,7 +5,14 @@ const db=new PGlite()
 const sql=n=>fs.readFileSync('supabase/'+n+'.sql','utf8')
 try{
  await db.exec('create role anon;create role authenticated;create role service_role bypassrls;'+sql('001_bayan')+sql('002_files')+sql('003_server_access').replace('__SERVER_DIGEST__','fake')+'create or replace function bayan_private.server_allowed() returns boolean language sql as $$select true$$;')
- await db.exec(sql('016_daily_mail'))
+ await db.exec(sql('016_daily_mail')+sql('017_request_windows'))
+ const windowCheck=async key=>(await db.query('select public.bayan_check_window($1) ok',[key.repeat(64)])).rows[0].ok
+ for(let i=0;i<15;i++)assert.equal(await windowCheck('a'),true)
+ assert.equal(await windowCheck('a'),false)
+ assert.equal(await windowCheck('b'),true)
+ await db.exec("update bayan_private.request_windows set hits=array[now()-interval '65 seconds']")
+ assert.equal(await windowCheck('a'),true)
+ console.log('Shared login window limit, separation and expiry OK')
  const claim=async (source,op)=>(await db.query('select public.bayan_daily_mail($1,$2) as ok',[source,op])).rows[0].ok
  assert.equal(await claim('cloud','claim'),true)
  assert.equal(await claim('local','claim'),false)
@@ -100,7 +107,7 @@ try{
  let cookie='',binding=randomBytes(32).toString('hex')
  globalThis.fetch=async(url,opts)=>{
   const rpc=url.split('/').pop(),input=JSON.parse(opts.body)
-  assert(['bayan_read','bayan_attempt','bayan_save_answer'].includes(rpc))
+  assert(['bayan_read','bayan_attempt','bayan_save_answer','bayan_check_window'].includes(rpc))
   const args=Object.keys(input).map((k,i)=>k+'=> $'+(i+1)).join(',')
   const values=Object.values(input).map(x=>Array.isArray(x)?JSON.stringify(x):x)
   const value=(await db.query('select public.'+rpc+'('+args+') value',values)).rows[0].value

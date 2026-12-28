@@ -315,7 +315,7 @@ function examList(arr){return list(arr,e=>{let p=pupils()[0],t=staff(),a=p?.work
 
 function showProfile(id){
  profile=id;let s=student(id);if(db.assistant){modal(s.name,(can('note')?'<form id="note"><textarea required name="note">'+esc(s.note)+'</textarea>'+submit('حفظ الملاحظة')+'</form>':'')+(can('grade')?examList(exams()):'')+history(s));return}
- modal(s.name,(db.accounts?btn('تعديل الحساب','edit',id)+btn(db.isAdmin||db.faculty?'تعيين كلمة مرور':'توليد كلمة مرور','code',id)+btn('إظهار كلمة المرور','reveal',id):'')+btn('طباعة','print')+'<form id="note"><label>ملاحظة خاصة بالمعلم<textarea required name="note">'+esc(s.note)+'</textarea></label>'+submit('حفظ الملاحظة')+'</form><h3>النتائج</h3>'+list(exams(),e=>row(esc(e.title),tag(status(e,s))+(s.work[e.id]?.end?btn('الإجابات','review',e.id):'')))+'<h3>الحضور</h3>'+history(s)+(db.billing?'<h3>المدفوعات</h3>'+list(Object.entries(s.fees),x=>row(x[0],x[1]+' ج.م')):'')+'<h3>النشاط</h3>'+list(db.events.filter(x=>x.s===id),x=>row(esc(x.label),date(x.at))))
+ modal(s.name,(db.accounts?btn('تعديل الحساب','edit',id)+btn(db.isAdmin||db.faculty?'تعيين كلمة مرور':'توليد كلمة مرور','code',id):'')+btn('طباعة','print')+'<form id="note"><label>ملاحظة خاصة بالمعلم<textarea required name="note">'+esc(s.note)+'</textarea></label>'+submit('حفظ الملاحظة')+'</form><h3>النتائج</h3>'+list(exams(),e=>row(esc(e.title),tag(status(e,s))+(s.work[e.id]?.end?btn('الإجابات','review',e.id):'')))+'<h3>الحضور</h3>'+history(s)+(db.billing?'<h3>المدفوعات</h3>'+list(Object.entries(s.fees),x=>row(x[0],x[1]+' ج.م')):'')+'<h3>النشاط</h3>'+list(db.events.filter(x=>x.s===id),x=>row(esc(x.label),date(x.at))))
 }
 function monitor(id){
  exam=id;let e=test(id)
@@ -482,6 +482,12 @@ document.onclick=async ev=>{
  let b=ev.target.closest('[data-op]');if(!b)return
  let {op,id}=b.dataset;b.disabled=true
  try{switch(op){
+ case 'askBayan':{
+  const session=db
+  const {helpChat}=await import('./features/help/chat.js')
+  if(db===session&&!db.login&&!dlg.open)helpChat(modal,db,can,page,dlg,i=>{if(visible(i)){page=i;render();window.scrollTo(0,0)}})
+  break
+ }
  case 'identity':if(db.isAdmin&&!demo)identityEditor(publicInfo?.identity,modal,async identity=>{
   const binding=pageBinding
   const result=await call({op:'identity',identity})
@@ -673,7 +679,7 @@ document.onclick=async ev=>{
  case 'summary':modal('ملخص المذاكرة · '+grades[g],study());break
 
  case 'account':modal('حساب طالب جديد · '+grades[g],'<form id="account"><label>اسم الطالب<input required name="name"></label><label>اسم المستخدم الذي اختاره الطالب<input name="username" required minlength="3" maxlength="48" autocomplete="off"></label><label>الشهرية بالجنيه<input type="number" name="fee" min="0" max="100000" required></label>'+customField(true)+submit('إنشاء حساب الطالب')+'</form>');break
- case 'reveal':if(demo)throw Error('متاح في النسخة المتصلة فقط');modal('تأكيد هوية '+(db.isAdmin?'الأدمن':'المعلم'),'<form id="reveal"><p>'+esc(student(id).name)+' · '+esc(student(id).username)+'</p><label>أدخل كلمة مرور حسابك أنت<input type="password" name="old" required autocomplete="current-password"></label>'+submit('عرض لمدة ٢٠ ثانية')+'</form>');break
+
  case 'edit':{let p=student(id);modal('تعديل الحساب','<form id="edit"><label>اسم الطالب<input name="name" value="'+esc(p.name)+'" required></label><label>اسم المستخدم<input name="username" required minlength="3" value="'+esc(p.username)+'"></label><label><input type="checkbox" name="disabled" '+(p.disabled?'checked':'')+'>إيقاف الدخول مع الاحتفاظ بالسجل</label>'+submit('حفظ')+'</form>');break}
  case 'add':modal('إضافة طلاب','<form id="add"><label>كل اسم في سطر مستقل<textarea required name="names"></textarea></label><label>الشهرية بالجنيه لكل طالب<input name="fee" required min="0" max="100000" type="number"></label>'+submit('إضافة للصف')+'</form>');break
  case 'lesson':modal(page===7?'مراجعة جديدة':'درس جديد','<form id="lesson"><label>الفرع وعنوان الدرس<input name="title" required></label><label>ملف PDF حتى ٣ ميجابايت<input type="file" name="file" accept="application/pdf"></label><label>رابط خارجي اختياري<input name="url" type="url" placeholder="https://"></label><label>التعليمات والشرح والتمارين<textarea name="text" maxlength="6000" required></textarea></label>'+submit(batchId?'نشر للمجموعة':'نشر للصف')+'</form>');break
@@ -782,13 +788,6 @@ document.onsubmit=async ev=>{
  if(op==='bank'){
  const q=f.querySelector('fieldset')
  b.questions=[{text:q.querySelector('textarea').value,options:[...q.querySelectorAll('input')].map(x=>x.value),key:Number(q.querySelector('select')?.value||0),unit:b.unit,level:b.level,term:Number(b.term)}]
- }
- if(op==='reveal'){
- let r=await call({op,id:profile,old:b.old})
- if(!r.revealed)throw Error('انتهت الجلسة')
- modal('بيانات الطالب','<p>'+esc(student(profile).name)+' · '+esc(student(profile).username)+'</p><input readonly id="shown" dir="ltr" value="'+esc(r.revealed)+'"><p>سيختفي بعد ٢٠ ثانية. لا تشارك هذه البيانات إلا مع صاحبها.</p>')
- const field=$('#shown')
- setTimeout(()=>{field.value='';if(field.isConnected){dlg.close();dlg.innerHTML=''}},20000);return
  }
  if(['instructor','assistant','assign'].includes(op))b.levels=data.getAll('levels').map(Number)
  if(op==='instructor'){b.listed=data.has('listed');b.billing=data.has('billing');b.accounts=data.has('accounts')}

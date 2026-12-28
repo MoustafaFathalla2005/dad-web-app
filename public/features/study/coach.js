@@ -1,6 +1,6 @@
 import {studyIndex} from './search.js'
 import {speakButton} from './reading.js'
-const plain=s=>s.normalize('NFC').replace(/[ً-ْٰـ]/gu,'').replace(/[أإآ]/g,'ا').replace(/[؟!.،]/gu,'').trim()
+import {plain,concept,courses,sourceQuiz,linkIdeas} from './curriculum.js'
 const grammar=[
  ['الفاعل','اسأل نفسك من الذي قام بالفعل؟','رَسَمَتْ مَرْيَمُ وَرْدَةً.','من رسم الوردة؟','مريم','مَرْيَمُ هي الفاعل لأنها قامت بالرسم.'],
  ['المفعول به','اسأل عن الشيء الذي وقع عليه الفعل.','قَرَأَ عُمَرُ قِصَّةً.','ماذا قرأ عمر؟','قصة','قِصَّةً هي المفعول به لأن القراءة وقعت عليها.'],
@@ -9,16 +9,36 @@ const grammar=[
  ['الفعل الماضي','تخيّل أن الحدث حصل أمس وانتهى.','نَامَ الطِّفْلُ مُبَكِّرًا.','ما الفعل الذي حدث في الماضي؟','نام','نَامَ فعل ماض.'],
  ['الفعل المضارع','فكّر في حدث يقع الآن أو سيقع لاحقًا.','يَكْتُبُ عَلِيٌّ دَرْسَهُ.','ما الفعل المضارع؟','يكتب','يَكْتُبُ فعل مضارع.']
 ]
+const bank=[...grammar,...courses]
+export function suggestTerms(rows,transcript){
+ const tokens=s=>plain(s).match(/[ء-ي]{4,}/gu)||[]
+ const heard=tokens(transcript),lexicon=new Set(tokens(rows.map(r=>r.text).join(' ')))
+ const result=[]
+ for(const word of heard){
+  if(lexicon.has(word))continue
+  for(const term of lexicon){
+   if(Math.abs(word.length-term.length)>1||term[0]!==word[0])continue
+   const short=word.length<=term.length?word:term,long=word.length<=term.length?term:word
+   let n=0
+   while(n<short.length&&short[n]===long[n])n++
+   if(short.slice(n+Number(short.length===long.length))===long.slice(n+1)){
+    result.push({word,term})
+    if(result.length===3)return result
+   }
+  }
+ }
+ return result
+}
 export function lessonCoach(rows){
  const search=studyIndex(rows)
  let index=0,quiz=null,topic
- return (action,input='')=>{
+ const respond=(action,input='')=>{
   const q=plain(input)
   if(action==='reset'){index=0;quiz=null;topic=null;return}
   if(!rows.length)return {text:'أضف نصًا أوضح للدرس أولًا.'}
   if(action==='ask'&&quiz&&q){
    const ok=q===plain(quiz.answer)
-   if(!ok&&!quiz.attempted){quiz.attempted=true;return {text:'حاول مرة أخرى. تبدأ الكلمة بحرف '+quiz.answer[0]+'. '+quiz.prompt,page:rows[index].page}}
+   if(!ok&&!quiz.attempted){quiz.attempted=true;return {text:'حاول مرة أخرى. '+(/^\d/.test(quiz.answer)?'راجع العملية والوحدات. ':'تبدأ الكلمة بحرف '+quiz.answer[0]+'. ')+quiz.prompt,page:rows[index].page}}
    const text=(ok?'أحسنت. ':'الإجابة في هذا التدريب هي '+quiz.answer+'. ')+quiz.reason
    quiz=null
    return {text,page:rows[index].page}
@@ -33,17 +53,17 @@ export function lessonCoach(rows){
     const match=search(q,1)[0]
     if(!match)return {text:'لم أجد هذا في الدرس. اسألني بكلمة من النص أو اختَر الفكرة التالية.'}
     index=rows.indexOf(match.item)
-    topic=grammar.find(entry=>plain(match.item.text).includes(plain(entry[0]))&&q.includes(plain(entry[0])))
+    topic=concept(bank.filter(entry=>concept([entry],match.item.text)),q)
    }
   }
+  if(action==='jump'&&rows[Number(input)]){index=Number(input);topic=null}
   if(action==='next'){index=(index+1)%rows.length;topic=null}
   if(action==='start'){index=0;topic=null}
   const {text,page}=rows[index],base=plain(text)
-  const guide=topic||grammar.find(entry=>base.includes(plain(entry[0])))
+  const guide=topic||concept(bank,base)
   if(action==='quiz'){
-   const key=text.match(/[ء-غف-ي][ء-غف-يً-ْ]{3,}/gu)?.sort((a,b)=>b.length-a.length)[0]
    if(guide)quiz={prompt:guide[2]+' '+guide[3],answer:guide[4],reason:guide[5]}
-   else if(key)quiz={prompt:'أكمل بكلمة واحدة. '+text.replaceAll(key,' فراغ '),answer:plain(key),reason:text}
+   else quiz=sourceQuiz(text)
    if(quiz)return {text:quiz.prompt,page,example:!!guide}
   }
   if(action==='example'){
@@ -51,8 +71,10 @@ export function lessonCoach(rows){
    const next=rows[index+1]
    return {text:next?.page===page?'من سياق الفكرة. '+next.text:'لا يوجد مثال إضافي هنا. جرّب سؤال المراجعة.',page}
   }
-  return {text:guide?text+'. '+guide[1]:text,page,example:!!guide}
+  if(action==='explain'&&guide)return {text:guide[1]+' '+guide[2]+' '+guide[5],page,example:true}
+  return {text:guide?text+'. '+guide[1]:linkIdeas(text),page,example:!!guide}
  }
+ return (action,input)=>{const answer=respond(action,input);return answer&&{...answer,index}}
 }
 function microphone(host,onText){
  const mic=host.querySelector('.coachMic'),status=host.querySelector('[role=status]')
@@ -119,21 +141,42 @@ export function attachCoach(anchor,rows,ask){
  if(!rows.length)return
  const el=document.createElement('section')
  el.className='voiceCoach'
- el.innerHTML='<div class="row"><strong>المعلّم الصوتي</strong><small class="coachPage"></small></div><p class="coachReply" aria-live="polite">ابدأ الشرح أو اسألني عن فكرة في الدرس.</p><div class="actions"><button type="button" data-mode="start" class="primary">ابدأ الشرح</button><button type="button" data-mode="example">مثال</button><button type="button" data-mode="quiz">اختبرني</button><button type="button" data-mode="next">الفكرة التالية</button></div><div class="coachField"><button type="button" class="coachMic">تكلّم</button><input aria-label="سؤال أو إجابة" maxlength="160" placeholder="اكتب سؤالك أو إجابتك"><button type="button" class="primary coachAsk">جاوبني</button></div><small role="status">الإملاء اختياري وقد يخطئ. صوتك يبقى على الجهاز.</small><div class="actions coachListen"></div>'
+ el.innerHTML='<div class="row"><strong>المعلّم الصوتي</strong><small class="coachPage"></small></div><p class="coachReply" aria-live="polite">ابدأ الشرح أو اسألني عن فكرة في الدرس.</p><div class="actions"><button type="button" data-mode="start" class="primary">ابدأ الشرح</button><button type="button" data-mode="explain">بسّطها</button><button type="button" data-mode="example">مثال</button><button type="button" data-mode="quiz">اختبرني</button><button type="button" data-mode="next">الفكرة التالية</button></div><div class="coachField"><button type="button" class="coachMic">تكلّم</button><input aria-label="سؤال أو إجابة" maxlength="160" placeholder="اكتب سؤالك أو إجابتك"><button type="button" class="primary coachAsk">جاوبني</button></div><small role="status">الإملاء اختياري وقد يخطئ. صوتك يبقى على الجهاز.</small><div class="actions coachListen"></div>'
  anchor.before(el)
  const reply=el.querySelector('p'),input=ask,chat=lessonCoach(rows)
  el.querySelector('input').replaceWith(input)
  input.placeholder='اكتب سؤالك أو إجابتك'
  input.setAttribute('aria-label','سؤال أو إجابة')
  if(anchor!==ask)anchor.hidden=true
+ const jump=document.createElement('select')
+ jump.setAttribute('aria-label','انتقل إلى فكرة في الدرس')
+ jump.append(...rows.map((r,i)=>new Option('ص '+r.page+' · '+r.text.slice(0,50),i)))
+ jump.onchange=()=>turn('jump')
+ reply.before(jump)
  const player=el.querySelector('.coachListen')
  el.stopSpeech=speakButton(player,()=>reply.textContent,undefined,'أعد الاستماع')
- const cancel=microphone(el,text=>{input.value=text.slice(0,160);input.dispatchEvent(new Event('input'));input.focus()})
+ const suggestions=document.createElement('div')
+ suggestions.className='actions';input.parentElement.after(suggestions)
+ const cancel=microphone(el,text=>{
+  input.value=text.slice(0,160);input.dispatchEvent(new Event('input'));input.focus()
+  suggestions.replaceChildren()
+  for(const {term,word} of suggestTerms(rows,input.value)){
+   const suggestion=document.createElement('button')
+   suggestion.type='button';suggestion.textContent='تقصد «'+term+'»؟'
+   suggestion.onclick=()=>{
+    input.value=input.value.replace(new RegExp('(?<![ء-ي])'+word+'(?![ء-ي])','u'),term)
+    suggestions.replaceChildren();input.dispatchEvent(new Event('input'));input.focus()
+   }
+   suggestions.append(suggestion)
+  }
+ })
+ input.addEventListener('input',()=>suggestions.replaceChildren())
  function turn(action){
   if(action==='ask'&&!input.value.trim())return input.focus()
-  cancel();el.stopSpeech()
+  cancel();el.stopSpeech();suggestions.replaceChildren()
   el.querySelector('[role=status]').textContent=''
-  const result=chat(action,input.value)
+  const result=chat(action,action==='jump'?jump.value:input.value)
+  jump.value=String(result.index)
   input.value=''
   reply.textContent=result.text
   el.querySelector('.coachPage').textContent=result.page?'ص '+result.page+(result.example?' · مع تدريب إضافي':''):''
@@ -142,5 +185,5 @@ export function attachCoach(anchor,rows,ask){
  el.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>turn(b.dataset.mode))
  el.querySelector('.coachAsk').onclick=()=>turn('ask')
  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();turn('ask')}}
- return ()=>{cancel();el.stopSpeech();chat('reset');input.value='';reply.textContent='ابدأ الشرح أو اسألني عن فكرة في الدرس.';el.querySelector('.coachPage').textContent=''}
+ return ()=>{cancel();el.stopSpeech();chat('reset');suggestions.replaceChildren();jump.value='0';input.value='';reply.textContent='ابدأ الشرح أو اسألني عن فكرة في الدرس.';el.querySelector('.coachPage').textContent=''}
 }

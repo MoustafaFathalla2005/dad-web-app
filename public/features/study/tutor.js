@@ -1,12 +1,14 @@
+import {notebook} from './notebook.js'
 import {attachConversation,multipleChoice} from './conversation.js'
 import {studyIndex} from './search.js'
 import {esc} from '../../shared/html.js'
 export function passages(sources){
  const rows=[]
  for(const {page,text} of sources){
-  for(const part of text.split(/[.!؟؛\n]+/u)){
+  const pieces=text.split(/(?<![0-9٠-٩])\.|\.(?![0-9٠-٩])|[!؟؛\n]+/u)
+  for(const part of pieces.flatMap(p=>p.match(/.{1,425}(?:\s|$)|\S+/gu)||[])){
    const s=part.replace(/\s+/g,' ').trim()
-   if(s.length>=12&&s.length<=450&&/\p{L}/u.test(s))rows.push({page,text:s,title:''})
+   if(s.length>=3&&s.length<=450&&/[\p{L}\p{N}]/u.test(s))rows.push({page,text:s,title:''})
    if(rows.length>=500)return rows
   }
  }
@@ -55,6 +57,7 @@ export function tutor(modal,lesson,parsed,openDraft){
  filter+'<div id="studyCards">'+(questions.length?questions.map((x,i)=>openDraft?'<label class="ticket"><input type="checkbox" data-draft="'+i+'">'+x.level+' · '+esc(x.prompt)+'<br>'+source(x)+'</label>':'<details><summary>'+x.level+' · '+esc(x.prompt)+'</summary><p>'+source(x)+'</p></details>').join(''):'<p>النص غير كافٍ. جرّب ملفًا بنص أوضح.</p>')+'</div>'+
  (openDraft&&questions.length?'<button type="button" id="openDraft" disabled>مراجعة الامتحان</button>':''))
  attachConversation(rows,source)
+ if(rows.length)notebook(document.querySelector(".voiceCoach"),lesson.title,rows,choices)
  const chooser=document.querySelector('#choiceDraft')
  if(chooser)chooser.onchange=()=>{
   for(const el of document.querySelectorAll('#studyCards [data-draft]')){
