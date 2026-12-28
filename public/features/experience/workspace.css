@@ -144,3 +144,9 @@ dialog audio{width:100%;margin-block:10px}
 #arabicRoom label:has(input[type=checkbox]) {display:flex;align-items:center;gap:.4rem}
 #arabicRoom input[type=checkbox]{width:1.2rem;height:1.2rem}
 #arabicRoom #resetTalk {justify-self:end}
+
+#arabicRoom details[open] {display:grid;gap:.7rem;padding:1rem;border:1px solid #809d982e;border-radius:1rem}
+#arabicRoom summary {cursor:pointer;font-weight:700}
+#arabicRoom :is(select,input:not([type=checkbox])) {width:100%;min-width:0;max-width:100%}
+#arabicRoom :is(details,form,label) {min-width:0;overflow-wrap:anywhere}
+#arabicRoom {grid-template-columns:minmax(0,1fr)}

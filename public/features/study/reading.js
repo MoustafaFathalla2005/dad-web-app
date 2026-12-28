@@ -66,7 +66,7 @@ export function speakButton(container,source,highlight=()=>{},label='استمع 
    worker.onmessage=({data})=>{
     if(job!==epoch)return
     if(data.error)return fail()
-    if(data.marked)return worker.postMessage({text:data.marked,speed:.9})
+    if(data.marked)return worker.postMessage({text:data.marked,speed:options.conversation?.96:.9,conversation:!!options.conversation})
     if(!data.audio)return
     worker.terminate()
     if(saved.size>=3)saved.delete(saved.keys().next().value)
@@ -174,7 +174,13 @@ export const pairs=[
  ['ت','ط','تِين','طِين','المس بطرف اللسان أصل الأسنان العليا، وفخّم الطاء دون التاء.'],
  ['ك','ق','كَلْب','قَلْب','قُل الكاف ثم جرّب القاف من موضع أعمق في أقصى اللسان.'],
  ['ح','ه','حَال','هَال','جرّب الحاء من وسط الحلق والهاء من أقصاه من غير ضغط.'],
- ['ذ','ز','ذَابَ','زَادَ','قرّب طرف لسانك من أطراف الأسنان العليا مع الذال، وأرجعه خلف الأسنان مع الزاي.']
+ ['ث','س','ثَمَر','سَمَر','أظهر طرف اللسان قليلًا بين الأسنان مع الثاء، وأعده خلفها مع السين.'],
+ ['خ','غ','خَالٍ','غَالٍ','الموضع قريب في الحلق. لاحظ اهتزاز الصوت مع الغين ومرور الهواء مع الخاء.'],
+ ['ب','م','بَال','مَال','أطبق الشفتين ثم افتحهما للباء. مع الميم يمر الهواء من الأنف.'],
+ ['ر','ل','رَاحَ','لَاحَ','المس اللثة بطرف اللسان برفق للراء. مع اللام دع الهواء يمر على جانبي اللسان.'],
+ ['ظ','ذ','ظَلَّ','ذَلَّ','قرّب طرف اللسان من أطراف الثنايا العليا، وفخّم الظاء ورقّق الذال.'],
+ ['ف','ب','فَاتَ','بَاتَ','قرّب الشفة السفلى من الأسنان العليا للفاء، وأطبق الشفتين للباء.'],
+ ['ذ','ز','ذَلَّ','زَلَّ','قرّب طرف لسانك من أطراف الأسنان العليا مع الذال، وأرجعه خلف الأسنان مع الزاي.']
 ]
 function articulation(root,list){
  const section=document.createElement('details')
@@ -184,16 +190,22 @@ function articulation(root,list){
  select.append(...pairs.map(([a,b],i)=>new Option(a+' و '+b,i)))
  select.value=String(Math.max(0,pairs.findIndex(([a,b])=>list.some(word=>word.includes(a)||word.includes(b)))))
  const play=speakButton(section.querySelector('div'),()=>pairs[select.value].slice(2,4).join('. '),undefined,'استمع للفرق')
- const refresh=()=>{const [,,a,b,hint]=pairs[select.value];output.textContent=a+' · '+b+' — '+hint}
+ const target=document.createElement('select')
+ target.setAttribute('aria-label','الكلمة التي ستنطقها')
+ section.insertBefore(target,section.querySelector('div'))
+ const refresh=()=>{const [,,a,b,hint]=pairs[select.value];target.replaceChildren(new Option('سأنطق '+a,'0'),new Option('سأنطق '+b,'1'));output.textContent=a+' · '+b+' — '+hint}
  const compare=document.createElement('button'),result=document.createElement('p')
  result.setAttribute('role','status')
  compare.type='button';compare.textContent='قارن الكلمة المسجّلة'
- section.append(compare,result)
+ const replay=document.createElement('span')
+ section.append(replay,compare,result)
+ const stopTarget=speakButton(replay,()=>pairs[select.value][2+Number(target.value)],undefined,'اسمع الكلمة ببطء',{rate:()=>.8})
  let clip,job
  const reset=blob=>{
   job?.abort();clip=blob;compare.disabled=!blob
   result.textContent=blob?'قارن إذا سجّلت كلمة واحدة من الزوج المعروض.':'سجّل كلمة واحدة من الزوج بزر التسجيل بالأعلى، ثم اضغط المقارنة.'
  }
+ for(const el of [select,target])el.addEventListener('change',()=>{stopTarget();reset(null)})
  compare.onclick=async()=>{
   if(!clip)return
   job?.abort();job=new AbortController()
@@ -209,7 +221,7 @@ function articulation(root,list){
    const other=await reference(choice[3],signal)
    if(signal.aborted)return
    const i=compareSound(pcm,[first,other])
-   result.textContent=(i<0?'الفرق غير واضح. جرّب كلمة واحدة في مكان هادئ.':'التسجيل أقرب صوتيًا إلى «'+choice[2+i]+'». قارن بنفسك. ')+choice[4]
+   result.textContent=(i<0?'الفرق غير واضح. جرّب كلمة واحدة في مكان هادئ.':'التسجيل أقرب صوتيًا إلى «'+choice[2+i]+'». '+(i===Number(target.value)?'أعدها في جملة قصيرة. ':'استمع ببطء إلى «'+choice[2+Number(target.value)]+'» ثم أعد التسجيل. '))+choice[4]
   }catch{if(!signal.aborted)result.textContent='تعذّرت المقارنة. استمع وقارن بنفسك.'}
   finally{if(!signal.aborted)compare.disabled=false}
  }

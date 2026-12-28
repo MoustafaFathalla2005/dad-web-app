@@ -5,7 +5,7 @@ ort.env.wasm.numThreads=1
 ort.env.wasm.wasmPaths=location.origin+'/'
 const ints=a=>new ort.Tensor('int64',BigInt64Array.from(a,BigInt),[1,a.length])
 const scalar=x=>new ort.Tensor('float32',Float32Array.of(x),[1])
-self.onmessage=async({data:{text,speed,mode}})=>{
+self.onmessage=async({data:{text,speed,mode,conversation=false}})=>{
  try{
   if(mode==='marks'){
    const {vocalize}=await import('/features/study/tashkil.js')
@@ -26,12 +26,12 @@ self.onmessage=async({data:{text,speed,mode}})=>{
   for(const [i,{tokens,stress,duration}] of inputs.entries()){
    postMessage({progress:(i+1)+' / '+inputs.length})
    const {audio}=await session.run({tokens:ints(tokens),stress:ints(stress),duration_override:ints(duration),
-    voice:new ort.Tensor('int64',BigInt64Array.of(0n),[1]),speed:scalar(speed),pitch_shift:scalar(-.145),pitch_range:scalar(.78)})
+    voice:new ort.Tensor('int64',BigInt64Array.of(0n),[1]),speed:scalar(speed),pitch_shift:scalar(conversation?(parts[i].endsWith('؟')?-.045:-.09):-.145),pitch_range:scalar(conversation?.94:.78)})
    const samples=audio.data
    let peak=0
    for(const v of samples)peak=Math.max(peak,Math.abs(v))
    if(!(peak>1e-5))throw Error('لم يتكوّن صوت واضح. راجع التشكيل.')
-   const pcm=new Int16Array(samples.length+7200)
+   const pcm=new Int16Array(samples.length+(conversation?(/[؟!]/u.test(parts[i])?10800:parts[i].endsWith('.')?8400:4200):7200))
    for(let j=0;j<samples.length;j++)pcm[j+1200]=Math.round(23000*samples[j]/peak)
    audio.dispose()
    for(let j=0;j<pcm.length;j+=1152)buffers.push(mp3.encodeBuffer(pcm.subarray(j,j+1152)))

@@ -1,8 +1,11 @@
-import {copyFileSync} from 'node:fs'
+import {readFileSync,writeFileSync,copyFileSync} from 'node:fs'
 copyFileSync('node_modules/fflate/esm/browser.js','public/fflate.js')
 copyFileSync('node_modules/fflate/LICENSE','public/fflate-license.txt')
 for(const name of ['pdf','pdf.worker']){
- copyFileSync('node_modules/pdfjs-dist/build/'+name+'.min.mjs','public/'+name+'.js')
+ // PDF text positioning on browsers without Math.sumPrecise, including workers.
+ const source=readFileSync('node_modules/pdfjs-dist/build/'+name+'.min.mjs','utf8')
+ const sum='(Math.sumPrecise??(values=>{let s=0,c=0;for(const n of values){const t=s+n;c+=Math.abs(s)>=Math.abs(n)?(s-t)+n:(n-t)+s;s=t}return s+c}))'
+ writeFileSync('public/'+name+'.js',source.replaceAll('Math.sumPrecise(',sum+'('))
 }
 copyFileSync('node_modules/pdfjs-dist/LICENSE','public/pdf-license.txt')
 copyFileSync('node_modules/jsqr/dist/jsQR.js','public/jsQR.js')

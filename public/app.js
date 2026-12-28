@@ -103,7 +103,7 @@ async function call(b,canRetry=true){
  if(b.op==='login')pageBinding=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('')
  if(!pageBinding)return {login:true}
  const binding=pageBinding
- const r=await fetch('/api/school',{cache:'no-store',keepalive:leaving&&['draft','endVideo'].includes(b.op),signal:AbortSignal.timeout(b.data?60000:18000),method:'POST',headers:{'Content-Type':'application/json','X-Bayan':'1','X-Bayan-Page':binding},body:JSON.stringify(db?.assistant?{context:db.context,...b}:b)})
+ const r=await fetch('/api/school',{cache:'no-store',keepalive:leaving&&['draft','endVideo'].includes(b.op),signal:AbortSignal.timeout(b.op==='localArabic'?110000:b.data?60000:18000),method:'POST',headers:{'Content-Type':'application/json','X-Bayan':'1','X-Bayan-Page':binding},body:JSON.stringify(db?.assistant?{context:db.context,...b}:b)})
  if(!r.headers.get('content-type')?.includes('application/json'))throw Error('الخادم غير متاح حاليًا. أعد المحاولة.')
  const x=await r.json()
  if(leaving||binding!==pageBinding)throw Error('انتهت الصفحة')
@@ -650,7 +650,12 @@ document.onclick=async ev=>{
  case 'arabicTalk':{
   if(!canStudy())break
   const {arabicTalk}=await import('./features/study/arabic.js')
-  if(canStudy())arabicTalk(modal,lessons().filter(scoped),canStudy)
+  if(canStudy()){
+   const original=db,grade=g,group=batchId
+   arabicTalk(modal,lessons().filter(scoped),()=>db===original&&grade===g&&group===batchId&&canStudy(),{
+    grade:g,call,resources:(db.resources||[]).filter(x=>x.g===g&&x.term===(manualTerm||currentTerm())&&x.file?.ext==='pdf')
+   })
+  }
   break
  }
  case 'tutor':{

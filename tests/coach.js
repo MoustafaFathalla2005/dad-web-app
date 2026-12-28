@@ -94,3 +94,26 @@ test('Arabic conversation, contrasts, follow-ups and scope',()=>{
  assert.match(lookup('مريم',lookup('اشرح الفاعل').topic).text,/بالضبط/)
  assert.equal(lookup('أعرب الفاعل في المثال'),null)
 })
+
+import {catalog} from '../public/features/study/egypt.js'
+import {reader} from '../public/features/study/source-room.js'
+import {tutorRequest} from '../api/_arabic.js'
+test('Official PDF index and session-only retrieval',()=>{
+ assert.equal(new Set(catalog.map(x=>x[0])).size,12)
+ for(const [grade,title,url] of catalog){
+  assert.ok(grade>=0&&grade<=11&&title)
+  assert.equal(new URL(url).origin,'https://elearnningcontent.blob.core.windows.net')
+ }
+ const query=reader([{page:31,text:'تغلي المياه عند درجة حرارة مرتفعة'},{page:32,text:'الجبال والهضاب من التضاريس'}])
+ assert.equal(query('الجبال').page,32)
+ assert.equal(query('ما الفاعل'),null)
+})
+test('Local tutor sends only bounded study context, rejects incomplete output',async()=>{
+ const {answer}=await tutorRequest({question:'اشرح',passage:'س'.repeat(4000),secret:'never'},async(url,opts)=>{
+  assert.equal(url,'http://127.0.0.1:11434/api/generate')
+  assert.ok(!opts.body.includes('never')&&opts.body.length<2000)
+  return Response.json({response:'</think>إجابة',done:true})
+ })
+ assert.equal(answer,'إجابة')
+ assert.ok((await tutorRequest({question:'س'},async()=>Response.json({response:'</think>نص',done:true,done_reason:'length'}))).error)
+})

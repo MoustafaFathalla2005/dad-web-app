@@ -40,7 +40,7 @@ export async function prepareMaterial(b,call){
  status.textContent='اكتمل الرفع · جارٍ نشر المادة'
  b.file={...info,parts}
 }
-export async function downloadMaterial(item,call,notify){
+export async function materialBlob(item,call,notify){
  if(!item?.file)return
  const parts=[]
  for(let i=0;i<item.file.parts.length;i++){
@@ -51,6 +51,11 @@ export async function downloadMaterial(item,call,notify){
  }
  const blob=new Blob(parts,{type:'application/octet-stream'})
  if(blob.size!==item.file.bytes)throw Error('الملف غير مكتمل')
+ return blob
+}
+export async function downloadMaterial(item,call,notify){
+ const blob=await materialBlob(item,call,notify)
+ if(!blob)return
  const link=document.createElement('a')
  link.href=URL.createObjectURL(blob)
  link.download=item.title+'.'+item.file.ext

@@ -611,6 +611,15 @@ export default async function handler(req,res){
   if(!clip)return send({error:'لا يوجد مقطع'},404)
   return send({data:clip})
  }
+ if(b.op==='localArabic'){
+  if(!local||!(manager||u==='A'||student))return send({error:'غير متاح'},403)
+  if(student&&db.exams.some(e=>{
+   const run=student.work?.[e.id]
+   return run?.start&&!run.end&&!e.closed&&Date.now()<run.start+e.minutes*60000
+  }))return send({error:'أكمل الامتحان أولًا.'},403)
+  const {tutorRequest}=await import('./_arabic.js')
+  return send(await tutorRequest(b))
+ }
  if(b.op==='pdf'){
  let lesson=db.lessons.find(x=>x.id===b.lesson&&x.pdf)
  if(b.task){

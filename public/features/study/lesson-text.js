@@ -18,20 +18,21 @@ export function pageText(items){
  flush()
  return lines.join('\n')
 }
-export async function lessonText(base64){
+export async function lessonText(base64,start=1){
  const {getDocument,GlobalWorkerOptions}=await import('/pdf.js')
  GlobalWorkerOptions.workerSrc='/pdf.worker.js'
- const data=Uint8Array.from(atob(base64),c=>c.charCodeAt(0))
+ const data=base64 instanceof Uint8Array?base64:Uint8Array.from(atob(base64),c=>c.charCodeAt(0))
  const job=getDocument({data,isEvalSupported:false,disableFontFace:true,useWasm:false})
  let worker,scans=0,scanFailed=false
  const timer=setTimeout(()=>job.destroy(),150000)
  try{
   const pdf=await job.promise
   let text=''
-  const limit=Math.min(pdf.numPages,25)
+  if(!Number.isInteger(start)||start<1||start>pdf.numPages)throw Error('رقم الصفحة خارج الكتاب')
+  const limit=Math.min(pdf.numPages,start+24)
   let pages=0
   const sources=[]
-  for(let i=1;i<=limit&&text.length<40000;i++){
+  for(let i=start;i<=limit&&text.length<40000;i++){
    const page=await pdf.getPage(i)
    const content=await page.getTextContent()
    let body=pageText(content.items).slice(0,40000-text.length)

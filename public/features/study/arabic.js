@@ -1,5 +1,5 @@
 import {studyIndex,excerpts} from './search.js'
-import {plain} from './curriculum.js'
+import {plain,sourceQuiz} from './curriculum.js'
 import {bank,microphone} from './coach.js'
 import {speakButton} from './reading.js'
 
@@ -75,7 +75,8 @@ export function lookup(q,last,lessons=[],search){
  return {topic:rows[0],text:rows.map(([name,rule,example])=>name+'، '+rule+' مثال، '+example).join('\n')}
 }
 
-export function arabicTalk(modal,lessons,allowed){
+import {sourceRoom} from './source-room.js'
+export function arabicTalk(modal,lessons,allowed,options={}){
  modal('محادثة عربية',`<section id="arabicRoom">
  <div role="log">أهلًا بيك! اسألني عن قاعدة، أو اكتب «درس» وبعدها عنوان الدرس.</div>
  <div class="actions"><button>ما الفرق بين الحال والنعت؟</button><button>هات مثال</button><button>اختبرني</button></div>
@@ -107,8 +108,19 @@ export function arabicTalk(modal,lessons,allowed){
  }
  voices()
  window.speechSynthesis?.addEventListener('voiceschanged',voices)
- root.stopSpeech=speakButton(player,()=>answer,undefined,'أعد الاستماع',{voice:()=>voice.value,rate:()=>Number(rate.value)})
+ root.stopSpeech=speakButton(player,()=>answer.replace(/[؛:]/gu,'. ').replace(/\*+/gu,''),undefined,'أعد الاستماع',{conversation:true,voice:()=>voice.value,rate:()=>Number(rate.value)})
  const valid=()=>root.isConnected&&dialog.open&&allowed()
+ let attached,turn=0,previous='',lastQuery='',passage,quiz
+ const clearFile=sourceRoom(root,lessons,options,valid,value=>{
+  attached=value;passage=null;quiz=null;turn++;previous='';lastQuery='';last=null;root.stopSpeech();answer='';state.textContent=''
+ })
+ const useModel=document.createElement('input')
+ if(options.call&&['127.0.0.1','localhost'].includes(location.hostname)){
+  const label=document.createElement('label')
+  useModel.type='checkbox'
+  label.append(useModel,' شرح إضافي على هذا الكمبيوتر · Qwen 3 (4B) · تجريبي')
+  find('form').after(label)
+ }
  const cancel=microphone(root,text=>{input.value=text.slice(0,360);queueMicrotask(()=>{if(valid()){find('[role=status]').textContent=send.checked?'':'راجع السؤال ثم اضغط اسأل.';if(send.checked)ask()}})})
  function line(title,text){
   const p=document.createElement('p'),b=document.createElement('strong')
@@ -145,11 +157,47 @@ export function arabicTalk(modal,lessons,allowed){
    worker.postMessage({file:local.files[0]})
   }catch{fail()}
  }
- function ask(){
+ async function ask(){
   const q=input.value.trim()
   if(!valid()||busy||!q)return
   cancel();root.stopSpeech();find('[role=status]').textContent='';input.value='';line('أنت',q)
-  const result=lookup(q,last,lessons,findLesson)
+  const token=++turn
+  if(attached&&passage){
+   const citation=attached.name+' · صفحة '+passage.page
+   if(/^(اختبرني|سؤال|اسالني)$/.test(norm(q))){
+    quiz=sourceQuiz(passage.text)
+    return reply(quiz?.prompt||'جرّب مقطعًا أطول للتدريب.',citation)
+   }
+   if(quiz){
+    const current=quiz
+    quiz=null
+    if(norm(q)===norm(current.answer))return reply('أحسنت، الإجابة مطابقة للنص. '+current.reason,citation)
+    if(/^(الاجابه|الحل|مش عارف|استسلم)$/.test(norm(q))||q.split(/\s+/).length===1)
+     return reply('الكلمة الواردة في النص هي '+current.answer+'. '+current.reason,citation)
+   }
+   if(/^(اقراها|عيد|كرر|تاني|كرر الاجابه)$/.test(norm(q)))return reply(passage.text,citation)
+  }
+  const follow=/^(وضح|بسط|اشرح تاني|هات مثال|ليه|مش فاهم|كمل|مثال)/.test(norm(q))
+  const query=follow&&lastQuery?lastQuery:q
+  lastQuery=query
+  const hit=attached?.search(query)
+  passage=hit
+  const result=attached?(hit?{text:hit.text,source:attached.name+' · صفحة '+hit.page}:null):lookup(q,last,lessons,findLesson)
+  if(attached&&!result)return reply('لم أجد ما يكفي في الصفحات المقروءة. جرّب كلمات من النص أو غيّر صفحة البداية.','ملفك')
+  if(useModel.checked){
+   state.textContent='المعلّم المحلي بيجهّز الشرح…'
+   try{
+    const res=await options.call({op:'localArabic',question:q,previous:follow?previous:'',passage:result?.topic?.[1]||result?.text||''})
+    if(token!==turn||!valid())return
+    if(!res.answer)throw Error()
+    state.textContent='';previous=res.answer;last=result?.topic
+    if(result?.source)line(result.source,result.text)
+    return reply(res.answer,'شرح محلي تجريبي · راجع الإجابة')
+   }catch{
+    if(token!==turn||!valid())return
+    state.textContent='تعذّر الشرح المحلي، المكتبة متاحة.'
+   }
+  }
   last=result?.topic
   if(result)return reply(result.text,result.source?'من درس · '+result.source:'مكتبة بيان')
   const creative=/^(اكتب|صغ|الف|اقترح) (لي )?(جمله|عباره|وصفا|سطر)/.test(norm(q))
@@ -163,7 +211,7 @@ export function arabicTalk(modal,lessons,allowed){
  for(const b of root.children[1].children)b.onclick=()=>{input.value=b.textContent;ask()}
  find('#resetTalk').onclick=()=>{
   cancel();root.stopSpeech();if(busy)unload()
-  answer='';last=null;input.value='';log.textContent='ابدأ محادثة جديدة';find('[role=status]').textContent=''
+  clearFile();state.textContent='';answer='';last=null;input.value='';log.textContent='ابدأ محادثة جديدة';find('[role=status]').textContent=''
  }
  function close(){
   unload();cancel();root.stopSpeech();observer.disconnect()
