@@ -24,3 +24,11 @@ for(const name of ['ort.wasm.min.mjs','ort-wasm-simd-threaded.mjs','ort-wasm-sim
  copyFileSync('node_modules/onnxruntime-web/dist/'+name,'public/'+name)
 copyFileSync('node_modules/@breezystack/lamejs/dist/lamejs.js','public/mp3-encoder.js')
 copyFileSync('node_modules/@breezystack/lamejs/LICENSE','public/mp3-license.txt')
+
+// Optional local inference. Never prefetch weights with the application shell.
+copyFileSync('node_modules/@huggingface/transformers/dist/transformers.min.js','public/bayan-transformers.js')
+copyFileSync('node_modules/@huggingface/transformers/LICENSE','public/bayan-transformers-license.txt')
+for(const ext of ['wasm','mjs']){
+ const name='ort-wasm-simd-threaded.jsep.'+ext
+ copyFileSync('node_modules/@huggingface/transformers/node_modules/onnxruntime-web/dist/'+name,'public/'+name)
+}

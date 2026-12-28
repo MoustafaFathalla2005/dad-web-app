@@ -9,7 +9,7 @@ const grammar=[
  ['الفعل الماضي','تخيّل أن الحدث حصل أمس وانتهى.','نَامَ الطِّفْلُ مُبَكِّرًا.','ما الفعل الذي حدث في الماضي؟','نام','نَامَ فعل ماض.'],
  ['الفعل المضارع','فكّر في حدث يقع الآن أو سيقع لاحقًا.','يَكْتُبُ عَلِيٌّ دَرْسَهُ.','ما الفعل المضارع؟','يكتب','يَكْتُبُ فعل مضارع.']
 ]
-const bank=[...grammar,...courses]
+export const bank=[...grammar,...courses]
 export function suggestTerms(rows,transcript){
  const tokens=s=>plain(s).match(/[ء-ي]{4,}/gu)||[]
  const heard=tokens(transcript),lexicon=new Set(tokens(rows.map(r=>r.text).join(' ')))
@@ -76,7 +76,7 @@ export function lessonCoach(rows){
  }
  return (action,input)=>{const answer=respond(action,input);return answer&&{...answer,index}}
 }
-function microphone(host,onText){
+export function microphone(host,onText){
  const mic=host.querySelector('.coachMic'),status=host.querySelector('[role=status]')
  const dialog=host.closest('dialog')
  let recorder,stream,timer,worker,version=0

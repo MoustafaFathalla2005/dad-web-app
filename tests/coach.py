@@ -82,5 +82,18 @@ with tempfile.TemporaryDirectory() as td:
    with p.expect_download() as video:p.click('.studyOutput a[download]')
    assert video.value.path().stat().st_size>1000
    print('Coach, microphone off, layout, quiz, reset, table, map and WebM OK')
+   p.reload()
+   p.evaluate('''async()=>{
+    const {arabicTalk}=await import('/features/study/arabic.js')
+    const d=document.createElement('dialog');document.body.append(d)
+    arabicTalk((_,html)=>{d.innerHTML=html;d.showModal()},[],()=>true)
+   }''')
+   p.locator('#arabicRoom [type=checkbox]').first.uncheck()
+   p.locator('#arabicRoom input').first.fill('ما هو الفاعل؟')
+   p.locator('#arabicRoom input').first.press('Enter')
+   p.locator('#arabicRoom').get_by_text('هات مثال',exact=True).click()
+   assert 'هي الفاعل' in p.locator('#arabicRoom [role=log]').inner_text()
+   p.locator('#resetTalk').click()
+   assert 'هي الفاعل' not in p.locator('#arabicRoom [role=log]').inner_text()
    browser.close()
  finally:proc.terminate();proc.wait()

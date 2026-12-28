@@ -136,3 +136,11 @@ dialog audio{width:100%;margin-block:10px}
 .shareOptions .shareSet{min-width:0;border:1px solid #659e9855;border-radius:12px;margin:12px 0}
 .sharePeople:not([hidden]){display:grid;gap:8px;max-height:240px;overflow:auto;padding:8px}
 .sharePeople input[type=checkbox]{width:auto}
+
+#arabicRoom {display:grid;gap:.8rem;min-width:0}
+#arabicRoom [role=log] {max-height:36dvh;overflow:auto;overflow-wrap:anywhere;white-space:pre-line;padding:.6rem}
+#arabicRoom [role=log] p {padding:.7rem 1rem;border-radius:1rem;background:rgba(55,163,134,.12);margin:.4rem 0 .4rem 6%}
+#arabicRoom [role=log] p:nth-of-type(odd){background:rgba(135,146,176,.13);margin-inline:8% 0}
+#arabicRoom label:has(input[type=checkbox]) {display:flex;align-items:center;gap:.4rem}
+#arabicRoom input[type=checkbox]{width:1.2rem;height:1.2rem}
+#arabicRoom #resetTalk {justify-self:end}

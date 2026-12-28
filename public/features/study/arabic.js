@@ -1,0 +1,175 @@
+import {studyIndex,excerpts} from './search.js'
+import {plain} from './curriculum.js'
+import {bank,microphone} from './coach.js'
+import {speakButton} from './reading.js'
+
+const extra=[
+ ['نائب الفاعل','عندما نحذف الفاعل ونبني الفعل للمجهول، ينوب عنه اسم مرفوع.','فُتِحَ البابُ. البابُ نائب فاعل.'],
+ ['اسم الفاعل','يدل على من قام بالفعل. صُغه من الثلاثي على وزن فاعل.','كَتَبَ، فهو كاتِب.'],
+ ['اسم المفعول','يدل على ما وقع عليه الفعل. وزنه من الثلاثي مفعول.','كَتَبَ رسالةً، فالرسالة مكتوبة.'],
+ ['المفعول المطلق','مصدر منصوب يؤكد الفعل أو يبيّن نوعه أو عدده.','قفزتُ قفزتينِ. هنا عرفنا عدد القفزات.'],
+ ['المفعول لأجله','مصدر منصوب يبيّن سبب الفعل. اسأل لماذا؟','ذاكرتُ رغبةً في النجاح.'],
+ ['المفعول فيه','ظرف منصوب يبيّن زمان الفعل أو مكانه.','سافرتُ صباحًا. متى سافرت؟ صباحًا.'],
+ ['الحال','وصف منصوب يبيّن هيئة صاحبه وقت الفعل. اسأل كيف؟','رجعَ الطفلُ مبتسمًا. كيف رجع؟ مبتسمًا.'],
+ ['النعت','يصف اسمًا قبله ويتبعه في الإعراب.','قرأتُ كتابًا مفيدًا. مفيدًا نعت منصوب مثل كتابًا.'],
+ ['التمييز','اسم نكرة يوضح معنى مبهمًا قبله.','اشتريتُ عشرين كتابًا. كتابًا يوضح المعدود.'],
+ ['المضاف إليه','هو الاسم الثاني في تركيب الإضافة ويكون مجرورًا.','بابُ المدرسةِ. المدرسةِ مضاف إليه مجرور.'],
+ ['البدل','تابع مقصود بالحكم ويمكن في بدل الكل إحلاله محل المتبوع.','حضرَ صديقُك خالدٌ. يصح أن تقول حضرَ خالدٌ.'],
+ ['التوكيد المعنوي','يقوّي المعنى بألفاظ مثل نفس وعين وكل، مع ضمير يعود على المؤكَّد.','حضر الطلابُ كلُّهم.'],
+ ['العطف','يربط حرف العطف بين المعطوف وما قبله، ويتبع المعطوف ما قبله في الإعراب.','حضرَ عليٌّ وسعيدٌ. سعيدٌ معطوف مرفوع.'],
+ ['كان وأخواتها','تدخل على الجملة الاسمية فترفع الاسم وتنصب الخبر.','كان الجوُّ جميلًا. الجوُّ اسم كان وجميلًا خبرها.'],
+ ['إن وأخواتها','تنصب الاسم وترفع الخبر.','إنَّ العلمَ نورٌ. العلمَ اسم إنَّ ونورٌ خبرها.'],
+ ['الأفعال الخمسة','كل مضارع اتصلت به ألف الاثنين أو واو الجماعة أو ياء المخاطبة. ترفع بثبوت النون وتنصب وتجزم بحذفها.','هم يكتبونَ. لن يكتبوا. لم يكتبوا.'],
+ ['جمع المذكر السالم','يرفع بالواو وينصب ويجر بالياء.','وصل المعلمونَ. شكرتُ المعلمينَ.'],
+ ['جمع المؤنث السالم','يرفع بالضمة وينصب ويجر بالكسرة.','كرّمتُ الطالباتِ. لاحظ الكسرة في حال النصب.'],
+ ['جمع التكسير','تتغير فيه صورة المفرد عند الجمع.','كتاب وجمعه كُتُب، وقلم وجمعه أقلام.'],
+ ['فعل الأمر','يطلب وقوع فعل في المستقبل، وهو مبني.','اكتبْ اسمك. اكتبْ فعل أمر مبني على السكون.'],
+ ['همزة الوصل','تُنطق عند الابتداء وتسقط في النطق عند وصلها بما قبلها.','اكتبْ، ثم قل واكتبْ. لا تنطق همزة بعد الواو.'],
+ ['همزة القطع','تُنطق في الابتداء والوصل. جرّب إضافة الواو.','أحمد، وأحمد. ما زلت تسمع الهمزة.'],
+ ['التاء المربوطة','تُنطق هاء عند الوقف وتاء عند الوصل بالحركة.','مدرسة، وهذه مدرسةٌ جميلةٌ.'],
+ ['التاء المفتوحة','تبقى تاء عند الوقف والوصل.','بيت، وهذا بيتٌ واسعٌ.'],
+ ['الطباق','يجمع بين الكلمة وضدها لتوضيح المعنى.','يتعاقب الليل والنهار. التضاد بين الليل والنهار.'],
+ ['الكناية','تعبير تقصد به معنى ملازمًا لمعناه الظاهر، مع إمكان إرادة المعنى الظاهر.','فلان كثير الرماد. كناية عن الكرم لكثرة الطبخ للضيوف قديمًا.'],
+ ['السجع','اتفاق أواخر الجمل في النثر في الحرف الأخير.','الصِّدقُ منجاة، والكذبُ مهلكة.'],
+ ['أسلوب الاستفهام','نستخدم أداة تناسب المطلوب. أين للمكان ومتى للزمان وكيف للحال.','أين المكتبة؟ متى تفتح؟'],
+ ['أسلوب النهي','نطلب ترك الفعل باستخدام لا الناهية وفعل مضارع مجزوم.','لا تُهملْ واجبك.'],
+ ['كتابة فقرة','ابدأ بفكرة واحدة، واشرحها بمثال، ثم اختم بنتيجة.','القراءة توسّع خيالي. أزور في القصص بلادًا بعيدة. لذلك أقرأ كل يوم.']
+]
+export const topics=[...bank.slice(0,11),...extra]
+const glossary=[
+ ['شجاع','جريء','جبان'],['سخي','كريم','بخيل'],['سريع','عاجل','بطيء'],['ذكي','فطن','غبي'],['مسرور','سعيد','حزين'],['قوي','متين','ضعيف'],['قريب','دانٍ','بعيد'],['جميل','حسن','قبيح'],['قديم','عتيق','جديد'],['واسع','فسيح','ضيق'],['صعب','عسير','سهل'],['واضح','جليّ','غامض'],['مرتفع','عالٍ','منخفض'],['نشط','نشيط','كسول'],['صادق','صَدوق','كاذب'],['ظلام','عتمة','نور'],['راحة','استراحة','تعب'],['هدوء','سكون','ضجيج'],['فرح','سرور','حزن'],['نجاح','فلاح','إخفاق'],['سلام','سِلْم','حرب'],['علم','معرفة','جهل'],['اجتهاد','مثابرة','إهمال'],['أمل','رجاء','يأس'],['شجاعة','جرأة','جبن'],['كرم','سخاء','بخل'],['بداية','بدء','نهاية'],['حب','مودة','كراهية'],['يحب','يهوى','يكره'],['يبدأ','يشرع','ينتهي'],['يصعد','يرتقي','يهبط'],['يجمع','يضم','يفرّق']
+]
+const norm=s=>plain(s).replace(/ة/g,'ه').replace(/\s+/g,' ')
+const aliases={'كان وأخواتها':['كان واخواتها'],'إن وأخواتها':['ان واخواتها'],'النعت':['الصفة'],'المفعول فيه':['ظرف الزمان','ظرف المكان']}
+export function lookup(q,last,lessons=[],search){
+ const t=norm(q).replace(/^طب (يعني|ايه)/,'$1'),s=' '+t+' '
+ if(/^(شكرا|شكرا جدا|تسلم|تمام)$/.test(t))return {topic:last,text:'العفو! لو تحب نكمّل، اسألني عن مثال أو قول اختبرني.'}
+ const word=t.match(/(?:مرادف|معني|معنى|مضاد|عكس|ضد|يعني ايه) (?:كلمه )?([^ ]+)$/)
+ if(word){
+  const entry=glossary.find(row=>row.slice(0,2).some(x=>norm(x)===word[1]||'ال'+norm(x)===word[1]))
+  if(entry){
+   const [a,b,c]=entry
+   return {text:'في المعنى الشائع، '+a+' و'+b+' متقاربان في المعنى، والعكس '+c+'. وقد يختلف المعنى حسب الجملة.'}
+  }
+ }
+ if(/^(اهلا|مرحبا|السلام عليكم|ازيك|هاي|صباح الخير)$/.test(t))return {text:'أهلًا بيك! تحب نبدأ بشرح قاعدة ولا نقارن بين كلمتين؟'}
+ if(last&&last[4]&&norm(last[4])===t)return {topic:last,text:'بالضبط! '+last[5]}
+ if(last&&/^(طب |طيب |ممكن )?(هات مثال|اديني مثال|مثال|وضح|بسط|مش فاهم|اشرح تاني|سؤال|اختبرني|الاجابه|ليه)$/.test(t)){
+  const [,rule,example,quiz,,why]=last
+  return {topic:last,text:/اختبرني|سؤال/.test(t)?quiz||'اشرح بأسلوبك معنى '+last[0]+'، ثم قل «الإجابة» لمقارنة شرحك بالقاعدة.':/الاجابه|ليه/.test(t)?why||rule+' '+example:example+' '+(why||rule)}
+ }
+ const hits=topics.map(row=>{
+  const words=[row[0],...(row[0].startsWith('ال')?[row[0].slice(2)]:[]),...(aliases[row[0]]||[])].map(norm)
+  const match=words.find(x=>s.includes(' '+x+' ')||s.includes(' و'+x+' '))
+  return {row,match}
+ }).filter(x=>x.match).sort((a,b)=>b.match.length-a.match.length)
+ const picked=hits.filter((x,i)=>!hits.slice(0,i).some(y=>y.match.includes(x.match)))
+ const docs=lessons.filter(l=>l.text&&l.title&&norm(l.title).length>=3&&s.includes(' '+norm(l.title)+' '))
+ if(docs.length&&(!picked.length||t.includes('درس')))return {source:docs[0].title,text:docs[0].text.slice(0,450)}
+ if(!picked.length&&search){
+  const hit=search(q,1)[0]
+  if(hit?.score>=.33)return {source:hit.item.title,text:excerpts(hit.item.title,hit.item.text,q,2).join(' ').slice(0,450)}
+ }
+ if(!picked.length||/اعرب|اعراب|ما جمع|ما مفرد|مرادف|مضاد|اكتب لي/.test(t))return null
+ const rows=picked.slice(0,2).map(x=>x.row)
+ return {topic:rows[0],text:rows.map(([name,rule,example])=>name+'، '+rule+' مثال، '+example).join('\n')}
+}
+
+export function arabicTalk(modal,lessons,allowed){
+ modal('محادثة عربية',`<section id="arabicRoom">
+ <div role="log">أهلًا بيك! اسألني عن قاعدة، أو اكتب «درس» وبعدها عنوان الدرس.</div>
+ <div class="actions"><button>ما الفرق بين الحال والنعت؟</button><button>هات مثال</button><button>اختبرني</button></div>
+ <form><input required maxlength="360" placeholder="اكتب سؤالك هنا" aria-label="السؤال"><div class="actions"><button class="primary">اسأل</button><button type="button" class="coachMic">تكلّم</button><small role="status"></small></div></form>
+ <div class="actions"><label><input type="checkbox" checked> اسمع الرد</label><label><input type="checkbox"> أرسل كلامي بعد التفريغ</label></div>
+ <div class="actions" id="listenBack"></div>
+ <details><summary>الصوت والكتابة الإبداعية</summary>
+ <label>الصوت<select><option value="">تلقائي</option><option value="nutq">نُطق</option></select></label>
+ <label>سرعة القراءة<select><option value="1">عادية</option><option value=".8">بطيئة</option><option value="1.15">سريعة</option></select></label>
+ <p>للتجربة اكتب «اكتب جملة عن البحر». نموذج تجريبي بطيء للمسودات فقط. يحتاج ذاكرة كبيرة وقد يخطئ. راجع الإجابة مع معلّمك.</p>
+ <label>اختياري للكمبيوتر فقط · اختر ملف model_q4.onnx المحمّل مسبقًا لتوفير الباقة<input type="file" accept=".onnx"></label>
+ <button id="modelToggle">تحميل النموذج · نحو ٩٢٠ ميجابايت</button></details>
+ <small id="modelState" aria-live="polite"></small>
+ <button id="resetTalk">مسح المحادثة</button></section>`)
+ const root=document.querySelector('#arabicRoom'),dialog=root.closest('dialog'),find=s=>root.querySelector(s)
+ const log=find('[role=log]'),input=find('input'),player=find('#listenBack'),toggle=find('#modelToggle'),state=find('#modelState')
+ const [auto,send]=root.querySelectorAll('[type=checkbox]'),[voice,rate]=root.querySelectorAll('select')
+ let search
+ const findLesson=(q,n)=>{
+  search??=studyIndex(lessons.filter(l=>l.title&&l.text).map(l=>({title:l.title,text:l.text.slice(0,5000)})),{trigrams:false})
+  return search(q,n)
+ }
+ let last,answer='',worker,ready=false,busy=false,timer
+ function voices(){
+  const value=voice.value
+  voice.options.length=2
+  for(const v of window.speechSynthesis?.getVoices()||[])if(v.localService&&/^ar/i.test(v.lang))voice.add(new Option(v.name,v.voiceURI))
+  voice.value=value
+ }
+ voices()
+ window.speechSynthesis?.addEventListener('voiceschanged',voices)
+ root.stopSpeech=speakButton(player,()=>answer,undefined,'أعد الاستماع',{voice:()=>voice.value,rate:()=>Number(rate.value)})
+ const valid=()=>root.isConnected&&dialog.open&&allowed()
+ const cancel=microphone(root,text=>{input.value=text.slice(0,360);queueMicrotask(()=>{if(valid()){find('[role=status]').textContent=send.checked?'':'راجع السؤال ثم اضغط اسأل.';if(send.checked)ask()}})})
+ function line(title,text){
+  const p=document.createElement('p'),b=document.createElement('strong')
+  b.textContent=title;p.append(b,'\n'+text);log.append(p)
+  while(log.childElementCount>12)log.firstElementChild.remove()
+  log.scrollTop=log.scrollHeight
+ }
+ function reply(text,source){
+  if(!valid())return
+  answer=text;line(source,text)
+  if(auto.checked)player.querySelector('button').click()
+ }
+ function unload(message=''){
+  clearTimeout(timer);worker?.terminate();worker=null;busy=false;ready=false
+  state.textContent=message;local.onchange()
+ }
+ const fail=()=>unload('تعذّر تشغيل النموذج. المكتبة والأمثلة ما زالت متاحة.')
+ const local=find('input[type=file]')
+ local.onchange=()=>{if(!worker)toggle.textContent=local.files.length?'تشغيل بالملف المحلي':'تحميل النموذج · نحو ٩٢٠ ميجابايت'}
+ toggle.onclick=()=>{
+  if(worker)return unload()
+  if(!valid())return
+  try{
+   worker=new Worker('/arabic-worker.js',{type:'module'})
+   toggle.textContent='إيقاف النموذج';state.textContent='جارٍ التحضير…'
+   worker.onerror=fail
+   worker.onmessage=({data})=>{
+    if(!valid())return unload()
+    if(data.error)return fail()
+    if(data.progress!=null&&Number.isFinite(data.progress))state.textContent='تحميل النموذج '+data.progress+'٪'
+    if(data.ready||data.answer){clearTimeout(timer);ready=true;busy=false;state.textContent='النموذج جاهز'}
+    if(data.answer)reply(data.answer,'مسودة مولّدة · راجعها مع المعلّم')
+   }
+   worker.postMessage({file:local.files[0]})
+  }catch{fail()}
+ }
+ function ask(){
+  const q=input.value.trim()
+  if(!valid()||busy||!q)return
+  cancel();root.stopSpeech();find('[role=status]').textContent='';input.value='';line('أنت',q)
+  const result=lookup(q,last,lessons,findLesson)
+  last=result?.topic
+  if(result)return reply(result.text,result.source?'من درس · '+result.source:'مكتبة بيان')
+  const creative=/^(اكتب|صغ|الف|اقترح) (لي )?(جمله|عباره|وصفا|سطر)/.test(norm(q))
+  if(!creative)return reply('مش لاقي إجابة موثوقة في مكتبة القواعد أو الدروس المتاحة. جرّب اسم القاعدة، أو اكتب «درس» وبعدها العنوان.','بيان')
+  if(!ready)return reply('افتح إعدادات الصوت والكتابة الإبداعية وشغّل النموذج أولًا، ثم اكتب طلبك مرة أخرى.','بيان')
+  busy=true;state.textContent='جارٍ التفكير…'
+  timer=setTimeout(fail,120000)
+  worker.postMessage({question:q.slice(0,120)})
+ }
+ find('form').onsubmit=e=>{e.preventDefault();e.stopPropagation();ask()}
+ for(const b of root.children[1].children)b.onclick=()=>{input.value=b.textContent;ask()}
+ find('#resetTalk').onclick=()=>{
+  cancel();root.stopSpeech();if(busy)unload()
+  answer='';last=null;input.value='';log.textContent='ابدأ محادثة جديدة';find('[role=status]').textContent=''
+ }
+ function close(){
+  unload();cancel();root.stopSpeech();observer.disconnect()
+  window.speechSynthesis?.removeEventListener('voiceschanged',voices)
+  dialog.removeEventListener('close',close)
+ }
+ const observer=new MutationObserver(()=>{if(!root.isConnected)close()})
+ observer.observe(dialog,{childList:true});dialog.addEventListener('close',close)
+}

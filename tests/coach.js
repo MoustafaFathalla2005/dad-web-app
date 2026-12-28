@@ -81,3 +81,16 @@ test('Narrated lesson distinguishes teacher sources, examples and pause for reca
  assert(scenes.some(x=>x.kind.includes('فكّر')))
  assert(scenes.every(x=>x.text))
 })
+
+import {lookup,topics} from '../public/features/study/arabic.js'
+test('Arabic conversation, contrasts, follow-ups and scope',()=>{
+ for(const row of topics)assert.equal(lookup('اشرح '+row[0]).topic,row)
+ const res=lookup('ما الفرق بين الحال والنعت؟')
+ assert.match(res.text,/النعت/)
+ assert.match(lookup('هات مثال',res.topic).text,/مبتسم/)
+ assert.equal(lookup('درس النيل',null,[]),null)
+ assert.equal(lookup('درس النيل',null,[{title:'النيل',text:'نهر'}]).text,'نهر')
+ assert.match(lookup('ما مرادف كلمة شجاع؟').text,/جريء/)
+ assert.match(lookup('مريم',lookup('اشرح الفاعل').topic).text,/بالضبط/)
+ assert.equal(lookup('أعرب الفاعل في المثال'),null)
+})
