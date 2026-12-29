@@ -1,4 +1,4 @@
-import {lessonCoach,suggestTerms} from '../public/features/study/coach.js'
+import {lessonCoach,suggestTerms,correctTerm} from '../public/features/study/coach.js'
 import {pairs} from '../public/features/study/reading.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
@@ -141,4 +141,23 @@ test('Arabic dictation suggests a term without replacing correct input',()=>{
  const rows=[{text:'المفعول'}]
  assert.equal(suggestTerms(rows,'ما المفعول').length,0)
  assert.ok(suggestTerms(rows,'ما المفعولل').some(o=>o.term==='المفعول'))
+})
+
+test('A chosen spelling hint retains hamza, matches vocalized input and changes one word only',()=>{
+ const rows=[{text:'إِمْلَاء الدرس'}],line='وإملااء، إِمْلااء إملااء'
+ const hit=suggestTerms(rows,line).find(x=>x.word==='إِمْلااء')
+ assert.equal(hit.term,'إملاء')
+ assert.equal(correctTerm(line,hit.word,hit.term),'وإملااء، إملاء إملااء')
+ assert.equal(correctTerm('وإملااء إملااء إملااء','إملااء','إملاء'),'وإملااء إملاء إملااء')
+ assert.equal(suggestTerms(rows,'إملاء').length,0)
+})
+
+test('Help offers voice and writing to learners and respects view-only office access',()=>{
+ const student=helpSearch({},()=>false)
+ assert.equal(student('الميكروفون مش شغال')[0].key,'soundCheck')
+ assert.equal(student('تدريب كتابة')[0].id,4)
+ assert.ok(helpSearch({guardian:true},()=>false)('مخارج الحروف').every(x=>x.id!==4))
+ const staff=helpSearch({teacher:true,faculty:true,levels:[0],billing:true,office:{accounts:1,fees:1}},()=>true)
+ assert.match(staff('ازاي اضيف طالب')[0].detail,/فقط/)
+ assert.match(staff('تحصيل')[0].detail,/فقط/)
 })

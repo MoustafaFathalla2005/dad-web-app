@@ -31,13 +31,15 @@ export function speakButton(container,source,highlight=()=>{},label='استمع 
   url=null;play.textContent=label;status.textContent='';highlight(-1)
  }
  const dialog=container.closest('dialog')
- const close=()=>{stop();saved.clear();monitor.disconnect()}
+ const close=()=>{stop();saved.clear();monitor.disconnect();dialog.removeEventListener('close',close)}
+ stop.dispose=close
  const monitor=new MutationObserver(()=>{if(!container.isConnected)close()})
  monitor.observe(dialog,{childList:true})
  dialog.addEventListener('close',close,{once:true})
  play.onclick=()=>{
   if(speaking)return stop()
-  const text=source(),job=++epoch
+  const text=source(),job=++epoch,started=performance.now()
+  const onStart=()=>{if(job===epoch)options.onStart?.(Math.round(performance.now()-started))}
   if(!text)return
   status.textContent='';speaking=true;play.textContent='إيقاف'
   const english=/[A-Za-z]/.test(text)&&!/[ء-ي]/u.test(text)
@@ -49,7 +51,7 @@ export function speakButton(container,source,highlight=()=>{},label='استمع 
   timer=setTimeout(fail,120000)
   if(voice){
    const u=new SpeechSynthesisUtterance(text)
-   u.voice=voice;u.lang=voice.lang;u.rate=options.conversation?(options.rate?.()||1)*.94:(options.rate?.()||.85);u.onend=finish;u.onerror=fail
+   u.voice=voice;u.lang=voice.lang;u.rate=options.conversation?(options.rate?.()||1)*.94:(options.rate?.()||.85);u.onstart=onStart;u.onend=finish;u.onerror=fail
    u.onboundary=e=>{if(e.name==='word')highlight(words(text.slice(0,e.charIndex)).length)}
    speechSynthesis.speak(u)
    return
@@ -57,7 +59,7 @@ export function speakButton(container,source,highlight=()=>{},label='استمع 
   if(english){stop();status.textContent='يلزم صوت إنجليزي محلي لهذه الفقرة.';return}
   const playback=blob=>{
    url=URL.createObjectURL(blob);player=new Audio(url);player.playbackRate=options.rate?.()||1
-   player.onended=finish;player.onerror=fail;status.textContent=''
+   player.onplaying=onStart;player.onended=finish;player.onerror=fail;status.textContent=''
    player.play().catch(fail)
   }
   if(saved.has(text))return playback(saved.get(text))
@@ -84,7 +86,13 @@ function dictate(button,report,onText){
  let engine
  const label=button.textContent
  const reset=()=>{engine=null;button.textContent=label}
- button.closest('dialog').addEventListener('close',()=>engine?.abort(),{once:true})
+ const dialog=button.closest('dialog')
+ const pause=()=>{if(document.hidden)engine?.abort()}
+ const dispose=()=>{engine?.abort();observer.disconnect();document.removeEventListener('visibilitychange',pause);dialog.removeEventListener('close',dispose)}
+ const observer=new MutationObserver(()=>{if(!button.isConnected)dispose()})
+ observer.observe(dialog,{childList:true})
+ document.addEventListener('visibilitychange',pause)
+ dialog.addEventListener('close',dispose,{once:true})
  button.onclick=async()=>{
   if(engine)return engine.stop()
   report.textContent='التحقق من دعم العربية محليًا…'
@@ -93,7 +101,7 @@ function dictate(button,report,onText){
    if(!Recognition?.available||!('processLocally' in Recognition.prototype))throw Error()
    const lang='ar-EG'
    if(await Recognition.available({langs:[lang],processLocally:true})!=='available')throw Error()
-   if(!button.closest('dialog[open]'))return
+   if(document.hidden||!button.closest('dialog[open]'))return reset()
    engine=new Recognition()
    engine.lang=lang;engine.processLocally=true
    if(!engine.processLocally)throw Error()
@@ -123,18 +131,24 @@ function localReplay(root,onClip){
  const note=document.createElement('small')
  note.textContent='حتى ٣٠ ثانية · يُحذف التسجيل عند إغلاق النافذة.'
  root.querySelector('.actions').after(button,player,note)
- let stream,rec,url,timer,closed=false
+ let stream,rec,url,timer,closed=false,request=0
+ const dialog=root.closest('dialog')
  const release=()=>{
   clearTimeout(timer)
   stream?.getTracks().forEach(track=>track.stop())
   stream=null
  }
  const stop=()=>{
-  if(rec?.state==='recording')rec.stop()
+  if(rec?.state==='recording'){button.disabled=true;rec.stop()}
   release()
  }
+ const pause=()=>{if(document.hidden){request++;stop();player.pause()}}
+ document.addEventListener('visibilitychange',pause)
  const cleanup=()=>{
-  closed=true;stop();player.pause()
+  if(closed)return
+  closed=true;stop();player.pause();onClip(null)
+  document.removeEventListener('visibilitychange',pause)
+  dialog.removeEventListener('close',cleanup)
   if(url)URL.revokeObjectURL(url)
   observer.disconnect()
  }
@@ -147,15 +161,16 @@ function localReplay(root,onClip){
   try{
    if(!window.MediaRecorder)throw Error()
    player.pause();onClip(null)
+   const task=++request
    stream=await navigator.mediaDevices.getUserMedia({audio:true,video:false})
-   if(closed||!root.isConnected)return release()
+   if(closed||document.hidden||task!==request||!root.isConnected)return release()
    const parts=[]
    rec=new MediaRecorder(stream)
    rec.ondataavailable=e=>{if(!closed&&e.data.size)parts.push(e.data)}
    rec.onstop=()=>{
     release()
     if(closed)return
-    button.textContent='سجّل مرة أخرى'
+    button.disabled=false;button.textContent='سجّل مرة أخرى'
     if(!parts.length)return
     if(url)URL.revokeObjectURL(url)
     const blob=new Blob(parts,{type:parts[0].type})

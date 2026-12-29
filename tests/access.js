@@ -93,3 +93,20 @@ test('Admin grants and revokes independently for the teacher and assistant',()=>
   assert.throws(()=>act(db,role,edit))
  }
 })
+
+test('A shared assistant has independent office rights for each teacher',()=>{
+ const links=['F','math'].map(lead=>({lead,levels:[0],limit:[0],permissions:[],cap:[]}))
+ const db={...empty(),facultyHash:'seed',teachers:[{id:'math',name:'Math',levels:[0],hash:'seed'}],
+  assistants:[{id:'shared',links}],operator:{id:'shared',...links[0]}}
+ const set=(lead,n)=>act(db,'T',{op:'officePolicy',target:'A:shared:'+lead,rights:{fees:n,accounts:n,settings:n}})
+ set('F',2);set('math',1)
+ assert.equal(view(db,'A').accounts,true)
+ db.operator={id:'shared',...links[1]}
+ assert.equal(view(db,'A').accounts,false)
+ assert.equal(view(db,'A').office.fees,1)
+ set('F',0)
+ assert.equal(view(db,'A').office.settings,1)
+ db.operator={id:'shared',...links[0]}
+ assert.equal(view(db,'A').office.fees,0)
+ assert.equal(view(db,'A').accounts,false)
+})

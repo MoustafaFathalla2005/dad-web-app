@@ -1,4 +1,5 @@
 // Whisper Tiny multilingual, Arabic transcription only. No audio leaves this worker.
+import {createSpectrum} from './features/study/spectrum.js'
 import * as ort from '/ort.wasm.min.mjs'
 ort.env.wasm.numThreads=1
 ort.env.wasm.wasmPaths=location.origin+'/'
@@ -13,21 +14,11 @@ function features(signal){
    row.push([k,2*Math.min((40*k-l)/(c-l),(r-40*k)/(r-c))/(r-l)])
   return row
  })
- const sin=new Float32Array(201*400),cos=new Float32Array(sin.length)
- for(let k=0;k<=200;k++)for(let n=0;n<400;n++){
-  const phase=Math.PI*n/200,w=.5-.5*Math.cos(phase)
-  sin[k*400+n]=w*Math.sin(phase*k);cos[k*400+n]=w*Math.cos(phase*k)
- }
- const bins=new Float32Array(201),out=new Float32Array(80*3000).fill(-10)
+ const power=createSpectrum()
+ const out=new Float32Array(80*3000).fill(-10)
  let peak=-10
- const x=new Float32Array(400)
  for(let t=0;t<Math.min(3000,(signal.length+200)/160);t++){
-  for(let j=0;j<400;j++)x[j]=signal[Math.abs(t*160+j-200)]||0
-  for(let k=0;k<=200;k++){
-   let a=0,b=0
-   for(let j=0;j<400;j++){a+=x[j]*cos[k*400+j];b+=x[j]*sin[k*400+j]}
-   bins[k]=a*a+b*b
-  }
+  const bins=power(signal,t*160)
   for(let i=0;i<80;i++){
    let p=0
    for(const [k,w] of filters[i])p+=bins[k]*w

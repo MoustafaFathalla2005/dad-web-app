@@ -217,6 +217,30 @@ with tempfile.TemporaryDirectory() as td:
     tab.reload();locked(tab)
     print(role,'reload x3, new tab, manual sign-in, logout OK',flush=True)
    login('T','Moustafa Fathalla')
+   tab.click('[data-op=officeOpen]')
+   form=tab.locator('#officePolicy')
+   target=form.locator('[name=target]')
+   target.select_option('A:assistant:F')
+   assert not form.evaluate('form=>form.checkValidity()')
+   for k in ['fees','settings','accounts']:form.locator('[name='+k+']').select_option('1')
+   prompts=[]
+   def cancel_policy(d):
+    prompts.append(d.message)
+    d.dismiss()
+   tab.once('dialog',cancel_policy)
+   form.locator('button.primary').click()
+   assert len(prompts)==1 and 'helper' in prompts[0] and prompts[0].count('عرض فقط')==3
+   assert form.is_visible()
+   tab.once('dialog',lambda d:d.accept())
+   form.locator('button.primary').click()
+   form.wait_for(state='hidden')
+   tab.reload()
+   tab.click('[data-op=officeOpen]')
+   target.select_option('A:assistant:F')
+   assert form.locator('[name=accounts]').input_value()=='1'
+   target.select_option('F:F')
+   assert form.locator('[name=accounts]').input_value()==''
+   tab.click('dialog [data-op=dismiss]')
    tab.keyboard.press('Control+k')
    tab.fill('#jumpSearch','صحة')
    tab.keyboard.press('Enter')

@@ -35,3 +35,4 @@ jobs:
       - run: python tests/camera.py
       - run: python tests/voice.py
       - run: python tests/coach.py
+      - run: python tests/voice-check.py

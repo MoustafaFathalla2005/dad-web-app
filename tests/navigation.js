@@ -30,3 +30,16 @@ test('Public help exposes no private pages and parents have only their two desti
  assert(!aboutPage({login:true},no,[],null).includes('#page-'))
  assert.deepEqual(accountGuide({guardian:true},no).pages.map(p=>p.id),[0,20])
 })
+test('Help follows delegated accounts and collection scope for each assignment',()=>{
+ const db={teacher:true,faculty:true,levels:[0],billing:true,office:{accounts:1,fees:1}}
+ const details=id=>accountGuide(db,()=>true).pages.find(p=>p.id===id).detail
+ assert.match(details(1),/فقط/)
+ assert.match(details(5),/فقط/)
+ Object.assign(db,{teacher:false,faculty:false,assistant:true,accounts:true,office:{accounts:2,fees:2}})
+ assert.match(details(1),/أنشئ/)
+ assert.doesNotMatch(details(1),/إعادة إصدار/)
+ assert.match(details(5),/سجّل/)
+ db.office.accounts=0
+ assert.doesNotMatch(details(1),/أنشئ/)
+ assert.doesNotMatch(aboutPage(db,()=>false,['س'],null),/#page-12"/)
+})

@@ -10,15 +10,22 @@ const grammar=[
  ['الفعل المضارع','فكّر في حدث يقع الآن أو سيقع لاحقًا.','يَكْتُبُ عَلِيٌّ دَرْسَهُ.','ما الفعل المضارع؟','يكتب','يَكْتُبُ فعل مضارع.']
 ]
 export const bank=[...grammar,...courses]
+const arabicWords=text=>text.match(/[ء-يً-ْٰٱ]+/gu)||[]
+const normalized=word=>plain(word).replace(/[ٱ]/gu,'ا').replace(/ـ/g,'')
 export function suggestTerms(rows,transcript){
- const tokens=s=>plain(s).match(/[ء-ي]{4,}/gu)||[]
- const heard=tokens(transcript),lexicon=new Set(tokens(rows.map(r=>r.text).join(' ')))
+ const heard=new Set(arabicWords(transcript).filter(w=>normalized(w).length>=4))
+ const lexicon=new Map()
+ for(const row of rows)for(const source of arabicWords(row.text||'')){
+  const key=normalized(source)
+  if(key.length>=4&&!lexicon.has(key))lexicon.set(key,source.replace(/[ً-ْٰـ]/gu,''))
+ }
  const result=[]
  for(const word of heard){
-  if(lexicon.has(word))continue
-  for(const term of lexicon){
-   if(Math.abs(word.length-term.length)>1||term[0]!==word[0])continue
-   const short=word.length<=term.length?word:term,long=word.length<=term.length?term:word
+  const token=normalized(word)
+  if(lexicon.has(token))continue
+  for(const [key,term] of lexicon){
+   if(Math.abs(token.length-key.length)>1||key[0]!==token[0])continue
+   const short=token.length<=key.length?token:key,long=token.length<=key.length?key:token
    let n=0
    while(n<short.length&&short[n]===long[n])n++
    if(short.slice(n+Number(short.length===long.length))===long.slice(n+1)){
@@ -28,6 +35,15 @@ export function suggestTerms(rows,transcript){
   }
  }
  return result
+}
+// Always replace only the single whole word the learner approved.
+export function correctTerm(text,word,term){
+ let used=false
+ return text.replace(/[ء-يً-ْٰٱ]+/gu,w=>{
+  if(used||w!==word)return w
+  used=true
+  return term
+ })
 }
 export function lessonCoach(rows){
  const search=studyIndex(rows)
@@ -76,40 +92,55 @@ export function lessonCoach(rows){
  }
  return (action,input)=>{const answer=respond(action,input);return answer&&{...answer,index}}
 }
-export function microphone(host,onText){
+export function microphone(host,onText,onClip){
  const mic=host.querySelector('.coachMic'),status=host.querySelector('[role=status]')
  const dialog=host.closest('dialog')
+ const initial=mic.textContent
  let recorder,stream,timer,worker,version=0
  function stop(){
   version++;clearTimeout(timer)
   worker?.terminate();worker=null
   if(recorder?.state==='recording')recorder.stop()
   stream?.getTracks().forEach(t=>t.stop())
-  mic.disabled=false;mic.textContent='تكلّم'
+  mic.disabled=false;mic.textContent=initial
+  recorder=stream=null
  }
- const observer=new MutationObserver(()=>{if(!host.isConnected){stop();observer.disconnect()}})
+ const observer=new MutationObserver(()=>{if(!host.isConnected)stop.dispose()})
  observer.observe(dialog,{childList:true})
- dialog.addEventListener('close',()=>{observer.disconnect();stop()},{once:true})
+ const pause=()=>{if(document.hidden&&(stream||worker||mic.disabled)){stop();status.textContent='توقف التسجيل أو التفريغ لحماية خصوصيتك.'}}
+ document.addEventListener('visibilitychange',pause)
+ stop.dispose=()=>{observer.disconnect();stop();dialog.removeEventListener('close',stop.dispose);document.removeEventListener('visibilitychange',pause)}
+ dialog.addEventListener('close',stop.dispose,{once:true})
  mic.onclick=async()=>{
   if(worker){stop();status.textContent='تم الإلغاء.';return}
-  if(recorder?.state==='recording'){recorder.stop();return}
-  if(!host.dataset.accepted&&!confirm('تحميل نموذج اختياري نحو ٤٢ ميجابايت أول مرة؟ سيُعالج صوتك على الجهاز فقط.'))return
+  if(recorder?.state==='recording'){mic.disabled=true;recorder.stop();return}
+  if(!onClip&&!host.dataset.accepted&&!confirm('تحميل نموذج اختياري نحو ٤٢ ميجابايت أول مرة؟ سيُعالج صوتك على الجهاز فقط.'))return
   host.dataset.accepted='1'
   const id=++version
-  const valid=()=>id===version&&host.isConnected&&dialog.open
-  const fail=()=>{if(valid()){stop();status.textContent='تعذّر الإملاء. استخدم الكتابة أو أعد المحاولة.'}}
+  const valid=()=>id===version&&host.isConnected&&dialog.open&&!document.hidden
+  const fail=e=>{if(valid()){
+   stop()
+   status.textContent=e?.name==='NotAllowedError'?'الميكروفون غير متاح. راجع إذن الموقع أو تابع بالكتابة.':'تعذّر التسجيل أو التفريغ. جرّب الكتابة أو أعد المحاولة.'
+  }}
   try{
    host.stopSpeech()
    mic.disabled=true
-   stream=await navigator.mediaDevices.getUserMedia({audio:true,video:false})
-   if(!valid()){stream.getTracks().forEach(t=>t.stop());return}
-   recorder=new MediaRecorder(stream)
+   const active=await navigator.mediaDevices.getUserMedia({audio:true,video:false})
+   if(!valid()){active.getTracks().forEach(t=>t.stop());return}
+   stream=active
+   recorder=new MediaRecorder(active)
    const parts=[]
    recorder.ondataavailable=e=>{if(e.data.size)parts.push(e.data)}
    recorder.onerror=fail
    recorder.onstop=async()=>{
-    clearTimeout(timer);stream.getTracks().forEach(t=>t.stop())
+    active.getTracks().forEach(t=>t.stop())
     if(!valid())return
+    clearTimeout(timer)
+    if(onClip){
+     const clip=new Blob(parts,{type:recorder.mimeType})
+     stop();onClip(clip)
+     return
+    }
     mic.disabled=true
     status.textContent='أحوّل سؤالك إلى نص على جهازك…'
     try{
@@ -132,8 +163,9 @@ export function microphone(host,onText){
    }
    recorder.start();mic.disabled=false;mic.textContent='انتهيت'
    status.textContent='أستمع لسؤالك لمدة اثنتي عشرة ثانية كحد أقصى.'
-   timer=setTimeout(()=>{if(recorder.state==='recording')recorder.stop()},12000)
-  }catch{fail()}
+   if(onClip)status.textContent='انطق الكلمة الآن. التسجيل يتوقّف بعد ٣ ثوانٍ.'
+   timer=setTimeout(()=>{if(valid()&&recorder.state==='recording'){mic.disabled=true;recorder.stop()}},onClip?3000:12000)
+  }catch(e){fail(e)}
  }
  return stop
 }
@@ -162,9 +194,9 @@ export function attachCoach(anchor,rows,ask){
   suggestions.replaceChildren()
   for(const {term,word} of suggestTerms(rows,input.value)){
    const suggestion=document.createElement('button')
-   suggestion.type='button';suggestion.textContent='تقصد «'+term+'»؟'
+   suggestion.type='button';suggestion.textContent='استبدل «'+word+'» بـ«'+term+'»'
    suggestion.onclick=()=>{
-    input.value=input.value.replace(new RegExp('(?<![ء-ي])'+word+'(?![ء-ي])','u'),term)
+    input.value=correctTerm(input.value,word,term).slice(0,160)
     suggestions.replaceChildren();input.dispatchEvent(new Event('input'));input.focus()
    }
    suggestions.append(suggestion)

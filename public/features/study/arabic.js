@@ -1,6 +1,6 @@
 import {studyIndex,excerpts} from './search.js'
 import {plain,sourceQuiz} from './curriculum.js'
-import {bank,microphone,suggestTerms} from './coach.js'
+import {bank,microphone,suggestTerms,correctTerm} from './coach.js'
 import {speakButton} from './reading.js'
 
 const extra=[
@@ -89,6 +89,7 @@ export function lookup(q,last,lessons=[],search){
 }
 
 import {deviceTutor} from './device-tutor.js'
+import {writingWorkshop} from './writing.js'
 import {sourceRoom} from './source-room.js'
 export function arabicTalk(modal,lessons,allowed,options={}){
  modal('محادثة عربية',`<section id="arabicRoom">
@@ -124,8 +125,10 @@ export function arabicTalk(modal,lessons,allowed,options={}){
  window.speechSynthesis?.addEventListener('voiceschanged',voices)
  root.stopSpeech=speakButton(player,()=>answer.replace(/[؛:]/gu,'. ').replace(/\*+/gu,'').replace(/مثال،/gu,'مثلًا،'),undefined,'أعد الاستماع',{conversation:true,voice:()=>voice.value,rate:()=>Number(rate.value)})
  const valid=()=>root.isConnected&&dialog.open&&allowed()
+ let workshop
  let attached,turn=0,previous='',lastQuery='',passage,quiz
  const clearFile=sourceRoom(root,lessons,options,valid,value=>{
+  if(workshop){endWriting();cancel()}
   attached=value;passage=null;quiz=null;turn++;previous='';lastQuery='';last=null;root.stopSpeech();answer='';state.textContent=''
  })
  const useModel=document.createElement('input')
@@ -153,17 +156,17 @@ export function arabicTalk(modal,lessons,allowed,options={}){
   queueMicrotask(()=>{
    if(!valid())return
    const terms=attached?[{text:passage?.text||''}]:[...topics.map(row=>({text:row[0]})),...lessons.map(l=>({text:l.title||''}))]
-   if(!send.checked)for(const {term,word} of suggestTerms(terms,input.value).slice(0,3)){
+   if(!send.checked&&!workshop)for(const {term,word} of suggestTerms(terms,input.value).slice(0,3)){
     const choice=document.createElement('button')
-    choice.type='button';choice.textContent='تقصد «'+term+'»؟'
+    choice.type='button';choice.textContent='استبدل «'+word+'» بـ«'+term+'»'
     choice.onclick=()=>{
-     input.value=input.value.split(/([ء-ي]+)/u).map(t=>t===word?term:t).join('').slice(0,360)
+     input.value=correctTerm(input.value,word,term).slice(0,360)
      corrections.replaceChildren();input.focus()
     }
     corrections.append(choice)
    }
-   find('[role=status]').textContent=send.checked?'':'راجع السؤال ثم اضغط اسأل.'
-   if(send.checked)ask()
+   find('[role=status]').textContent=workshop?'راجع الإملاء ثم اضغط «راجع النص».':send.checked?'':'راجع السؤال ثم اضغط اسأل.'
+   if(send.checked&&!workshop)ask()
   })
  })
  function line(title,text){
@@ -182,7 +185,7 @@ export function arabicTalk(modal,lessons,allowed,options={}){
   state.textContent=message;local.onchange()
  }
  const fail=()=>unload('تعذّر تشغيل النموذج. المكتبة والأمثلة ما زالت متاحة.')
- const local=find('input[type=file]')
+ const local=find('input[accept=".onnx"]')
  local.onchange=()=>{if(!worker)toggle.textContent=local.files.length?'تشغيل بالملف المحلي':'تحميل النموذج · نحو ٩٢٠ ميجابايت'}
  toggle.onclick=()=>{
   if(worker)return unload()
@@ -207,6 +210,12 @@ export function arabicTalk(modal,lessons,allowed,options={}){
   if(device.pending){state.textContent='انتظر اكتمال الإجابة أو أوقف النموذج.';return}
   corrections.replaceChildren();cancel();root.stopSpeech();find('[role=status]').textContent='';input.value='';line('أنت',q)
   const token=++turn
+  if(workshop){
+   const result=workshop.respond(q)
+   if(result.done)endWriting()
+   else{input.value=result.draft||q;input.focus()}
+   return reply(result.message,'تدريب كتابة · مراجعة ذاتية')
+  }
   if(attached&&passage){
    const citation=attached.name+' · صفحة '+passage.page
    if(/^(اختبرني|سؤال|اسالني)$/.test(norm(q))){
@@ -258,13 +267,33 @@ export function arabicTalk(modal,lessons,allowed,options={}){
   worker.postMessage({question:q.slice(0,120)})
  }
  find('form').onsubmit=e=>{e.preventDefault();e.stopPropagation();ask()}
- for(const b of root.children[1].children)b.onclick=()=>{input.value=b.textContent;ask()}
+ const suggestions=root.children[1],write=document.createElement('button')
+ const prompts=[...suggestions.children],submit=find('form .primary')
+ function endWriting(){
+  workshop=null;write.textContent='تدريب كتابة';submit.textContent='اسأل'
+  prompts.forEach(b=>b.hidden=false)
+  input.value='';input.placeholder='اكتب سؤالك هنا';input.setAttribute('aria-label','السؤال')
+ }
+ for(const b of prompts)b.onclick=()=>{input.value=b.textContent;ask()}
+ endWriting()
+ write.type='button'
+ suggestions.append(write)
+ write.onclick=()=>{
+  if(!valid()||busy||device.pending)return
+  cancel();root.stopSpeech();turn++;corrections.replaceChildren()
+  if(workshop){endWriting();return}
+  workshop=writingWorkshop(options.grade)
+  write.textContent='إنهاء التدريب';submit.textContent='راجع النص'
+  input.placeholder='اكتب محاولتك هنا';input.setAttribute('aria-label','محاولتك')
+  prompts.forEach(b=>b.hidden=true)
+  reply(workshop.idea,'تدريب كتابة · نشاط إضافي');input.focus()
+ }
  find('#resetTalk').onclick=()=>{
-  cancel();root.stopSpeech();if(busy)unload()
+  endWriting();cancel();root.stopSpeech();if(busy)unload()
   corrections.replaceChildren();device.off();clearFile();state.textContent='';answer='';last=null;input.value='';log.textContent='ابدأ محادثة جديدة';find('[role=status]').textContent=''
  }
  function close(){
-  device.off();unload();cancel();root.stopSpeech();observer.disconnect()
+  device.off();unload();cancel.dispose();root.stopSpeech.dispose();observer.disconnect()
   window.speechSynthesis?.removeEventListener('voiceschanged',voices)
   dialog.removeEventListener('close',close)
  }

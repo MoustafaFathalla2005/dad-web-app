@@ -89,6 +89,15 @@ with tempfile.TemporaryDirectory() as td:
     arabicTalk((_,html)=>{d.innerHTML=html;d.showModal()},[],()=>true)
    }''')
    room=p.locator('#arabicRoom')
+   local=room.locator('input[accept=".onnx"]')
+   book=room.get_by_label('ملف الكتاب',exact=True)
+   local.set_input_files(dict(name='model_q4.onnx',mimeType='application/octet-stream',buffer=b'test'))
+   assert room.locator('#modelToggle').text_content()=='تشغيل بالملف المحلي'
+   book.set_input_files(dict(name='book.pdf',mimeType='application/pdf',buffer=b'%PDF'))
+   book.set_input_files([])
+   assert room.locator('#modelToggle').text_content()=='تشغيل بالملف المحلي'
+   local.set_input_files([])
+   assert 'تحميل النموذج' in room.locator('#modelToggle').text_content()
    assert room.get_by_text('شرح أعمق على جهازك',exact=False).count()==1
    room.get_by_text('اسأل كتابك أو ملف الدرس',exact=True).click()
    semester=room.get_by_label('الفصل الدراسي',exact=True)
@@ -103,6 +112,16 @@ with tempfile.TemporaryDirectory() as td:
    p.locator('#arabicRoom input').first.press('Enter')
    p.locator('#arabicRoom').get_by_text('هات مثال',exact=True).click()
    assert 'هي الفاعل' in p.locator('#arabicRoom [role=log]').inner_text()
+   room.get_by_text('تدريب كتابة',exact=True).click()
+   attempt=room.get_by_label('محاولتك',exact=True)
+   draft='في مدرستي أقرأ كل يوم حكاية جديدة مع زملائي'
+   attempt.fill(draft)
+   attempt.press('Enter')
+   assert attempt.input_value()==draft
+   attempt.fill(draft+' ثم نناقشها معًا.')
+   attempt.press('Enter')
+   assert 'لم تُرسل المسودة' in room.locator('[role=log]').inner_text()
+   assert room.get_by_label('السؤال',exact=True).is_visible()
    p.locator('#resetTalk').click()
    assert 'هي الفاعل' not in p.locator('#arabicRoom [role=log]').inner_text()
    browser.close()

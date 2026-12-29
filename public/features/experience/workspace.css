@@ -150,3 +150,17 @@ dialog audio{width:100%;margin-block:10px}
 #arabicRoom :is(select,input:not([type=checkbox])) {width:100%;min-width:0;max-width:100%}
 #arabicRoom :is(details,form,label) {min-width:0;overflow-wrap:anywhere}
 #arabicRoom {grid-template-columns:minmax(0,1fr)}
+
+#voiceCheck {display:grid;gap:1rem;line-height:1.8;min-width:0;grid-template-columns:minmax(0,1fr)}
+#voiceCheck :is(h3,p){margin:0}
+#voiceCheck :is(.vSteps,.vChoice){display:flex;flex-wrap:wrap;gap:.45rem}
+#voiceCheck :is(.vSteps,.vChoice) button{flex:1 0 5.8rem;min-height:44px;padding:.4rem .6rem}
+#voiceCheck button[aria-pressed=true]{background:#12594e;color:white;border-color:#12594e;box-shadow:inset 0 -3px #e7bd69}
+#voiceCheck .vStage{display:grid;grid-template-columns:minmax(0,1fr);gap:.85rem;border-block:1px solid #729e964d;padding-block:1rem}
+#voiceCheck .vPrompt{border-inline-start:4px solid #33917e;background:#58ad901a;padding:1rem;font-size:1.33rem;font-weight:700;border-radius:.6rem}
+#voiceCheck :is(select,textarea){width:100%;min-width:0}
+#voiceCheck :is(.vResult,small){overflow-wrap:anywhere}
+#voiceCheck :empty:not(textarea){display:none}
+#voiceCheck textarea{line-height:1.8;font:inherit}
+#voiceCheck :focus-visible{outline:3px solid #ba8029;outline-offset:3px}
+@media(max-width:480px){#voiceCheck .vSteps{display:grid;grid-template-columns:1fr 1fr}}

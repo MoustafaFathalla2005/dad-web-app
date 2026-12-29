@@ -1,3 +1,4 @@
+import {inAttempt} from '../public/features/study/study-access.js'
 import {linkLead,milestones} from './_lifecycle.js'
 import {linkChannel,routeMessages} from './_channels.js'
 import {digest} from './_digest.js'
@@ -613,10 +614,7 @@ export default async function handler(req,res){
  }
  if(b.op==='localArabic'){
   if(!local||!(manager||u==='A'||student))return send({error:'غير متاح'},403)
-  if(student&&db.exams.some(e=>{
-   const run=student.work?.[e.id]
-   return run?.start&&!run.end&&!e.closed&&Date.now()<run.start+e.minutes*60000
-  }))return send({error:'أكمل الامتحان أولًا.'},403)
+  if(student&&inAttempt(db.exams,student))return send({error:'أكمل الامتحان أولًا.'},403)
   const {tutorRequest}=await import('./_arabic.js')
   return send(await tutorRequest(b))
  }
@@ -624,12 +622,11 @@ export default async function handler(req,res){
  let lesson=db.lessons.find(x=>x.id===b.lesson&&x.pdf)
  if(b.task){
  const task=db.tasks?.find(x=>x.id===b.task)
- if(!student&&!scope.resource(task))return send({error:'غير متاح'},403)
- if(!task||u==='A'&&!allowed(db,'grade'))return send({error:'غير متاح'},403)
+ if(!task||!student&&!scope.resource(task)||u==='A'&&!allowed(db,'grade'))return send({error:'غير متاح'},403)
  if(b.id){
  if(!student&&u!=='T'&&task.access?.staff&&!task.access.staff.some(a=>a.id===(u==='A'?'A:'+db.operator?.id:'F:'+scope.owner)&&(a.edit||a.marks)))return send({error:'غير متاح'},403)
  const owner=db.students.find(s=>s.id===b.id&&s.g===task.g)
- if(!owner||student&&owner.id!==student.id)return send({error:'غير متاح'},403)
+ if(!owner||student&&owner.id!==student.id||u!=='T'&&!audience(task,owner))return send({error:'غير متاح'},403)
  lesson={g:task.g,pdf:owner.submissions?.[task.id]?.pdf}
  }else lesson=task
  }

@@ -8,17 +8,27 @@ const aliases={students:'طالب طلبة تسجيل اضافة طالب',group
 export function helpSearch(db,can){
  const {title,pages}=accountGuide(db,can)
  const docs=pages.map(p=>({...p,title:p.label,text:p.detail}))
+ const lessons=pages.find(p=>p.id===4)
+ if(lessons){
+  docs.push({...lessons,key:'soundCheck',title:'تجربة الصوت والميكروفون',text:'الصوت النطق الإملاء التفريغ اختبار الجهاز مخارج الحروف التسجيل الميكروفون',detail:'في الدروس اضغط «اختبار الصوت والجهاز». اسمع الجملة، جرّب الإملاء ثم اختر حرفين وانطق الكلمة المطلوبة. انسخ الملخص من التقرير إن أردت. المقارنة تقديرية ولا تُحتسب درجات. المساعد يتوقّف أثناء الامتحان.'})
+  docs.push({...lessons,key:'writePractice',title:'تدريب الكتابة',text:'الكتابة التعبير الإنشاء مسودة',detail:'من الدروس اختر «محادثة عربية» ثم «تدريب كتابة». اكتب محاولتك، اضغط «راجع النص» ثم طوّرها بالتلميح. راجع المعنى مع معلمك وانسخ مسودتك قبل الإغلاق.'})
+ }
+ const limited=!db.isAdmin&&db.office
  for(const x of book){
   const id=topics[x.id]??paths.indexOf(x.id)
   const page=pages.find(p=>p.id===id)
   if(!page||!(x.role==='الكل'||x.role.includes(title)||db.isAdmin))continue
+  if(limited&&(x.id==='students'&&limited.accounts!==2||x.id==='fees'&&limited.fees!==2)){
+   docs.push({...page,key:x.id,title:x.title,text:aliases[x.id]+' '+page.detail})
+   continue
+  }
   docs.push({...page,key:x.id,title:x.title,text:[aliases[x.id],x.intro,...x.steps,x.tip].join(' '),steps:x.steps,detail:x.intro,tip:x.tip})
  }
  const find=studyIndex(docs)
  const quick=studyIndex(docs.map(d=>({...d,text:aliases[d.key]||d.label})))
  return (q,current)=>{
   if(!q.trim())return docs.filter(d=>d.id===current).slice(0,3)
-  const intent=[[/مرتب|مرتبات|راتب|أجر|اجور|أجور/,'wages'],[/حجز|احجز|انضمام/,'leads'],[/(اضيف|تسجيل|إضافة|سجل).*?(طالب|طلبة)/,'students'],[/تحصيل|خصم|قسط/,'fees'],[/ربح|المصروفات/,'finance']].find(([re])=>re.test(q))
+  const intent=[[/ميكروفون|ميكرفون|مخارج|اختبار الصوت|تجربة الصوت|الإملاء|الاملاء/,'soundCheck'],[/تدريب (ال)?كتاب|تعبير|مسود[ةه]/,'writePractice'],[/مرتب|مرتبات|راتب|أجر|اجور|أجور/,'wages'],[/حجز|احجز|انضمام/,'leads'],[/(اضيف|تسجيل|إضافة|سجل).*?(طالب|طلبة)/,'students'],[/تحصيل|خصم|قسط/,'fees'],[/ربح|المصروفات/,'finance']].find(([re])=>re.test(q))
   const best=docs.find(d=>d.key&&d.key===intent?.[1])
   const hits=quick(q,5).filter(x=>x.score>=.18).concat(find(q,8).filter(x=>x.score>=.1))
   if(best)hits.unshift({item:best})

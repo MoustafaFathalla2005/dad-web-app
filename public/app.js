@@ -1,3 +1,4 @@
+import {allowStudy} from './features/study/study-access.js'
 import {examSections,guideLink} from './features/help/path.js'
 import {essayGuide,dailyPlan} from './features/study/tutor.js'
 import {materialForm,prepareMaterial,downloadMaterial} from './features/study/uploads.js'
@@ -518,12 +519,13 @@ document.onclick=async ev=>{
  case 'officeOpen':{
   if(db.isAdmin&&!demo){
    const people=[...db.teachers.map(t=>['F:'+t.id,t.name]),...db.members.flatMap(a=>a.links.map(l=>['A:'+a.id+':'+l.lead,a.username+' · '+(db.teachers.find(t=>t.id===l.lead)?.name||'')]))]
-   modal('صلاحيات الإدارة','<form id="officePolicy"><label>الحساب والتكليف<select name="target">'+people.map(([k,label])=>'<option value="'+esc(k)+'">'+esc(label)+'</option>').join('')+'</select></label><p id="policyHint"></p>'+[['fees','التحصيل والخصومات'],['accounts','حسابات الطلاب'],['settings','عنوان المنصة العام']].map(([k,label])=>'<label>'+label+'<select name="'+k+'"><option value="0">غير متاح</option><option value="1">عرض فقط</option><option value="2">عرض وتعديل</option></select></label>').join('')+'<small>الاختيارات الثلاثة تُحفظ معًا وتسبق الإعدادات القديمة. تعديل الحسابات يسمح بإنشاء طالب وتغيير اسمه وتعطيله. إدارة الفريق والأجور وإقفال الشهر وروابط الدفع للأدمن فقط.</small>'+submit('حفظ الصلاحيات')+'</form>')
+   if(!people.length){modal('صلاحيات الإدارة','<p>أضف معلّمًا أولًا ثم اختر تكليفًا لتحديد صلاحياته.</p>');break}
+   modal('صلاحيات الإدارة','<form id="officePolicy"><label>الحساب والتكليف<select name="target">'+people.map(([k,label])=>'<option value="'+esc(k)+'">'+esc(label)+'</option>').join('')+'</select></label><p id="policyHint"></p>'+[['fees','التحصيل والخصومات'],['accounts','حسابات الطلاب'],['settings','عنوان المنصة العام']].map(([k,label])=>'<label>'+label+'<select required name="'+k+'"><option value="" disabled>حدّد الصلاحية</option><option value="0">غير متاح</option><option value="1">عرض فقط</option><option value="2">عرض وتعديل</option></select></label>').join('')+'<small>الاختيارات الثلاثة تُحفظ معًا وتسبق الإعدادات القديمة. تعديل الحسابات يسمح بإنشاء طالب وتغيير اسمه وتعطيله. إدارة الفريق والأجور وإقفال الشهر وروابط الدفع للأدمن فقط.</small>'+submit('حفظ الصلاحيات')+'</form>')
    const form=$('#officePolicy'),pick=form.elements.target
    pick.onchange=()=>{
     const saved=db.office[pick.value]
     $('#policyHint').textContent=saved?'الصلاحيات المحفوظة':'حاليًا تطبق صلاحيات الدور القديمة. حدّد الخيارات الثلاثة قبل الحفظ.'
-    for(const k of ['fees','accounts','settings'])form.elements[k].value=String(saved?.[k]||0)
+    for(const k of ['fees','accounts','settings'])form.elements[k].value=String(saved?.[k]??'')
    }
    pick.onchange()
   }else if(db.office?.settings){
@@ -647,6 +649,14 @@ document.onclick=async ev=>{
  case 'automation':if(db.isAdmin&&!demo)await (await import('./automation.js')).panel(call,modal,db.security.enabled);break
  case 'endSession':if(db.isAdmin&&confirm('إنهاء هذه الجلسة؟')){await call({op,expires:Number(id)});await update({op:'state'})}break
  case 'desk':if(!demo)await (await import('./desk.js')).openDesk({db,call,modal,child:chosenChild});break
+ case 'voiceCheck':{
+  if(!canStudy())break
+  const original=db
+  const {voiceCheck}=await import('./features/study/voice-check.js')
+  const valid=()=>db===original&&canStudy()
+  if(valid())voiceCheck(modal,valid)
+  break
+ }
  case 'arabicTalk':{
   if(!canStudy())break
   const {arabicTalk}=await import('./features/study/arabic.js')
@@ -827,7 +837,11 @@ document.onsubmit=async ev=>{
  try{
  if(op==='officePolicy'){
   const rights={fees:+b.fees,accounts:+b.accounts,settings:+b.settings}
-  if(confirm('تطبيق الصلاحيات الثلاثة على الحساب المحدد؟'))await update({op,target:b.target,rights})
+  const previous=db.office[b.target],levels=['غير متاح','عرض فقط','عرض وتعديل']
+  const changes=Object.entries({fees:'التحصيل',accounts:'الحسابات',settings:'عنوان المنصة'})
+   .filter(([k])=>previous?.[k]!==rights[k]).map(([k,label])=>label+' · '+(levels[previous?.[k]]??'حسب الدور')+' ← '+levels[rights[k]])
+  if(!changes.length)return notify('لم تتغير الصلاحيات')
+  if(confirm(['تأكيد تغيير صلاحيات '+f.elements.target.selectedOptions[0].textContent,...changes].join('\n')))await update({op,target:b.target,rights})
   return
  }
  if(op==='officeSettings'){await update({op,headline:b.headline});return}
@@ -993,7 +1007,7 @@ function studentHome(p){
  return '<div class="hero vista">'+river+'<div><p>ملفي الدراسي</p><h1>'+esc(p.name)+'</h1><p>'+grades[g]+' · منصة بيان</p>'+btn('جدولي','nav',8)+btn('ملخص المذاكرة','summary')+'</div></div><div class="cols"><div>'+card('درجاتي وتعليقات المعلم',examList(results))+card('امتحانات متاحة',examList(exams().filter(e=>!e.closed&&!p.work[e.id]?.end)))+'</div><div>'+card('المواعيد القادمة',list(slots.slice(0,4),s=>row(slotText(s),tag(s.when.slice(0,10)))))+card('محتوى صفي',btn('الدروس','nav',4)+btn('المراجعات','nav',7))+'</div></div>'
 }
 function library(reviewMode){
- return (canStudy()?primary('محادثة عربية','arabicTalk'):'')+(can('lesson')?card(grades[g],primary(reviewMode?'＋ نشر مراجعة':'＋ نشر درس','lesson')+btn('استوديو نُطق','voiceDesk')):'')+list(lessons().filter(l=>!!l.review===reviewMode),l=>card(esc(l.groupTitle?l.groupTitle+' · '+l.title:l.title),tag(l.subject||'اللغة العربية')+' <small>'+date(l.at)+'</small><p class="paper">'+esc(l.text)+'</p><div class="actions">'+shareButton('lesson',l)+(canStudy()?btn('ملخص الدرس','extract',l.id):'')+(!staff()&&canStudy()&&/[ء-غف-ي]/u.test(l.text)?btn('تدريب القراءة','practice',l.id):'')+(l.audio?primary('استمع للدرس','listen',l.id):'')+(!l.pdf&&l.text&&canStudy()?btn('المعلّم الصوتي','tutor',l.id):'')+(l.pdf?primary('تنزيل PDF','pdf',l.id)+(canStudy()?btn(can('grade')?'توليد امتحان من PDF':'المعلّم الصوتي وبطاقات المراجعة','tutor',l.id):''):'')+(l.url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(l.url)+'">المادة الخارجية</a>':'')+(can('grade')?btn('＋ امتحان مرتبط','exam',l.id)+(l.pdf?btn('اقتراح أسئلة من PDF','pdfQuestions',l.id):''):'')+'</div>'+examList(exams().filter(e=>e.lesson===l.id||e.coverage?.includes(l.id)))))
+ return (canStudy()?primary('محادثة عربية','arabicTalk')+btn('اختبار الصوت والجهاز','voiceCheck'):'')+(can('lesson')?card(grades[g],primary(reviewMode?'＋ نشر مراجعة':'＋ نشر درس','lesson')+btn('استوديو نُطق','voiceDesk')):'')+list(lessons().filter(l=>!!l.review===reviewMode),l=>card(esc(l.groupTitle?l.groupTitle+' · '+l.title:l.title),tag(l.subject||'اللغة العربية')+' <small>'+date(l.at)+'</small><p class="paper">'+esc(l.text)+'</p><div class="actions">'+shareButton('lesson',l)+(canStudy()?btn('ملخص الدرس','extract',l.id):'')+(!staff()&&canStudy()&&/[ء-غف-ي]/u.test(l.text)?btn('تدريب القراءة','practice',l.id):'')+(l.audio?primary('استمع للدرس','listen',l.id):'')+(!l.pdf&&l.text&&canStudy()?btn('المعلّم الصوتي','tutor',l.id):'')+(l.pdf?primary('تنزيل PDF','pdf',l.id)+(canStudy()?btn(can('grade')?'توليد امتحان من PDF':'المعلّم الصوتي وبطاقات المراجعة','tutor',l.id):''):'')+(l.url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(l.url)+'">المادة الخارجية</a>':'')+(can('grade')?btn('＋ امتحان مرتبط','exam',l.id)+(l.pdf?btn('اقتراح أسئلة من PDF','pdfQuestions',l.id):''):'')+'</div>'+examList(exams().filter(e=>e.lesson===l.id||e.coverage?.includes(l.id)))))
 }
 function overview(){
  let dueMonth=day().slice(0,7)
@@ -1567,11 +1581,7 @@ async function configureAdmin(op,b){
  modal('تأكيد ربط التطبيق','<form id="mfaConfirm"><p>امسح الرمز بتطبيق مصادقة على جهازك خلال ٥ دقائق. لا ترسل صورته لأي شخص.</p><img width="240" height="240" alt="رمز ربط تطبيق المصادقة" src="'+esc(result.image)+'"><input type="hidden" name="ticket" value="'+esc(result.ticket)+'"><label>رمز التطبيق<input name="otp" inputmode="numeric" dir="ltr" autocomplete="one-time-code" required pattern="[0-9]{6}"></label>'+submit('تفعيل وإصدار أكواد الاسترداد')+'</form>')
 }
 
-function canStudy(){
- if(staff())return true
- const work=pupils()[0]?.work
- return !exams().some(e=>work?.[e.id]?.start&&!work[e.id].end&&!e.closed&&Date.now()<work[e.id].start+e.minutes*60000)
-}
+function canStudy(){return allowStudy(db,Date.now()+clockSkew)}
 function studyBox(){
  if(!canStudy())return '<p>مساعد المذاكرة متوقف أثناء الامتحان.</p>'
  if(!lessons().length)return ''
