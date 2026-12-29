@@ -1,6 +1,6 @@
 import {studyIndex,excerpts} from './search.js'
 import {plain,sourceQuiz} from './curriculum.js'
-import {bank,microphone} from './coach.js'
+import {bank,microphone,suggestTerms} from './coach.js'
 import {speakButton} from './reading.js'
 
 const extra=[
@@ -41,6 +41,20 @@ const glossary=[
 ]
 const norm=s=>plain(s).replace(/ة/g,'ه').replace(/\s+/g,' ')
 const aliases={'كان وأخواتها':['كان واخواتها'],'إن وأخواتها':['ان واخواتها'],'النعت':['الصفة'],'المفعول فيه':['ظرف الزمان','ظرف المكان']}
+const indexedTopics=topics.map(row=>{
+  const words=[row[0],...(row[0].startsWith('ال')?[row[0].slice(2)]:[]),...(aliases[row[0]]||[])].map(norm)
+ return {row,words}
+})
+const titleCache=new WeakMap()
+function matchesTitle(lesson,question){
+ if(!lesson.text||!lesson.title)return false
+ let key=titleCache.get(lesson)
+ if(key?.title!==lesson.title){
+  key={title:lesson.title,value:norm(lesson.title)}
+  titleCache.set(lesson,key)
+ }
+ return key.value.length>=3&&question.includes(' '+key.value+' ')
+}
 export function lookup(q,last,lessons=[],search){
  const t=norm(q).replace(/^طب (يعني|ايه)/,'$1'),s=' '+t+' '
  if(/^(شكرا|شكرا جدا|تسلم|تمام)$/.test(t))return {topic:last,text:'العفو! لو تحب نكمّل، اسألني عن مثال أو قول اختبرني.'}
@@ -58,14 +72,13 @@ export function lookup(q,last,lessons=[],search){
   const [,rule,example,quiz,,why]=last
   return {topic:last,text:/اختبرني|سؤال/.test(t)?quiz||'اشرح بأسلوبك معنى '+last[0]+'، ثم قل «الإجابة» لمقارنة شرحك بالقاعدة.':/الاجابه|ليه/.test(t)?why||rule+' '+example:example+' '+(why||rule)}
  }
- const hits=topics.map(row=>{
-  const words=[row[0],...(row[0].startsWith('ال')?[row[0].slice(2)]:[]),...(aliases[row[0]]||[])].map(norm)
+ const hits=indexedTopics.map(({row,words})=>{
   const match=words.find(x=>s.includes(' '+x+' ')||s.includes(' و'+x+' '))
   return {row,match}
  }).filter(x=>x.match).sort((a,b)=>b.match.length-a.match.length)
  const picked=hits.filter((x,i)=>!hits.slice(0,i).some(y=>y.match.includes(x.match)))
- const docs=lessons.filter(l=>l.text&&l.title&&norm(l.title).length>=3&&s.includes(' '+norm(l.title)+' '))
- if(docs.length&&(!picked.length||t.includes('درس')))return {source:docs[0].title,text:docs[0].text.slice(0,450)}
+ const doc=lessons.find(l=>matchesTitle(l,s))
+ if(doc&&(!picked.length||t.includes('درس')))return {source:doc.title,text:doc.text.slice(0,450)}
  if(!picked.length&&search){
   const hit=search(q,1)[0]
   if(hit?.score>=.33)return {source:hit.item.title,text:excerpts(hit.item.title,hit.item.text,q,2).join(' ').slice(0,450)}
@@ -109,7 +122,7 @@ export function arabicTalk(modal,lessons,allowed,options={}){
  }
  voices()
  window.speechSynthesis?.addEventListener('voiceschanged',voices)
- root.stopSpeech=speakButton(player,()=>answer.replace(/[؛:]/gu,'. ').replace(/\*+/gu,''),undefined,'أعد الاستماع',{conversation:true,voice:()=>voice.value,rate:()=>Number(rate.value)})
+ root.stopSpeech=speakButton(player,()=>answer.replace(/[؛:]/gu,'. ').replace(/\*+/gu,'').replace(/مثال،/gu,'مثلًا،'),undefined,'أعد الاستماع',{conversation:true,voice:()=>voice.value,rate:()=>Number(rate.value)})
  const valid=()=>root.isConnected&&dialog.open&&allowed()
  let attached,turn=0,previous='',lastQuery='',passage,quiz
  const clearFile=sourceRoom(root,lessons,options,valid,value=>{
@@ -122,11 +135,37 @@ export function arabicTalk(modal,lessons,allowed,options={}){
   label.append(useModel,' شرح إضافي على هذا الكمبيوتر · Qwen 3 (4B) · تجريبي')
   find('form').after(label)
  }
+ const quick=document.createElement('input')
+ quick.type='checkbox';quick.checked=matchMedia('(max-width: 700px)').matches||navigator.deviceMemory<=4||navigator.hardwareConcurrency<=4
+ const quickLabel=document.createElement('label')
+ quickLabel.append(quick,' إجابة سريعة من المكتبة عند توفرها')
+ auto.closest('.actions').append(quickLabel)
  const device=deviceTutor(root,valid,active=>{
   if(active){if(worker)unload();useModel.checked=false}
   toggle.disabled=active;useModel.disabled=active
  })
- const cancel=microphone(root,text=>{input.value=text.slice(0,360);queueMicrotask(()=>{if(valid()){find('[role=status]').textContent=send.checked?'':'راجع السؤال ثم اضغط اسأل.';if(send.checked)ask()}})})
+ const corrections=document.createElement('div')
+ corrections.className='actions';input.after(corrections)
+ input.addEventListener('input',()=>corrections.replaceChildren())
+ const cancel=microphone(root,text=>{
+  input.value=text.slice(0,360)
+  corrections.replaceChildren()
+  queueMicrotask(()=>{
+   if(!valid())return
+   const terms=attached?[{text:passage?.text||''}]:[...topics.map(row=>({text:row[0]})),...lessons.map(l=>({text:l.title||''}))]
+   if(!send.checked)for(const {term,word} of suggestTerms(terms,input.value).slice(0,3)){
+    const choice=document.createElement('button')
+    choice.type='button';choice.textContent='تقصد «'+term+'»؟'
+    choice.onclick=()=>{
+     input.value=input.value.split(/([ء-ي]+)/u).map(t=>t===word?term:t).join('').slice(0,360)
+     corrections.replaceChildren();input.focus()
+    }
+    corrections.append(choice)
+   }
+   find('[role=status]').textContent=send.checked?'':'راجع السؤال ثم اضغط اسأل.'
+   if(send.checked)ask()
+  })
+ })
  function line(title,text){
   const p=document.createElement('p'),b=document.createElement('strong')
   b.textContent=title;p.append(b,'\n'+text);log.append(p)
@@ -166,7 +205,7 @@ export function arabicTalk(modal,lessons,allowed,options={}){
   const q=input.value.trim()
   if(!valid()||busy||!q)return
   if(device.pending){state.textContent='انتظر اكتمال الإجابة أو أوقف النموذج.';return}
-  cancel();root.stopSpeech();find('[role=status]').textContent='';input.value='';line('أنت',q)
+  corrections.replaceChildren();cancel();root.stopSpeech();find('[role=status]').textContent='';input.value='';line('أنت',q)
   const token=++turn
   if(attached&&passage){
    const citation=attached.name+' · صفحة '+passage.page
@@ -190,7 +229,8 @@ export function arabicTalk(modal,lessons,allowed,options={}){
   passage=hit
   const result=attached?(hit?{text:hit.text,source:attached.name+' · صفحة '+hit.page}:null):lookup(q,last,lessons,findLesson)
   if(attached&&!result)return reply('لم أجد ما يكفي في الصفحات المقروءة. جرّب كلمات من النص أو غيّر صفحة البداية.','ملفك')
-  if(useModel.checked||device.ready){
+  const fast=quick.checked&&result&&!attached&&!result.source&&!/اعرب|أعرب|في جملة|لماذا|حلل|اشرح بالتفصيل/.test(q)
+  if(!fast&&(useModel.checked||device.ready)){
    state.textContent='المعلّم المحلي بيجهّز الشرح…'
    try{
     const payload={question:q,previous:follow?previous:'',passage:result?.topic?.[1]||result?.text||''}
@@ -206,10 +246,13 @@ export function arabicTalk(modal,lessons,allowed,options={}){
    }
   }
   last=result?.topic
-  if(result)return reply(result.text,result.source?'من درس · '+result.source:'مكتبة بيان')
+  if(result){previous=result.text;return reply(result.text,result.source?'من درس · '+result.source:'مكتبة بيان')}
   const creative=/^(اكتب|صغ|الف|اقترح) (لي )?(جمله|عباره|وصفا|سطر)/.test(norm(q))
   if(!creative)return reply('مش لاقي إجابة موثوقة في مكتبة القواعد أو الدروس المتاحة. جرّب اسم القاعدة، أو اكتب «درس» وبعدها العنوان.','بيان')
-  if(!ready)return reply('افتح إعدادات الصوت والكتابة الإبداعية وشغّل النموذج أولًا، ثم اكتب طلبك مرة أخرى.','بيان')
+  if(!ready){
+   const subject=q.split(/\s+عن\s+/u)[1]?.slice(0,70)
+   return reply((subject?'تخيّل مشهدًا عن '+subject+'. ':'اختر مشهدًا تعرفه. ')+'ابدأ بما تراه، ثم أضف صوتًا أو حركة، واختم بإحساسك. مثال: تتهادى القوارب فوق الموج، وأسمع نداء الصيادين فأشعر بالهدوء. لتوليد مسودة شغّل نموذج الكتابة الاختياري.','تدريب كتابة · مثال توضيحي')
+  }
   busy=true;state.textContent='جارٍ التفكير…'
   timer=setTimeout(fail,120000)
   worker.postMessage({question:q.slice(0,120)})
@@ -218,7 +261,7 @@ export function arabicTalk(modal,lessons,allowed,options={}){
  for(const b of root.children[1].children)b.onclick=()=>{input.value=b.textContent;ask()}
  find('#resetTalk').onclick=()=>{
   cancel();root.stopSpeech();if(busy)unload()
-  device.off();clearFile();state.textContent='';answer='';last=null;input.value='';log.textContent='ابدأ محادثة جديدة';find('[role=status]').textContent=''
+  corrections.replaceChildren();device.off();clearFile();state.textContent='';answer='';last=null;input.value='';log.textContent='ابدأ محادثة جديدة';find('[role=status]').textContent=''
  }
  function close(){
   device.off();unload();cancel();root.stopSpeech();observer.disconnect()

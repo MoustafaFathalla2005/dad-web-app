@@ -22,17 +22,25 @@ self.onmessage=async({data:{text,speed,mode,conversation=false}})=>{
   }).filter(s=>/[ء-غف-ي]/u.test(s))||[]
   if(!parts.length||text.length>1500||parts.length>60)throw Error('اكتب نصًا عربيًا لا يزيد على ١٥٠٠ حرف و٦٠ جملة.')
   const inputs=parts.map(encode)
+  // Keep examples measured, and leave a longer pause after a question.
+  const cadence=parts.map(s=>{
+   const bare=s.replace(/[ً-ْٰ]/gu,'')
+   if(/[؟!]/u.test(bare))return {pace:.97,pitch:-.045,pause:10800}
+   if(/^(مثال|مثلا|لاحظ|تأمل|جرّب|جرب)/u.test(bare))return {pace:.93,pitch:-.075,pause:9200}
+   if(bare.endsWith('.'))return {pace:1,pitch:-.09,pause:7800}
+   return {pace:1,pitch:-.09,pause:4200}
+  })
   const session=await ort.InferenceSession.create('/nutq.onnx',{executionProviders:['wasm']})
   const mp3=new Mp3Encoder(1,24000,48),buffers=[]
   for(const [i,{tokens,stress,duration}] of inputs.entries()){
    postMessage({progress:(i+1)+' / '+inputs.length})
    const {audio}=await session.run({tokens:ints(tokens),stress:ints(stress),duration_override:ints(duration),
-    voice:new ort.Tensor('int64',BigInt64Array.of(0n),[1]),speed:scalar(speed),pitch_shift:scalar(conversation?(parts[i].endsWith('؟')?-.045:-.09):-.145),pitch_range:scalar(conversation?.94:.78)})
+    voice:new ort.Tensor('int64',BigInt64Array.of(0n),[1]),speed:scalar(conversation?speed*cadence[i].pace:speed),pitch_shift:scalar(conversation?cadence[i].pitch:-.145),pitch_range:scalar(conversation?.94:.78)})
    const samples=audio.data
    let peak=0
    for(const v of samples)peak=Math.max(peak,Math.abs(v))
    if(!(peak>1e-5))throw Error('لم يتكوّن صوت واضح. راجع التشكيل.')
-   const pcm=new Int16Array(samples.length+(conversation?(/[؟!]/u.test(parts[i])?10800:parts[i].endsWith('.')?8400:4200):7200))
+   const pcm=new Int16Array(samples.length+(conversation?cadence[i].pause:7200))
    for(let j=0;j<samples.length;j++)pcm[j+1200]=Math.round(23000*samples[j]/peak*(conversation?Math.min(1,j/120,(samples.length-j-1)/180):1))
    audio.dispose()
    for(let j=0;j<pcm.length;j+=1152)buffers.push(mp3.encodeBuffer(pcm.subarray(j,j+1152)))

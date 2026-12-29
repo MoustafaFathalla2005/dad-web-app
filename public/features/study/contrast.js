@@ -63,17 +63,34 @@ export function compareSound(pcm,reference){
  if(recordingIssue(pcm))return -1
  const data=frames(pcm)
  if(data.length<12)return -1
- const scores=reference.map(x=>distance(data,frames(x)))
+ if(reference.length!==2)return -1
+ const templates=reference.map(frames)
+ if(templates.some(row=>row.length<12))return -1
+ const scores=templates.map(row=>distance(data,row))
  const best=Math.min(...scores)
- if(!scores.every(Number.isFinite)||best>.29||Math.abs(scores[0]-scores[1])<.035)return -1
- return scores.indexOf(best)
+ if(!scores.every(Number.isFinite)||best>.145)return -1
+ const winner=scores.indexOf(best)
+ const gap=Math.abs(scores[0]-scores[1])
+ // Each practice pair differs at the onset. Require independent onset
+ // agreement before resolving a close whole-word comparison.
+ const onset=rows=>rows.slice(0,Math.min(30,Math.ceil(rows.length*.55)))
+ const early=templates.map(row=>distance(onset(data),onset(row)))
+ const lead=early[1-winner]-early[winner]
+ if(lead<-.035)return -1
+ if(gap>=.035)return winner
+ if(gap>=.014&&gap>=.2*best&&lead>=.025&&best<.16)return winner
+ return -1
 }
 export async function samples(blob){
  const c=new OfflineAudioContext(1,16000,16000)
  const sound=await c.decodeAudioData(await blob.arrayBuffer())
  return sound.getChannelData(0).slice(0,48000)
 }
+// Only cache synthesized examples, never a learner recording.
+const examples=new Map()
 export function reference(text,signal){
+ if(signal.aborted)return Promise.reject(Error())
+ if(examples.has(text))return Promise.resolve(examples.get(text))
  return new Promise((resolve,reject)=>{
   const worker=new Worker('/voice-worker.js',{type:'module'})
   const stop=()=>{clearTimeout(timer);worker.terminate();reject(Error())}
@@ -84,7 +101,12 @@ export function reference(text,signal){
    if(data.error)return stop()
    if(data.audio){
     clearTimeout(timer);worker.terminate();signal.removeEventListener('abort',stop)
-    resolve(samples(data.audio))
+    samples(data.audio).then(pcm=>{
+     if(signal.aborted)return reject(Error())
+     if(examples.size>=4)examples.delete(examples.keys().next().value)
+     examples.set(text,pcm)
+     resolve(pcm)
+    },reject)
    }
   }
   worker.postMessage({text,speed:.9})

@@ -41,13 +41,15 @@ export function speakButton(container,source,highlight=()=>{},label='استمع 
   if(!text)return
   status.textContent='';speaking=true;play.textContent='إيقاف'
   const english=/[A-Za-z]/.test(text)&&!/[ء-ي]/u.test(text)
-  const voice=window.speechSynthesis?.getVoices().find(v=>(!options.voice||options.voice()===v.voiceURI)&&v.localService&&(english?/^en/i:/^ar/i).test(v.lang))
+  const selected=options.voice?.()
+  const voices=window.speechSynthesis?.getVoices().filter(v=>v.localService&&(english?/^en/i:/^ar/i).test(v.lang))||[]
+  const voice=selected?voices.find(v=>v.voiceURI===selected):voices.find(v=>/^ar[-_]EG$/i.test(v.lang))||voices[0]
   const finish=()=>{if(job===epoch)stop()}
   const fail=()=>{if(job!==epoch)return;stop();status.textContent='تعذّر النطق. راجع النص أو جرّب مقطعًا أقصر.'}
   timer=setTimeout(fail,120000)
   if(voice){
    const u=new SpeechSynthesisUtterance(text)
-   u.voice=voice;u.lang=voice.lang;u.rate=options.rate?.()||.85;u.onend=finish;u.onerror=fail
+   u.voice=voice;u.lang=voice.lang;u.rate=options.conversation?(options.rate?.()||1)*.94:(options.rate?.()||.85);u.onend=finish;u.onerror=fail
    u.onboundary=e=>{if(e.name==='word')highlight(words(text.slice(0,e.charIndex)).length)}
    speechSynthesis.speak(u)
    return

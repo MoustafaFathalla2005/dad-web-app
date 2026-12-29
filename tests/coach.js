@@ -1,4 +1,4 @@
-import {lessonCoach} from '../public/features/study/coach.js'
+import {lessonCoach,suggestTerms} from '../public/features/study/coach.js'
 import {pairs} from '../public/features/study/reading.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
@@ -126,4 +126,19 @@ test('Reject clipped, silent, short and steady noise before comparing pronunciat
  assert.match(recordingIssue(new Float32Array(16000).fill(.1)),/خلفية/)
  const pulse=Float32Array.from({length:16000},(_,i)=>i>3000&&i<9600?.25*Math.sin(i/8):0)
  assert.equal(recordingIssue(pulse),'')
+})
+
+test('Quick lookup updates a renamed lesson and ignores other accounts',()=>{
+ const doc={title:'النيل',text:'نهر'}
+ assert.equal(lookup('درس النيل',null,[doc]).text,'نهر')
+ doc.title='البحر'
+ assert.equal(lookup('درس النيل',null,[doc]),null)
+ assert.equal(lookup('درس البحر',null,[doc]).text,'نهر')
+ assert.equal(lookup('درس البحر',null,[]),null)
+})
+
+test('Arabic dictation suggests a term without replacing correct input',()=>{
+ const rows=[{text:'المفعول'}]
+ assert.equal(suggestTerms(rows,'ما المفعول').length,0)
+ assert.ok(suggestTerms(rows,'ما المفعولل').some(o=>o.term==='المفعول'))
 })
