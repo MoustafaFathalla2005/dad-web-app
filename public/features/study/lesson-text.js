@@ -18,7 +18,7 @@ export function pageText(items){
  flush()
  return lines.join('\n')
 }
-export async function lessonText(base64,start=1){
+export async function lessonText(base64,start=1,{whole=false,active=()=>true,report=()=>{}}={}){
  const {getDocument,GlobalWorkerOptions}=await import('/pdf.js')
  GlobalWorkerOptions.workerSrc='/pdf.worker.js'
  const data=base64 instanceof Uint8Array?base64:Uint8Array.from(atob(base64),c=>c.charCodeAt(0))
@@ -29,18 +29,24 @@ export async function lessonText(base64,start=1){
   const pdf=await job.promise
   let text=''
   if(!Number.isInteger(start)||start<1||start>pdf.numPages)throw Error('رقم الصفحة خارج الكتاب')
-  const limit=Math.min(pdf.numPages,start+24)
+  const limit=Math.min(pdf.numPages,start+(whole?499:24))
+  const budget=whole?1500000:40000
   let pages=0
   const sources=[]
-  for(let i=start;i<=limit&&text.length<40000;i++){
+  for(let i=start;i<=limit&&text.length<budget;i++){
+   if(!active())throw Error('توقفت القراءة')
+   if(whole&&i%5===1){
+    report(i,limit)
+    await new Promise(resolve=>setTimeout(resolve,0))
+   }
    const page=await pdf.getPage(i)
    const content=await page.getTextContent()
-   let body=pageText(content.items).slice(0,40000-text.length)
+   let body=pageText(content.items).slice(0,budget-text.length)
    if(!/\p{L}/u.test(body)&&scans<5&&!scanFailed){
     try{
     const {arabicReader,scanPage}=await import('./ocr.js')
     worker??=await arabicReader()
-    body=(await scanPage(worker,page)).slice(0,40000-text.length)
+    body=(await scanPage(worker,page)).slice(0,budget-text.length)
     scans++
     }catch{scanFailed=true} // Keep readable pages in mixed documents.
    }

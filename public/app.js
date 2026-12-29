@@ -653,7 +653,7 @@ document.onclick=async ev=>{
   if(canStudy()){
    const original=db,grade=g,group=batchId
    arabicTalk(modal,lessons().filter(scoped),()=>db===original&&grade===g&&group===batchId&&canStudy(),{
-    grade:g,call,resources:(db.resources||[]).filter(x=>x.g===g&&x.term===(manualTerm||currentTerm())&&x.file?.ext==='pdf')
+    grade:g,term:manualTerm||currentTerm(),call,resources:(db.resources||[]).filter(x=>x.g===g&&x.file?.ext==='pdf')
    })
   }
   break

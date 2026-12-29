@@ -75,6 +75,7 @@ export function lookup(q,last,lessons=[],search){
  return {topic:rows[0],text:rows.map(([name,rule,example])=>name+'، '+rule+' مثال، '+example).join('\n')}
 }
 
+import {deviceTutor} from './device-tutor.js'
 import {sourceRoom} from './source-room.js'
 export function arabicTalk(modal,lessons,allowed,options={}){
  modal('محادثة عربية',`<section id="arabicRoom">
@@ -121,6 +122,10 @@ export function arabicTalk(modal,lessons,allowed,options={}){
   label.append(useModel,' شرح إضافي على هذا الكمبيوتر · Qwen 3 (4B) · تجريبي')
   find('form').after(label)
  }
+ const device=deviceTutor(root,valid,active=>{
+  if(active){if(worker)unload();useModel.checked=false}
+  toggle.disabled=active;useModel.disabled=active
+ })
  const cancel=microphone(root,text=>{input.value=text.slice(0,360);queueMicrotask(()=>{if(valid()){find('[role=status]').textContent=send.checked?'':'راجع السؤال ثم اضغط اسأل.';if(send.checked)ask()}})})
  function line(title,text){
   const p=document.createElement('p'),b=document.createElement('strong')
@@ -160,6 +165,7 @@ export function arabicTalk(modal,lessons,allowed,options={}){
  async function ask(){
   const q=input.value.trim()
   if(!valid()||busy||!q)return
+  if(device.pending){state.textContent='انتظر اكتمال الإجابة أو أوقف النموذج.';return}
   cancel();root.stopSpeech();find('[role=status]').textContent='';input.value='';line('أنت',q)
   const token=++turn
   if(attached&&passage){
@@ -184,10 +190,11 @@ export function arabicTalk(modal,lessons,allowed,options={}){
   passage=hit
   const result=attached?(hit?{text:hit.text,source:attached.name+' · صفحة '+hit.page}:null):lookup(q,last,lessons,findLesson)
   if(attached&&!result)return reply('لم أجد ما يكفي في الصفحات المقروءة. جرّب كلمات من النص أو غيّر صفحة البداية.','ملفك')
-  if(useModel.checked){
+  if(useModel.checked||device.ready){
    state.textContent='المعلّم المحلي بيجهّز الشرح…'
    try{
-    const res=await options.call({op:'localArabic',question:q,previous:follow?previous:'',passage:result?.topic?.[1]||result?.text||''})
+    const payload={question:q,previous:follow?previous:'',passage:result?.topic?.[1]||result?.text||''}
+    const res=await (device.ready?device.ask(payload):options.call({op:'localArabic',...payload}))
     if(token!==turn||!valid())return
     if(!res.answer)throw Error()
     state.textContent='';previous=res.answer;last=result?.topic
@@ -211,10 +218,10 @@ export function arabicTalk(modal,lessons,allowed,options={}){
  for(const b of root.children[1].children)b.onclick=()=>{input.value=b.textContent;ask()}
  find('#resetTalk').onclick=()=>{
   cancel();root.stopSpeech();if(busy)unload()
-  clearFile();state.textContent='';answer='';last=null;input.value='';log.textContent='ابدأ محادثة جديدة';find('[role=status]').textContent=''
+  device.off();clearFile();state.textContent='';answer='';last=null;input.value='';log.textContent='ابدأ محادثة جديدة';find('[role=status]').textContent=''
  }
  function close(){
-  unload();cancel();root.stopSpeech();observer.disconnect()
+  device.off();unload();cancel();root.stopSpeech();observer.disconnect()
   window.speechSynthesis?.removeEventListener('voiceschanged',voices)
   dialog.removeEventListener('close',close)
  }

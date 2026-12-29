@@ -213,9 +213,11 @@ function articulation(root,list){
   compare.disabled=true
   result.textContent='جارٍ تجهيز المثالين على جهازك…'
   try{
-   const {samples,reference,compareSound}=await import('./contrast.js')
+   const {samples,reference,compareSound,recordingIssue}=await import('./contrast.js')
    const pcm=await samples(clip)
    if(signal.aborted)return
+   const issue=recordingIssue(pcm)
+   if(issue){result.textContent=issue;return}
    const first=await reference(choice[2],signal)
    if(signal.aborted)return
    const other=await reference(choice[3],signal)

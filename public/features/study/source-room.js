@@ -11,22 +11,24 @@ export function reader(rows){
  }
 }
 
-export function sourceRoom(box,lessons,{grade,call,resources=[]},valid,changed){
+export function sourceRoom(box,lessons,{grade,call,resources=[],term=1},valid,changed){
  const node=document.createElement('details')
  node.innerHTML=`<summary>اسأل كتابك أو ملف الدرس</summary>
- <p>كتب الوزارة · الفصل الأول ٢٠٢٦–٢٠٢٧</p>
+ <p>كتب الوزارة · ٢٠٢٦–٢٠٢٧</p>
+ <label>الفصل الدراسي<select aria-label="الفصل الدراسي"><option value="1">الأول</option><option value="2">الثاني</option></select></label>
  <select aria-label="الصف الدراسي"></select><select aria-label="كتاب الوزارة"></select>
  <a target="_blank" rel="noopener noreferrer">افتح الكتاب لتنزيله من الوزارة ↗</a>
  <p>اختر ملف الكتاب بعد تنزيله أو استخدم درسًا متاحًا لك. القراءة تتم على جهازك فقط.</p>
  <label>المصدر<select></select></label>
  <input type="file" accept="application/pdf" aria-label="ملف الكتاب">
  <label>ابدأ من صفحة PDF رقم<input type="number" min="1" value="1"></label>
- <small>حتى ٢٥ صفحة في المرة، منها ٥ صور بحد أقصى. راجع النص المستخرج من الصور.</small>
+ <label>نطاق البحث<select aria-label="نطاق البحث"><option value="part">٢٥ صفحة</option><option value="all">فهرسة من الصفحة المختارة حتى نهاية الكتاب</option></select></label>
+ <small>الفهرسة في الذاكرة حتى فصل الملف. الحد ٥٠٠ صفحة أو مليون ونصف حرف، منها ٥ صور بحد أقصى. للهواتف الضعيفة اختر ٢٥ صفحة.</small>
  <div class="actions"><button>اقرأ الصفحات</button><button>فصل الملف</button></div>`
  const note=document.createElement('small')
  note.setAttribute('aria-live','polite')
  box.querySelector('form').after(node,note)
- const [level,book,source]=node.querySelectorAll('select'),[input,start]=node.querySelectorAll('input')
+ const [semester,level,book,source,range]=node.querySelectorAll('select'),[input,start]=node.querySelectorAll('input')
  const [load,clear]=node.querySelectorAll('button'),link=node.querySelector('a')
  grades.forEach((g,i)=>level.add(new Option(g,i)))
  level.value=String(grade??0)
@@ -36,14 +38,28 @@ export function sourceRoom(box,lessons,{grade,call,resources=[]},valid,changed){
  }
  book.onchange=()=>{link.href=book.value}
  level.onchange()
- const choices=[...lessons.filter(l=>l.pdf).map(l=>({title:l.title,lesson:l.id})),...resources]
+ let choices=[]
+ semester.value=String(term)
+ const populate=()=>{
+  const second=semester.value==='2'
+  book.hidden=second
+  link.href=second?'https://studentbooks.moe.gov.eg/Books/':book.value
+  link.textContent=second?'راجع الوزارة · الترم الثاني غير مدرج حاليًا ↗':'افتح الكتاب لتنزيله من الوزارة ↗'
+  choices=[...lessons.filter(l=>l.pdf).map(l=>({title:'درس · '+l.title,lesson:l.id})),...resources.filter(x=>x.term===Number(semester.value))]
+  source.replaceChildren()
  source.add(new Option('ملف من جهازي',''))
  choices.forEach((item,i)=>source.add(new Option(item.title,i)))
+ }
+ populate()
  let epoch=0
  const reset=()=>{epoch++;load.disabled=false;note.textContent='';changed(null)}
  clear.onclick=()=>{input.value='';reset()}
  source.onchange=()=>{input.hidden=source.value!=='';clear.onclick()}
- input.onchange=start.onchange=reset
+ input.onchange=start.onchange=range.onchange=reset
+ semester.onchange=()=>{populate();source.onchange()}
+ const changeGrade=level.onchange
+ level.onchange=()=>{changeGrade();populate();source.onchange()}
+ book.onchange=()=>{link.href=book.value;clear.onclick()}
  load.onclick=async()=>{
   reset()
   const id=epoch,item=choices[source.value],first=Number(start.value)
@@ -59,7 +75,10 @@ export function sourceRoom(box,lessons,{grade,call,resources=[]},valid,changed){
    const data=item?.lesson?(await call({op:'pdf',lesson:item.lesson})).data:new Uint8Array(await file.arrayBuffer())
    if(!valid()||id!==epoch)return
    const {lessonText}=await import('./lesson-text.js')
-   const parsed=await lessonText(data,first)
+   const parsed=await lessonText(data,first,{
+    whole:range.value==='all',active:()=>valid()&&id===epoch,
+    report:(i,n)=>{note.textContent='فهرسة الصفحة '+i+' من '+n}
+   })
    if(!valid()||id!==epoch)return
    const name=item?.title||file.name
    const rows=parsed.sources.filter(r=>r.text.trim())

@@ -24,6 +24,7 @@
     "@breezystack/lamejs": "^1.2.7",
     "@electric-sql/pglite": "^0.6.3",
     "@huggingface/transformers": "3.8.1",
+    "@mlc-ai/web-llm": "0.2.89",
     "@tesseract.js-data/ara": "1.0.0",
     "fflate": "^0.8.4",
     "jsqr": "^1.4.0",

@@ -11,6 +11,7 @@ self.onmessage=async({data:{text,speed,mode,conversation=false}})=>{
    const {vocalize}=await import('/features/study/tashkil.js')
    return postMessage({marked:await vocalize(text,ort)})
   }
+  if(conversation)text=text.replace(/([^،؛.؟!\n]{36,})[،؛]/gu,'$1.')
   const parts=text.match(/[^.؟!\n]+[.؟!]?/gu)?.flatMap(s=>{
    const spans=[]
    for(const word of s.match(/\S+/gu)||[]){
@@ -32,7 +33,7 @@ self.onmessage=async({data:{text,speed,mode,conversation=false}})=>{
    for(const v of samples)peak=Math.max(peak,Math.abs(v))
    if(!(peak>1e-5))throw Error('لم يتكوّن صوت واضح. راجع التشكيل.')
    const pcm=new Int16Array(samples.length+(conversation?(/[؟!]/u.test(parts[i])?10800:parts[i].endsWith('.')?8400:4200):7200))
-   for(let j=0;j<samples.length;j++)pcm[j+1200]=Math.round(23000*samples[j]/peak)
+   for(let j=0;j<samples.length;j++)pcm[j+1200]=Math.round(23000*samples[j]/peak*(conversation?Math.min(1,j/120,(samples.length-j-1)/180):1))
    audio.dispose()
    for(let j=0;j<pcm.length;j+=1152)buffers.push(mp3.encodeBuffer(pcm.subarray(j,j+1152)))
   }

@@ -117,3 +117,13 @@ test('Local tutor sends only bounded study context, rejects incomplete output',a
  assert.equal(answer,'إجابة')
  assert.ok((await tutorRequest({question:'س'},async()=>Response.json({response:'</think>نص',done:true,done_reason:'length'}))).error)
 })
+
+import {recordingIssue} from '../public/features/study/contrast.js'
+test('Reject clipped, silent, short and steady noise before comparing pronunciation',()=>{
+ assert.match(recordingIssue(new Float32Array(500)),/كاملة/)
+ assert.match(recordingIssue(new Float32Array(16000)),/منخفض/)
+ assert.match(recordingIssue(new Float32Array(16000).fill(1)),/الميكروفون/)
+ assert.match(recordingIssue(new Float32Array(16000).fill(.1)),/خلفية/)
+ const pulse=Float32Array.from({length:16000},(_,i)=>i>3000&&i<9600?.25*Math.sin(i/8):0)
+ assert.equal(recordingIssue(pulse),'')
+})

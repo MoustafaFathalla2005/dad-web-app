@@ -35,3 +35,6 @@ for(const ext of ['wasm','mjs']){
  const name='ort-wasm-simd-threaded.jsep.'+ext
  copyFileSync('node_modules/@huggingface/transformers/node_modules/onnxruntime-web/dist/'+name,'public/'+name)
 }
+
+copyFileSync('node_modules/@mlc-ai/web-llm/lib/index.js','public/web-llm.js')
+copyFileSync('node_modules/@mlc-ai/web-llm/LICENSE','public/web-llm-license.txt')

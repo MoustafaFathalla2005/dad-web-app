@@ -34,7 +34,33 @@ function distance(a,b){
  }
  return prev.at(-1)/(a.length+b.length)
 }
+// 16 kHz mono. Refuse unreliable recordings before comparing words.
+export function recordingIssue(data){
+ if(!data||data.length<2400)return 'سجّل الكلمة كاملة بعد بدء التسجيل.'
+ let clipped=0,active=0,peak=0
+ const levels=[]
+ for(let i=0;i+320<=data.length;i+=320){
+  let sum=0
+  for(let j=i;j<i+320;j++){
+   const s=Math.abs(data[j])
+   if(!Number.isFinite(s))return 'تعذّرت قراءة التسجيل. أعد المحاولة.'
+   peak=Math.max(peak,s)
+   if(s>=.99)clipped++
+   sum+=s*s
+  }
+  levels.push(Math.sqrt(sum/320))
+ }
+ if(clipped>data.length*.012)return 'الصوت مشوّش من شدّة الارتفاع. أبعد الميكروفون قليلًا وأعد التسجيل.'
+ if(peak<.018)return 'الصوت منخفض. اقترب من الميكروفون وأعد التسجيل.'
+ const max=Math.max(...levels)
+ for(const n of levels)if(n>.09*max)active++
+ if(active<6)return 'سجّل كلمة واضحة من البداية للنهاية.'
+ if(active>100)return 'جرّب كلمة واحدة فقط، واترك لحظة صمت قبلها وبعدها.'
+ if(levels.length>20&&levels.sort((a,b)=>a-b)[Math.floor(levels.length*.15)]>.55*max)return 'خلفية التسجيل مرتفعة أو الصوت ثابت. جرّب مكانًا أهدأ.'
+ return ''
+}
 export function compareSound(pcm,reference){
+ if(recordingIssue(pcm))return -1
  const data=frames(pcm)
  if(data.length<12)return -1
  const scores=reference.map(x=>distance(data,frames(x)))
