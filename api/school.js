@@ -1,3 +1,4 @@
+import {sessionSigner} from './_sessions.js'
 import {protectedValue} from './_vault.js'
 import {inAttempt} from '../public/features/study/study-access.js'
 import {linkLead,milestones} from './_lifecycle.js'
@@ -7,7 +8,7 @@ import {desk} from './_desk.js'
 import {finance,track,reminders} from './_finance.js'
 import {payroll} from './_payroll.js'
 import {programs,overview} from './_programs.js'
-import {preparePart,verifyFile} from './_books.js'
+import {preparePart,checkedMaterial} from './_books.js'
 import {preview} from './_preview.js'
 import {initMenu,localMenu,menuPatch,validIdentity} from './_menu.js'
 import {initAdmissions,catalog,localAdmissions,requestData,teamAdmissions} from './_admissions.js'
@@ -149,7 +150,7 @@ export default async function handler(req,res){
  // A fresh page binding accompanies the HttpOnly cookie. Same-tab reloads can resume it.
  const pageBinding=req.headers['x-bayan-page']
  if(typeof pageBinding!=='string'||!/^[a-f0-9]{64}$/.test(pageBinding))return send({login:true},401)
- const signed=value=>mac(value+'.'+pageBinding)
+ const {issue:signed,valid:validSession}=sessionSigner(env,pageBinding)
  let [u,until,sig]=((req.headers.cookie||'').match(/(?:^|; *)bayan=([^;]+)/)?.[1]||'').split('.')
  const login=b.op==='login'
  if(login||['automation','reveal','password','mfaSetup','mfaConfirm','mfaOff','revokeAdmin'].includes(b.op)){
@@ -168,7 +169,7 @@ export default async function handler(req,res){
  }
  attempts.set(ip,[...a,now])
  }
- if(!login&&!(Number(until)>Date.now()&&same(sig,signed(u+'.'+until))))return send({login:true},401)
+ if(!login&&!validSession(u,until,sig))return send({login:true},401)
  if(b.op==='logout'){
  cookie('',0)
  for(let i=0;i<3;i++){
@@ -365,7 +366,7 @@ export default async function handler(req,res){
  if(b.op==='resource'){
   if(u!=='T')return send({error:'للأدمن فقط'},403)
   delete b.verifiedFile
-  if(b.file)try{b.verifiedFile=verifyFile(b.file,mac)}catch{return send({error:'راجع الملف وأعد رفعه'},400)}
+  if(b.file)try{b.verifiedFile=await checkedMaterial(b.file,mac,id=>local?local.prepare('select data from files where id=?').get(id)?.data:rpc('file_read',{file_id:id}))}catch{return send({error:'راجع الملف وأعد رفعه'},400)}
  }
  if(b.op==='readMaterial'){
   const item=db.resources?.find(x=>x.id===b.item)

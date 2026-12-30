@@ -199,3 +199,21 @@ dialog audio{width:100%;margin-block:10px}
  #app .workspace .classTools .addGroup:only-child{height:42px;width:42px;font-size:1.2rem;padding:0}
  #app .workspace .classTools .addGroup:only-child span{display:none}
 }
+
+#app .lessonShelf{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-bottom:18px}
+#app .lessonShelf .actions{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+#app .lessonShelf :is(button,.actions a){font-size:.88rem;min-height:40px;margin:0;padding:7px 12px;border-radius:10px}
+#app .lessonShelf .findLessons{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,24%);gap:8px}
+#app .findLessons :is(input,select){min-width:0;width:100%;margin:0;font-size:.9rem}
+#app .lessonItem{margin:0;min-width:0;overflow-wrap:anywhere}
+#app .lessonItem[hidden],#app #lessonEmpty[hidden]{display:none}
+#app .lessonItem h2{font-size:1.16rem;margin:4px 0 12px}
+#app .lessonFull{margin-bottom:14px}
+#app .lessonFull summary{cursor:pointer;font-weight:700}
+#app .lessonItem .paper{line-height:1.9;max-width:72ch}
+@media(max-width:620px){#app .lessonShelf .findLessons{grid-template-columns:1fr}#app .lessonShelf .actions>*{flex:auto;text-align:center}}
+
+#app .lessonMore{border:0;background:none;padding:0;margin:0;font-size:.88rem}
+#app .lessonMore summary{cursor:pointer;font-weight:700;padding:8px;text-align:center}
+#app .lessonMore[open]{flex:1 0 100%;border-radius:12px;background:#57ab9610;padding:4px 10px 10px}
+#app .lessonMore[open] summary{text-align:start}

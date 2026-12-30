@@ -43,6 +43,7 @@ with tempfile.TemporaryDirectory() as td:
    t=p.locator('aside [data-id="4"]')
    if not t.is_visible():t.locator('xpath=ancestor::details/summary').click()
    t.click()
+   p.click('.lessonShelf > .actions .lessonMore summary')
    p.click('[data-op=voiceCheck]')
    room=p.locator('#voiceCheck')
    room.wait_for()

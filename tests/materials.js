@@ -61,3 +61,26 @@ test('Book uploads reject active PDF actions in later parts and missing trailers
  raw.write('/JavaScript')
  assert.throws(check)
 })
+
+import {checkedMaterial} from '../api/_books.js'
+import {zipSync} from 'fflate'
+test('Complete material checks match Office types, reject macro entries and inspect PDF across boundaries',async()=>{
+ async function inspect(raw,ext){
+  const file={upload:crypto.randomUUID(),bytes:raw.length,ext,parts:[]},store=new Map(),sign=s=>s
+  for(let i=0;i<raw.length;i+=2400000){
+   const data=raw.subarray(i,i+2400000).toString('base64')
+   const part=preparePart({file,index:file.parts.length,data},sign)
+   store.set(part.id,data);file.parts.push(part)
+  }
+  return checkedMaterial(file,sign,id=>store.get(id))
+ }
+ const pack=extra=>Buffer.from(zipSync({'[Content_Types].xml':new Uint8Array(),'ppt/presentation.xml':new Uint8Array(),...extra}))
+ assert.equal((await inspect(pack({}),'pptx')).ext,'pptx')
+ await assert.rejects(inspect(pack({}),'docx'))
+ await assert.rejects(inspect(pack({'ppt/vbaProject.bin':new Uint8Array()}),'pptx'))
+ const raw=Buffer.alloc(2410000,32)
+ raw.write('%PDF-1.7\n');raw.write('xref\n0 1\n',2400010);raw.write('startxref\n2400010\n%%EOF',2409970)
+ assert.equal((await inspect(raw,'pdf')).parts.length,2)
+ raw.write('/JavaScript',2399995)
+ await assert.rejects(inspect(raw,'pdf'))
+})

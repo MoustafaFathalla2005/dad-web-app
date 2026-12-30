@@ -290,7 +290,7 @@ function renderPage(){
  examSections(exams(),examList,card,can('grade'))
 
 
- if(page===4||page===7)content=studyBox()+card('مذاكرة '+grades[g],btn('عرض ملخص المذاكرة','summary'))+library(page===7)
+ if(page===4||page===7)content=library(page===7)+studyBox()
  if(page===7&&can('grade'))content=card('أسئلة المراجعة',btn('بنك الأسئلة','nav',18)+btn('إنشاء شامل','comprehensive'))+content
  if(page===8)content=calendar()
  if(page===9)content=assistantSettings()
@@ -823,6 +823,7 @@ document.onchange=ev=>{let {id,value}=ev.target
  if(ev.target.closest('#pick')||id==='bankLevel'||id==='bankTerm'){if($('#pick'))filterPick();else filterBank();return}
  if(id==='batchPicker'){batchId=value;render();return}if(id==='activeTeacher'){batchId='';page=0;ev.target.disabled=true;update({op:'state',context:value}).catch(e=>{error(e);render()});return}if(!value)return;if(id==='grade')g=+value;else if(id==='month')month=value;else if(id==='dt')dt=value;else return;render()}
 document.oninput=ev=>{
+ if(['findLesson','lessonType'].includes(ev.target.id))return filterLessons()
  if(ev.target.id==='findChild')for(const l of document.querySelectorAll('.relations label'))l.hidden=!l.textContent.toLowerCase().includes(ev.target.value.toLowerCase())
  if(ev.target.id==='bankQuery')$('#pick')?filterPick():filterBank()
  if(ev.target.closest('#solve'))queueSave();if(ev.target.id==='search')document.querySelectorAll('.line').forEach(x=>x.hidden=!x.textContent.toLowerCase().includes(ev.target.value.trim().toLowerCase()))}
@@ -1017,7 +1018,33 @@ function studentHome(p){
  return '<div class="hero vista">'+river+'<div><p>ملفي الدراسي</p><h1>'+esc(p.name)+'</h1><p>'+grades[g]+' · منصة بيان</p>'+btn('جدولي','nav',8)+btn('ملخص المذاكرة','summary')+'</div></div><div class="cols"><div>'+card('درجاتي وتعليقات المعلم',examList(results))+card('امتحانات متاحة',examList(exams().filter(e=>!e.closed&&!p.work[e.id]?.end)))+'</div><div>'+card('المواعيد القادمة',list(slots.slice(0,4),s=>row(slotText(s),tag(s.when.slice(0,10)))))+card('محتوى صفي',btn('الدروس','nav',4)+btn('المراجعات','nav',7))+'</div></div>'
 }
 function library(reviewMode){
- return (canStudy()?primary('محادثة عربية','arabicTalk')+btn('اختبار الصوت والجهاز','voiceCheck'):'')+(can('lesson')?card(grades[g],primary(reviewMode?'＋ نشر مراجعة':'＋ نشر درس','lesson')+btn('استوديو نُطق','voiceDesk')):'')+list(lessons().filter(l=>!!l.review===reviewMode),l=>card(esc(l.groupTitle?l.groupTitle+' · '+l.title:l.title),tag(l.subject||'اللغة العربية')+' <small>'+date(l.at)+'</small><p class="paper">'+esc(l.text)+'</p><div class="actions">'+shareButton('lesson',l)+(canStudy()?btn('ملخص الدرس','extract',l.id):'')+(!staff()&&canStudy()&&/[ء-غف-ي]/u.test(l.text)?btn('تدريب القراءة','practice',l.id):'')+(l.audio?primary('استمع للدرس','listen',l.id):'')+(!l.pdf&&l.text&&canStudy()?btn('المعلّم الصوتي','tutor',l.id):'')+(l.pdf?primary('تنزيل PDF','pdf',l.id)+(canStudy()?btn(can('grade')?'توليد امتحان من PDF':'المعلّم الصوتي وبطاقات المراجعة','tutor',l.id):''):'')+(l.url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(l.url)+'">المادة الخارجية</a>':'')+(can('grade')?btn('＋ امتحان مرتبط','exam',l.id)+(l.pdf?btn('اقتراح أسئلة من PDF','pdfQuestions',l.id):''):'')+'</div>'+examList(exams().filter(e=>e.lesson===l.id||e.coverage?.includes(l.id)))))
+ const rows=lessons().filter(l=>!!l.review===reviewMode)
+ const more=(label,items)=>items?'<details class="lessonMore"><summary>'+label+'</summary><div class="actions">'+items+'</div></details>':''
+ const tools=(can('lesson')?primary(reviewMode?'＋ نشر مراجعة':'＋ نشر درس','lesson'):'')+
+  (canStudy()?btn('محادثة عربية','arabicTalk'):'')+more('أدوات المذاكرة',btn('ملخص المذاكرة','summary')+
+  (can('lesson')?btn('استوديو نُطق','voiceDesk'):'')+(canStudy()?btn('اختبار الصوت والجهاز','voiceCheck'):''))
+ const controls=rows.length?'<div class="findLessons"><input id="findLesson" type="search" maxlength="100" placeholder="ابحث بالعنوان أو كلمة من الشرح" aria-label="بحث في الدروس"><select id="lessonType" aria-label="نوع المحتوى"><option value="all">كل المحتوى</option><option value="pdf">ملف PDF</option><option value="audio">صوت</option><option value="exam">امتحان مرتبط</option></select></div>':''
+ const entries=rows.map(l=>{
+  const linked=exams().filter(e=>e.lesson===l.id||e.coverage?.includes(l.id))
+  const kinds=[l.pdf&&'pdf',l.audio&&'audio',linked.length&&'exam'].filter(Boolean).join(' ')
+  const text=l.text||''
+  const paper=text.length>215?'<details class="lessonFull"><summary>اقرأ الشرح كاملًا</summary><p class="paper">'+esc(text)+'</p></details>':text?'<p class="paper">'+esc(text)+'</p>':''
+  const actions=shareButton('lesson',l)+(canStudy()?btn('ملخص الدرس','extract',l.id):'')+(!staff()&&canStudy()&&/[ء-غف-ي]/u.test(l.text)?btn('تدريب القراءة','practice',l.id):'')+(l.audio?primary('استمع للدرس','listen',l.id):'')+(!l.pdf&&l.text&&canStudy()?btn('المعلّم الصوتي','tutor',l.id):'')+(l.pdf?primary('تنزيل PDF','pdf',l.id)+(canStudy()?btn(can('grade')?'توليد امتحان من PDF':'المعلّم الصوتي وبطاقات المراجعة','tutor',l.id):''):'')+(l.url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(l.url)+'">المادة الخارجية</a>':'')+(can('grade')?more('إعداد امتحان',btn('＋ امتحان مرتبط','exam',l.id)+(l.pdf?btn('اقتراح أسئلة من PDF','pdfQuestions',l.id):'')):'')
+  return '<article class="card lessonItem" data-formats="'+kinds+'"><small>'+esc(l.subject||'اللغة العربية')+' · '+date(l.at)+'</small><h2>'+esc(l.groupTitle?l.groupTitle+' · '+l.title:l.title)+'</h2>'+paper+'<div class="actions">'+actions+'</div>'+(linked.length?examList(linked):'')+'</article>'
+ }).join('')
+ return '<section class="lessonShelf"><div class="actions">'+tools+'</div>'+controls+entries+'<p id="lessonEmpty" role="status" '+(rows.length?'hidden':'')+'>'+(rows.length?'لا توجد نتيجة مطابقة. جرّب كلمة أخرى أو اختر كل المحتوى.':reviewMode?'لم تُنشر مراجعات هنا بعد.':'لم تُنشر دروس هنا بعد.')+'</p></section>'
+}
+function filterLessons(){
+ const simplify=s=>s.toLowerCase().replace(/[ً-ْٰـ]/gu,'').replace(/[إأآ]/gu,'ا')
+ const words=simplify($('#findLesson').value.trim()).split(/\s+/)
+ const kind=$('#lessonType').value
+ let count=0
+ for(const el of document.querySelectorAll('.lessonItem')){
+  const text=simplify(el.querySelector('h2').textContent+' '+(el.querySelector('.paper')?.textContent||''))
+  el.hidden=!(kind==='all'||el.dataset.formats.split(' ').includes(kind))||!words.every(w=>text.includes(w))
+  if(!el.hidden)count++
+ }
+ $('#lessonEmpty').hidden=count>0
 }
 function overview(){
  let dueMonth=day().slice(0,7)

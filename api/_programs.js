@@ -1,6 +1,6 @@
 import {contract,basePay,commission,lessonPay,planAt,hourly,currentMonth,checkMonth} from './_contracts.js'
 import {check,cleanName,roster,day} from '../public/core.js'
-import {preparePart,verifyFile} from './_books.js'
+import {preparePart,checkedMaterial} from './_books.js'
 const uid=()=>crypto.randomUUID()
 const text=(x,n=100)=>{check(typeof x==='string'&&x.trim()&&x.length<=n);return x.trim()}
 const amount=x=>{check(/^\d{1,7}(\.\d{1,2})?$/.test(String(x)));return Math.round(Number(x)*100)}
@@ -213,7 +213,7 @@ export async function programs(db,id,b,io){
   check(teach&&['lesson','task','exam'].includes(b.kind))
   const m={id:uid(),kind:b.kind,title:text(b.title),body:text(b.body,4000),answers:[]}
   if(b.url){check(new URL(text(b.url,1600)).protocol==='https:');m.url=b.url}
-  if(b.file)m.file=verifyFile(b.file,io.mac)
+  if(b.file)m.file=await checkedMaterial(b.file,io.mac,io.read)
   if(m.kind==='exam'){
    const lines=text(b.questions,6000).split('\n').map(l=>l.split('|').map(x=>x.trim()))
    for(const line of lines)if(line[5])line[5]=line[5].replace(/[١-٤]/g,d=>String(d.charCodeAt(0)-1632))
