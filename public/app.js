@@ -306,7 +306,13 @@ function renderPage(){
  if(page===22)content=admissionsPanel()
  if(page===21&&db.isAdmin)content=card('هوية المنصة',btn('ألوان المنصة والشعار','identity'))+card('نظرة عامة',row('محاولات جارية',tag(db.students.reduce((sum,s)=>sum+Object.values(s.work||{}).filter(a=>!a.end).length,0)))+row('شكاوى مفتوحة',tag(db.complaints?.filter(c=>!c.closed).length||0))+btn('تحديث','refresh'))+(demo?'':card('تقارير الإدارة',btn('ملخص الإدارة · n8n وواتساب وتيليجرام','automation')))+card('النسخ الاحتياطي ومتابعة الخدمة','<p id="watch" role="status">جارٍ الفحص…</p>'+btn('قياس الاتصال بقاعدة البيانات','health')+'<p id="healthStatus" role="status">يقيس زمن قراءة بيانات التواصل من جهازك.</p>')+card('التواصل والحجز والدفع',contactForm(publicInfo))
 
- app.innerHTML=sidebar(db,can,page,brand,personal)+'<section>'+(demo?'':banner)+'<main class="workspace">'+bell()+contextPicker()+'<header><div>'+tag(db.isAdmin?'الأدمن':db.teacher?'المعلم':db.assistant?'المساعد':'الطالب')+'<h1>'+names[page]+'</h1>'+guideLink(page,db)+(db.isAdmin&&!demo?btn('صلاحيات الإدارة','officeOpen'):db.office?.settings?btn('إعدادات النشر','officeOpen'):'')+'</div>'+(t?'<select id="grade" aria-label="الصف">'+db.levels.map(i=>'<option value="'+i+'" '+(g===i?'selected':'')+'>'+grades[i]+'</option>').join('')+'</select>':tag(grades[g]))+'</header>'+batchPicker()+content+'</main></section>'
+ const pageMenu='<details class="pageMenu"><summary><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>أدوات الصفحة</summary><div>'+guideLink(page,db)+(db.isAdmin&&!demo?btn('صلاحيات الإدارة','officeOpen'):db.office?.settings?btn('إعدادات النشر','officeOpen'):'')+'</div></details>'
+ const gradeControl=t?'<select id="grade" aria-label="الصف">'+db.levels.map(i=>'<option value="'+i+'" '+(g===i?'selected':'')+'>'+grades[i]+'</option>').join('')+'</select>':tag(grades[g])
+ app.innerHTML=sidebar(db,can,page,brand,personal)+'<section>'+(demo?'':banner)+'<main class="workspace">'+bell()+contextPicker()+'<header class="pageHead"><div>'+tag(db.isAdmin?'الأدمن':db.teacher?'المعلم':db.assistant?'المساعد':'الطالب')+'<h1>'+names[page]+'</h1>'+(t?'':gradeControl)+'</div>'+pageMenu+'</header>'+batchPicker(t?gradeControl:'')+content+'</main></section>'
+ const menu=app.querySelector('.pageMenu')
+ menu.onkeydown=e=>{if(e.key==='Escape'){menu.open=false;menu.querySelector('summary').focus()}}
+ menu.addEventListener('click',e=>{if(e.target.closest('a,button'))menu.open=false})
+ menu.addEventListener('focusout',e=>{if(e.relatedTarget&&!menu.contains(e.relatedTarget))menu.open=false})
 }
 function history(s){
  const rows=Object.entries(s.days).filter(x=>x[1]).map(([k,v])=>{
@@ -498,6 +504,10 @@ function handleHelpRoute(){
  window.scrollTo(0,0)
 }
 window.addEventListener('hashchange',handleHelpRoute)
+document.addEventListener('pointerdown',ev=>{
+ const menu=app.querySelector('.pageMenu[open]')
+ if(menu&&!menu.contains(ev.target))menu.open=false
+})
 document.onclick=async ev=>{
  if(ev.target.closest('a.quickHelp')){
   ev.preventDefault()
@@ -1325,12 +1335,14 @@ const batchNow=()=>db.groups?.find(c=>c.id===batchId&&c.g===g)
 const scoped=x=>x.g===g&&(!batchId||x.batch===batchId)
 const dayKey=d=>batchId?batchId+':'+d:d
 const rosterFor=item=>db.students.filter(s=>s.g===item.g&&(!item.recipients||item.recipients.includes(s.id)))
-function batchPicker(){
- if(!staff()||![0,1,2,3,4,5,7,8,12].includes(page))return ''
+function batchPicker(gradeControl){
+ const gradeField=gradeControl?'<label>الصف'+gradeControl+'</label>':''
+ const single=gradeField?'<div class="batchbar classTools">'+gradeField+'</div>':''
+ if(!staff()||![0,1,2,3,4,5,7,8,12].includes(page))return single
  const rows=(db.groups||[]).filter(x=>x.g===g)
- if(!rows.length&&!db.teacher)return ''
- return '<div class="batchbar"><label>المجموعة<select id="batchPicker"><option value="">الصف بالكامل</option>'+rows.map(x=>'<option value="'+x.id+'" '+(x.id===batchId?'selected':'')+'>'+esc(x.name)+' · '+x.members.length+' طلاب'+(db.isAdmin?' · '+esc(db.teachers.find(t=>t.id===x.owner)?.name):'')+'</option>').join('')+'</select></label>'+
- (db.teacher?'<div class="batchTools">'+btn('＋ مجموعة جديدة','cohort')+(batchId?shareButton('group',batchNow())+(batchNow().readOnly?'':btn('تعديل المجموعة','cohort',batchId)):'')+'</div>':'')+'</div>'+
+ if(!rows.length&&!db.teacher)return single
+ return '<div class="batchbar classTools">'+gradeField+'<label>المجموعة<select id="batchPicker"><option value="">الصف بالكامل</option>'+rows.map(x=>'<option value="'+x.id+'" '+(x.id===batchId?'selected':'')+'>'+esc(x.name)+' · '+x.members.length+' طلاب'+(db.isAdmin?' · '+esc(db.teachers.find(t=>t.id===x.owner)?.name):'')+'</option>').join('')+'</select></label>'+
+ (db.teacher?'<div class="batchTools">'+'<button type="button" data-op="cohort" class="addGroup" aria-label="مجموعة جديدة" title="مجموعة جديدة">＋<span> مجموعة جديدة</span></button>'+(batchId?shareButton('group',batchNow())+(batchNow().readOnly?'':btn('تعديل المجموعة','cohort',batchId)):'')+'</div>':'')+'</div>'+
  (batchId?'<p class="muted">الحضور والشهرية والنشر هنا للمجموعة المختارة. إضافة حساب جديد تتم من الصف بالكامل.</p>':'')
 }
 function cohortForm(id){

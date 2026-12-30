@@ -1,3 +1,4 @@
+import {protectedValue} from './_vault.js'
 import {inAttempt} from '../public/features/study/study-access.js'
 import {linkLead,milestones} from './_lifecycle.js'
 import {linkChannel,routeMessages} from './_channels.js'
@@ -12,7 +13,7 @@ import {initMenu,localMenu,menuPatch,validIdentity} from './_menu.js'
 import {initAdmissions,catalog,localAdmissions,requestData,teamAdmissions} from './_admissions.js'
 import {community,changeCommunity,directory} from './_community.js'
 import {promisify} from "node:util"
-import {createCipheriv,createDecipheriv,scrypt,randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto'
+import {scrypt,randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto'
 import {office,canOpenMaterial,guardianView,audience,nextDeadline,finishDue,inbox,markSeen,dismissNotice,act,view,empty,allowed,cleanName,teachingScope,linksOf,roster} from '../public/core.js'
 const derive=promisify(scrypt)
 import {telegramAPI,flushTelegram} from './_telegram.js'
@@ -50,18 +51,7 @@ async function matches(value,stored){
  return timingSafeEqual(Buffer.from(await strong(value,salt)),Buffer.from(digest))
 }
 const mac=x=>createHmac('sha256',env.BAYAN_SECRET).update(x).digest('hex')
-function vault(id,value,decode=false){
- const key=Buffer.from(env.BAYAN_VAULT_KEY||'','hex')
- if(key.length!==32)throw Error('vault')
- if(!decode){
- const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',key,iv)
- cipher.setAAD(Buffer.from(id))
- return Buffer.concat([iv,cipher.update(value,'utf8'),cipher.final(),cipher.getAuthTag()]).toString('base64')
- }
- const bytes=Buffer.from(value,'base64'),cipher=createDecipheriv('aes-256-gcm',key,bytes.subarray(0,12))
- cipher.setAAD(Buffer.from(id));cipher.setAuthTag(bytes.subarray(-16))
- return Buffer.concat([cipher.update(bytes.subarray(12,-16)),cipher.final()]).toString('utf8')
-}
+const vault=(id,value,decode=false)=>protectedValue(env.BAYAN_VAULT_KEY,id,value,decode)
 const streams=new Map()
 let local
 export function useLocal(sql){local=sql;initMenu(sql);initAdmissions(sql);sql.exec("CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, data TEXT NOT NULL)")}

@@ -192,7 +192,7 @@ with tempfile.TemporaryDirectory() as td:
      assert bool(tab.locator('[data-op=resource]').count())==(role=='T')
     if role!='P':
      if role!='S':tab.select_option('#grade','0')
-     sample=b'%PDF-1.4\n'+b' '*3200000+b'\n%%EOF'
+     sample=b'%PDF-1.4\n'+b' '*3200000+b'xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 1 >>\nstartxref\n3200009\n%%EOF'
      if role=='T':
       for category in [0,1,2]:
        tab.click(f'[data-op=resource][data-id="{category}"]')
@@ -217,6 +217,7 @@ with tempfile.TemporaryDirectory() as td:
     tab.reload();locked(tab)
     print(role,'reload x3, new tab, manual sign-in, logout OK',flush=True)
    login('T','Moustafa Fathalla')
+   tab.click('.pageMenu summary')
    tab.click('[data-op=officeOpen]')
    form=tab.locator('#officePolicy')
    target=form.locator('[name=target]')
@@ -235,6 +236,7 @@ with tempfile.TemporaryDirectory() as td:
    form.locator('button.primary').click()
    form.wait_for(state='hidden')
    tab.reload()
+   tab.click('.pageMenu summary')
    tab.click('[data-op=officeOpen]')
    target.select_option('A:assistant:F')
    assert form.locator('[name=accounts]').input_value()=='1'

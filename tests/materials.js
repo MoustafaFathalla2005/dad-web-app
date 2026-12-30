@@ -20,7 +20,7 @@ test('Library covers all grades and terms. Only admin can edit resources',()=>{
 test('Book file manifest requires matching signed parts and a supported type',()=>{
  const sign=message=>'signed-'+message
  for(const ext of ['pptx','docx','xlsx','pdf']){
-  const bytes=Buffer.from(ext==='pdf'?'%PDF-1.5':'PK\x03\x04data')
+  const bytes=Buffer.from(ext==='pdf'?'%PDF-1.4\nxref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 1 >>\nstartxref\n9\n%%EOF':'PK\x03\x04data')
   const file={upload:crypto.randomUUID(),bytes:bytes.length,ext}
   const part=preparePart({file,index:0,data:bytes.toString('base64')},sign)
   assert.deepEqual(verifyFile({...file,parts:[part]},sign).parts,[part.id])
@@ -49,4 +49,15 @@ test('Notification hiding persists for the reader only and duplicates collapse b
  assert(inbox(d,other).some(x=>x.seq===seq))
  assert(inbox(d,'P:sample').some(x=>x.seq===seq))
  assert.throws(()=>dismissNotice(d,user,99999))
+})
+
+test('Book uploads reject active PDF actions in later parts and missing trailers',()=>{
+ const raw=Buffer.alloc(4096,32)
+ const file={ext:'pdf',bytes:2400000+raw.length,upload:crypto.randomUUID()}
+ const check=()=>preparePart({file,index:1,data:raw.toString('base64')},s=>s)
+ assert.throws(check)
+ raw.write('startxref\n20000\n%%EOF',4000)
+ assert.ok(check().receipt)
+ raw.write('/JavaScript')
+ assert.throws(check)
 })

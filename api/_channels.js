@@ -1,3 +1,4 @@
+import {cipherKey} from './_vault.js'
 import {randomBytes,createHash} from 'node:crypto'
 const digest=s=>createHash('sha256').update(s).digest('hex')
 const url='https://bayan-arabic-school.vercel.app/?inbox=1'
@@ -20,7 +21,6 @@ export function routeMessages(db,b,pendingFor,vault){
  const list=db.routes||[]
  const out=[]
  if(!['telegram','whatsapp'].includes(channel)||!db.channelConfig?.[channel])return {out}
- const cipherKey=x=>'destination:'+x.channel+':'+x.principal+':'+x.context
  if(b.action==='receive'){
   const target=b.sender
   if(typeof target!=='string'||!/^[1-9]\d{4,17}$/.test(target)||typeof b.text!=='string'||b.text.length>160)return {out}

@@ -105,7 +105,7 @@ with tempfile.TemporaryDirectory() as td:
    work('tab','materials')
    work('lesson')
    fields(title='Workbook',body='test lesson')
-   tab.set_input_files('[name=material]',dict(name='test.pdf',mimeType='application/pdf',buffer=b'%PDF-1.4 test'))
+   tab.set_input_files('[name=material]',dict(name='test.pdf',mimeType='application/pdf',buffer=b'%PDF-1.4\nxref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 1 >>\nstartxref\n9\n%%EOF'))
    save()
    work('exam')
    fields(title='Quiz',body='Choose',questions='2+2|2|3|4|5|3')
@@ -118,7 +118,7 @@ with tempfile.TemporaryDirectory() as td:
    assert 'Internal' not in tab.locator('#workspace').inner_text()
    tab.locator('[data-work=item]').last.click()
    with tab.expect_download() as download:tab.click('#grab')
-   assert download.value.path().read_bytes()==b'%PDF-1.4 test'
+   assert download.value.path().read_bytes()==b'%PDF-1.4\nxref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 1 >>\nstartxref\n9\n%%EOF'
    tab.click('dialog [data-op=dismiss]')
    work('item')
    tab.select_option('[name=answers]',label='4')
