@@ -43,3 +43,20 @@ test('Each grade has a separate private writing practice with revision hints',()
   assert.match(end.message,/التكرار/)
  }
 })
+
+import {readFileSync} from 'node:fs'
+import {pairs} from '../public/features/study/reading.js'
+import {sample} from '../public/features/study/clips.js'
+test('Only known synthetic prompts resolve to their matching MP3, never free text',async t=>{
+ const prompts=[...pairs.flatMap(row=>row.slice(2,4)),'عادَ سامي إلى البيتِ. ماذا قرأَ اليومَ؟']
+ let i=0
+ t.mock.method(globalThis,'fetch',async url=>{
+  assert.equal(url,'/features/study/sample-'+prompts.indexOf(prompts[i])+'.mp3')
+  const data=readFileSync('public'+url)
+  assert.ok(data.length>500&&data.length<100000)
+  return new Response(data,{headers:{'Content-Type':'audio/mpeg'}})
+ })
+ for(const prompt of prompts){assert.ok(await sample(prompt));i++}
+ assert.equal(await sample('private input'),null)
+ assert.equal(fetch.mock.callCount(),27)
+})

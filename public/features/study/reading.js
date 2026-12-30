@@ -1,3 +1,4 @@
+import {sample} from './clips.js'
 import {shortSpeech} from './curriculum.js'
 // Local-only reading practice. Never submit a recording or speech transcript.
 const words=s=>s.match(/[ء-غف-يٱً-ْٰ]+/gu)?.filter(w=>/[ء-غف-يٱ]/u.test(w))||[]
@@ -36,7 +37,7 @@ export function speakButton(container,source,highlight=()=>{},label='استمع 
  const monitor=new MutationObserver(()=>{if(!container.isConnected)close()})
  monitor.observe(dialog,{childList:true})
  dialog.addEventListener('close',close,{once:true})
- play.onclick=()=>{
+ play.onclick=async()=>{
   if(speaking)return stop()
   const text=source(),job=++epoch,started=performance.now()
   const onStart=()=>{if(job===epoch)options.onStart?.(Math.round(performance.now()-started))}
@@ -63,6 +64,11 @@ export function speakButton(container,source,highlight=()=>{},label='استمع 
    player.play().catch(fail)
   }
   if(saved.has(text))return playback(saved.get(text))
+  if(options.example){
+   const clip=await sample(text).catch(()=>null)
+   if(job!==epoch)return
+   if(clip){saved.set(text,clip);return playback(clip)}
+  }
   status.textContent='جارٍ تجهيز النطق…'
   try{
    worker=new Worker('/voice-worker.js',{type:'module'})
@@ -216,7 +222,7 @@ function articulation(root,list){
  compare.type='button';compare.textContent='قارن الكلمة المسجّلة'
  const replay=document.createElement('span')
  section.append(replay,compare,result)
- const stopTarget=speakButton(replay,()=>pairs[select.value][2+Number(target.value)],undefined,'اسمع الكلمة ببطء',{rate:()=>.8})
+ const stopTarget=speakButton(replay,()=>pairs[select.value][2+Number(target.value)],undefined,'اسمع الكلمة ببطء',{example:true,rate:()=>.8})
  let clip,job
  const reset=blob=>{
   job?.abort();clip=blob;compare.disabled=!blob

@@ -75,7 +75,7 @@ export function voiceCheck(modal,allowed){
    ;['صعب الفهم','غير مريح','مفهوم','واضح','طبيعي ومريح'].forEach((t,i)=>rate.add(new Option((i+1)+' · '+t,i+1)))
    rate.value=String(stats.rating);rate.disabled=stats.elapsed==null
    rate.onchange=()=>{stats.rating=Number(rate.value)}
-   const stop=speakButton(audio,()=>stage.querySelector('.vPrompt').textContent,undefined,'اسمع الجملة',{conversation:true,onStart:ms=>{
+   const stop=speakButton(audio,()=>stage.querySelector('.vPrompt').textContent,undefined,'اسمع الجملة',{conversation:true,example:true,onStart:ms=>{
     if(valid()&&step===0){stats.elapsed=ms;rate.disabled=false}
    }})
    release=stop.dispose

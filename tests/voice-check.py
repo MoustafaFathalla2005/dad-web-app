@@ -47,6 +47,13 @@ with tempfile.TemporaryDirectory() as td:
    room=p.locator('#voiceCheck')
    room.wait_for()
    assert room.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+   p.evaluate("Object.defineProperty(window.speechSynthesis,'getVoices',{value:()=>[]})")
+   audio_requests=[]
+   p.on('request',lambda req:audio_requests.append(req.url))
+   room.get_by_text('اسمع الجملة',exact=True).click()
+   p.wait_for_selector('#voiceCheck .vStage select:enabled')
+   assert any(url.endswith('sample-26.mp3') for url in audio_requests)
+   assert not any(url.endswith('.onnx') for url in audio_requests)
    p.evaluate('''()=>{
     window.askCount=0
     navigator.mediaDevices.getUserMedia=async()=>{window.askCount++;throw new DOMException('denied','NotAllowedError')}

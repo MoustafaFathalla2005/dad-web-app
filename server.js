@@ -42,9 +42,9 @@ http.createServer(async(req,res)=>{
   return res.end(fs.readFileSync('public'+path))
  }
  if(path==='/ara.traineddata.gz'){res.setHeader('Content-Type','application/octet-stream');return res.end(fs.readFileSync('public'+path))}
- if(!/^\/(?:(?:features\/(?:help|exams|community|study|admissions|experience)|shared)\/)?[a-zA-Z0-9.-]+\.(html|css|js|webmanifest|woff2|svg|ico|png)$/.test(path))throw Error()
+ if(!/^\/features\/study\/sample-\d{1,2}\.mp3$/.test(path)&&!/^\/(?:(?:features\/(?:help|exams|community|study|admissions|experience)|shared)\/)?[a-zA-Z0-9.-]+\.(html|css|js|webmanifest|woff2|svg|ico|png)$/.test(path))throw Error()
  const data=fs.readFileSync('public'+path)
- res.setHeader('Content-Type',({webmanifest:'application/manifest+json',html:'text/html',css:'text/css',js:'text/javascript',woff2:'font/woff2',svg:'image/svg+xml',ico:'image/x-icon',png:'image/png'})[path.split('.').pop()])
+ res.setHeader('Content-Type',({mp3:'audio/mpeg',webmanifest:'application/manifest+json',html:'text/html',css:'text/css',js:'text/javascript',woff2:'font/woff2',svg:'image/svg+xml',ico:'image/x-icon',png:'image/png'})[path.split('.').pop()])
  res.end(data)
  }catch{res.writeHead(404).end()}
 }).listen(Number(process.env.PORT||3211),'127.0.0.1',()=>console.log('http://127.0.0.1:'+(process.env.PORT||3211)))

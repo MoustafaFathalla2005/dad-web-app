@@ -1,3 +1,4 @@
+import {sample} from './clips.js'
 // Compare two prompted words, locally. A closer spectrum isn't a pronunciation grade.
 function frames(data){
  let peak=0
@@ -88,9 +89,21 @@ export async function samples(blob){
 }
 // Only cache synthesized examples, never a learner recording.
 const examples=new Map()
-export function reference(text,signal){
+export async function reference(text,signal){
  if(signal.aborted)return Promise.reject(Error())
- if(examples.has(text))return Promise.resolve(examples.get(text))
+ if(examples.has(text))return examples.get(text)
+ try{
+  const clip=await sample(text,signal)
+  if(clip){
+   const pcm=await samples(clip)
+   if(!signal.aborted){
+    if(examples.size>=4)examples.delete(examples.keys().next().value)
+    examples.set(text,pcm)
+    return pcm
+   }
+  }
+ }catch{} // Use the existing local synthesizer if the static example is unavailable.
+ if(signal.aborted)throw Error()
  return new Promise((resolve,reject)=>{
   const worker=new Worker('/voice-worker.js',{type:'module'})
   const stop=()=>{clearTimeout(timer);worker.terminate();reject(Error())}
