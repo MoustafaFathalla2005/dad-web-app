@@ -1,3 +1,4 @@
+import {inspectUpload} from './_scan.js'
 import {contract,basePay,commission,lessonPay,planAt,hourly,currentMonth,checkMonth} from './_contracts.js'
 import {check,cleanName,roster,day} from '../public/core.js'
 import {preparePart,checkedMaterial} from './_books.js'
@@ -207,6 +208,7 @@ export async function programs(db,id,b,io){
  }else if(act==='part'){
   check(teach)
   const part=preparePart(b,io.mac)
+  await inspectUpload(Buffer.from(b.data,'base64'))
   await io.store(part.id,b.data)
   return {read:true,part}
  }else if(act==='material'){

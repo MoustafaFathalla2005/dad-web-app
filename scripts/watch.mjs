@@ -3,6 +3,7 @@ import {setTimeout as wait} from 'node:timers/promises'
 const origin='https://bayan-arabic-school.vercel.app'
 const directory={method:'POST',headers:{'Content-Type':'application/json','X-Bayan':'1'},body:JSON.stringify({op:'directory'})}
 const checks=[
+ ['Attachment scanner','/api/school',{...directory,body:JSON.stringify({op:'scanHealth'})},async r=>(await r.json()).ready===true],
  ['Arabic entry','/',{},async r=>(await r.text()).includes('dir="rtl"')],
  ['Voice example','/features/study/sample-26.mp3',{},async r=>r.headers.get('content-type')?.startsWith('audio/mpeg')&&(await r.arrayBuffer()).byteLength>128],
  ['Study module','/features/study/tutor.js',{},async r=>(await r.text()).includes('export function tutor(')],

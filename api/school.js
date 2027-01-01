@@ -1,3 +1,4 @@
+import {inspectUpload,unavailable} from './_scan.js'
 import {sessionSigner} from './_sessions.js'
 import {protectedValue} from './_vault.js'
 import {inAttempt} from '../public/features/study/study-access.js'
@@ -142,6 +143,11 @@ export default async function handler(req,res){
   if(result!=='ok')return send({error:'التسجيل غير متاح لهذا الصف حاليًا.'},400)
   return send({received:true})
  }
+ if(b.op==='scanHealth'){
+  try{await inspectUpload(Buffer.from('Bayan'));return send({ready:true})}
+  catch{return send({ready:false},503)}
+ }
+ const scanError=e=>send({error:e.message===unavailable?unavailable:'لم يجتز المرفق فحص الحماية. راجع الملف واختر نسخة أخرى.'},e.message===unavailable?503:400)
  if(b.op==='directory'){
   const info=local?JSON.parse((await read())?.body||'{}').contacts:await rpc('contacts',{})
   return send({contacts:directory(info)})
@@ -359,6 +365,7 @@ export default async function handler(req,res){
   if(u!=='T')return send({error:'للأدمن فقط'},403)
   let part
   try{part=preparePart(b,mac)}catch(e){return send({error:e.message},400)}
+  try{await inspectUpload(Buffer.from(b.data,'base64'))}catch(e){return scanError(e)}
   if(local)local.prepare('insert into files values(?,?)').run(part.id,b.data)
   else await rpc('file_add',{file_id:part.id,file_data:b.data})
   return send(part)
@@ -366,7 +373,7 @@ export default async function handler(req,res){
  if(b.op==='resource'){
   if(u!=='T')return send({error:'للأدمن فقط'},403)
   delete b.verifiedFile
-  if(b.file)try{b.verifiedFile=await checkedMaterial(b.file,mac,id=>local?local.prepare('select data from files where id=?').get(id)?.data:rpc('file_read',{file_id:id}))}catch{return send({error:'راجع الملف وأعد رفعه'},400)}
+  if(b.file)try{b.verifiedFile=await checkedMaterial(b.file,mac,id=>local?local.prepare('select data from files where id=?').get(id)?.data:rpc('file_read',{file_id:id}))}catch(e){return scanError(e)}
  }
  if(b.op==='readMaterial'){
   const item=db.resources?.find(x=>x.id===b.item)
@@ -385,6 +392,7 @@ export default async function handler(req,res){
   if(u!=='T')return send({error:'للأدمن فقط'},403)
   if(!validIdentity(b.identity))return send({error:'راجع اللون وصورة الشعار'},400)
   const {scheme,logo}=b.identity
+  if(logo)try{await inspectUpload(Buffer.from(logo.slice(22),'base64'))}catch(e){return scanError(e)}
   db.contacts={...directory(db.contacts),identity:{scheme,logo}}
   if(!await write(row.v,JSON.stringify(db)))continue
   return send({contacts:db.contacts})
@@ -676,6 +684,13 @@ export default async function handler(req,res){
  if(!(manager||u==='A'&&allowed(db,b.op)||student&&b.op==='upload')||!validPdf(b.data))return send({error:'اختر ملف PDF صالحًا حتى ٣ ميجابايت'},400)
  b.pdfServer=crypto.randomUUID()
  }
+ try{
+  if(b.pdfServer)await inspectUpload(Buffer.from(b.data,'base64'))
+  if(b.audioServer){
+   await inspectUpload(Buffer.from(b.audioData,'base64'))
+   if(b.slicesServer)for(const clip of b.clips)if(clip)await inspectUpload(Buffer.from(clip,'base64'))
+  }
+ }catch(e){return scanError(e)}
  const attempt=targeted?student?.work?.[b.exam]:null
  const previous=attempt?.draft??null
  try{

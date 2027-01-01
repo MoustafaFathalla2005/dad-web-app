@@ -1,6 +1,7 @@
 {
   "buildCommand": "npm run build && node verify-build.mjs",
   "outputDirectory": "public",
+  "functions": {"api/school.js": {"includeFiles": "node_modules/@virustotal/yara-x/pkg/yara_x_js_bg.wasm"}},
   "headers": [
     {
       "source": "/(.*)",

@@ -894,7 +894,10 @@ document.oninput=ev=>{
  if(ev.target.closest('#solve'))queueSave();if(ev.target.id==='search')document.querySelectorAll('.line').forEach(x=>x.hidden=!x.textContent.toLowerCase().includes(ev.target.value.trim().toLowerCase()))}
 document.onsubmit=async ev=>{
  ev.preventDefault();let f=ev.target,data=new FormData(f),b=Object.fromEntries(data),op=f.getAttribute('id')||f.className
- let button=ev.submitter,label=button?.textContent;if(button)button.disabled=true
+ let button=ev.submitter,label=button?.textContent;if(button){
+ button.disabled=true
+ if([...f.querySelectorAll('input[type=file]')].some(x=>x.files?.length))button.textContent='جارٍ تجهيز المرفق وفحصه…'
+ }
  const step=op==='login'?readyToLogin(f):'ready'
  if(step==='next')return
  if(step==='invalid'){
@@ -986,7 +989,7 @@ document.onsubmit=async ev=>{
  }catch(e){if(op==='submit'&&$('#solve'))queueSave();if(op==='login'){
   if(e.needsFactor&&f.elements.otp){f.elements.otp.value='';f.elements.otp.focus()}
   else changeLoginRole(b.role,!!trialRole)
- }error(e)}finally{if(f.id==='solve')f.inert=false;if(button){button.disabled=false;button.textContent=label}}
+ }if(f.id==='resource'&&$('#partStatus'))$('#partStatus').textContent='لم يتم النشر. راجع الرسالة وحاول مجددًا.';error(e)}finally{if(f.id==='solve')f.inert=false;if(button){button.disabled=false;button.textContent=label}}
 }
 activatePreferences()
 db={login:true}

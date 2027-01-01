@@ -8,7 +8,7 @@ export function materialForm(modal,g,term,section){
  <div id="materialInput"></div><small>أضف مواد لديك حق مشاركتها. تظهر لكل الحسابات المخوّلة لهذا الصف.</small>
  <p role="status" id="partStatus"></p><button class="primary">إضافة للمكتبة</button></form>`)
  const type=document.querySelector('#materialType')
- type.onchange=()=>document.querySelector('#materialInput').innerHTML=type.value==='file'?'<label>ملف حتى ٣٠ ميجابايت<input name="material" type="file" required accept=".pdf,.pptx,.docx,.xlsx,.png,.jpg,.jpeg"></label><small>PDF · PowerPoint · Word · Excel · PNG · JPG</small>':'<label>رابط المادة<input dir="ltr" required type="url" name="url" pattern="https://.+" maxlength="1600" placeholder="https://"></label>'
+ type.onchange=()=>document.querySelector('#materialInput').innerHTML=type.value==='file'?'<label>ملف حتى ٣٠ ميجابايت<input name="material" type="file" required accept=".pdf,.pptx,.docx,.xlsx,.png,.jpg,.jpeg"></label><small>PDF · PowerPoint · Word · Excel · PNG · JPG</small><p class="scanInfo">يُفحص الملف قبل النشر. اختر نسخة بلا ماكرو أو برامج مضمّنة.</p>':'<label>رابط المادة<input dir="ltr" required type="url" name="url" pattern="https://.+" maxlength="1600" placeholder="https://"></label>'
  type.onchange()
 }
 const base64=blob=>new Promise((ok,fail)=>{
@@ -30,14 +30,14 @@ export async function prepareMaterial(b,call){
  const parts=[],status=document.querySelector('#partStatus')
  for(let i=0;i<file.size;i+=partSize){
   if(!status.isConnected)throw Error('توقف الرفع')
-  status.textContent='رفع الملف · '+Math.round(i/file.size*100)+'٪'
+  status.textContent='رفع وفحص الأجزاء · '+Math.round(i/file.size*100)+'٪'
   const data=await base64(file.slice(i,i+partSize))
   const part=await call({op:'materialPart',file:info,index:parts.length,data})
   if(!part.receipt)throw Error('لم يكتمل الرفع')
   parts.push(part)
  }
  if(!status.isConnected)throw Error('توقف الرفع')
- status.textContent='اكتمل الرفع · جارٍ نشر المادة'
+ status.textContent='اكتمل الرفع · جارٍ فحص الملف كاملًا قبل النشر'
  b.file={...info,parts}
 }
 export async function materialBlob(item,call,notify){

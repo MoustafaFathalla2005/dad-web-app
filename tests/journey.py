@@ -5,6 +5,7 @@ src=Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory() as td:
  root=Path(td)
  for n in ('api','public'):shutil.copytree(src/n,root/n)
+ shutil.copytree(Path(__file__).resolve().parents[1]/'node_modules/@virustotal/yara-x',root/'node_modules/@virustotal/yara-x')
  for n in ('server.js','package.json'):shutil.copyfile(src/n,root/n)
  school=root/'api/school.js'
  school.write_text(school.read_text('utf8').replace("import('qrcode')","import('"+(src/'node_modules/qrcode/lib/index.js').as_uri()+"')"),encoding='utf8')

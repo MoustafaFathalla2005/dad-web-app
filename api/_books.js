@@ -1,3 +1,4 @@
+import {inspectUpload,inspectOfficeEntry} from './_scan.js'
 import {validPdfBytes,passivePdfPart} from './_pdf.js'
 const maxPart=2400000
 const magic={pdf:'255044462d',pptx:'504b0304',docx:'504b0304',xlsx:'504b0304',jpg:'ffd8ff',jpeg:'ffd8ff',png:'89504e470d0a1a0a'}
@@ -52,6 +53,7 @@ export async function checkedMaterial(file,sign,read){
   chunks.push(bytes)
  }
  const raw=Buffer.concat(chunks)
+ await inspectUpload(raw)
  const reject=()=>{throw Error('تعذر فحص الملف. استخدم نسخة سليمة بدون تشفير أو وحدات ماكرو')}
  if(saved.ext==='pdf'){
   if(!validPdfBytes(raw))reject()
@@ -63,7 +65,8 @@ export async function checkedMaterial(file,sign,read){
   const end=raw.lastIndexOf(Buffer.from('504b0506','hex'))
   if(end<0||end+22>raw.length||end+22+raw.readUInt16LE(end+20)!==raw.length)reject()
   const count=raw.readUInt16LE(end+10),names=new Set()
-  let offset=raw.readUInt32LE(end+16),total=0
+  const directory=raw.readUInt32LE(end+16)
+  let offset=directory,total=0
   if(count>5000||offset+raw.readUInt32LE(end+12)!==end)reject()
   for(let i=0;i<count;i++){
    if(offset+46>end||raw.readUInt32LE(offset)!==0x02014b50||raw.readUInt16LE(offset+8)&1)reject()
@@ -73,6 +76,8 @@ export async function checkedMaterial(file,sign,read){
    if(start+30+length>end||raw.readUInt32LE(start)!==0x04034b50||raw.readUInt16LE(start+6)&1||
       raw.readUInt16LE(start+26)!==length||raw.toString('utf8',start+30,start+30+length)!==name)reject()
    if(total>240000000||names.has(name)||/(^\/|\\|\.\.\/|\x00|vbaProject|activeX\/|\.(exe|dll|bat|cmd|js|ps1|vbs|scr|hta|msi)$)/i.test(name))reject()
+   if(/(?:^|\/)(?:embeddings|macrosheets)\/|\.(?:com|lnk|wsf|jar|vbe|jse|xll|chm|iso|zip|rar|7z)$/i.test(name))reject()
+   await inspectOfficeEntry(raw,offset,start,directory)
    names.add(name)
    offset+=46+length+raw.readUInt16LE(offset+30)+raw.readUInt16LE(offset+32)
   }

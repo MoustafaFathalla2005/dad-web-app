@@ -4,6 +4,7 @@ from pathlib import Path
 os.chdir(Path(__file__).resolve().parents[1])
 with tempfile.TemporaryDirectory() as td:
  for n in ['public','api']:shutil.copytree(n,Path(td)/n)
+ shutil.copytree(Path(__file__).resolve().parents[1]/'node_modules/@virustotal/yara-x',Path(td)/'node_modules/@virustotal/yara-x')
  for n in ['package.json','server.js']:shutil.copy(n,td)
  (Path(td)/'teacher.local').write_text('temporarytest')
  proc=subprocess.Popen(['node','server.js'],cwd=td,env={**os.environ,'PORT':'32899'},stdout=subprocess.PIPE)

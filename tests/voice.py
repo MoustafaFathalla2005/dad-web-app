@@ -6,6 +6,7 @@ src=Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory() as td:
  root=Path(td)
  for n in ('api','public'):shutil.copytree(src/n,root/n)
+ shutil.copytree(Path(__file__).resolve().parents[1]/'node_modules/@virustotal/yara-x',root/'node_modules/@virustotal/yara-x')
  for n in ('server.js','package.json'):shutil.copyfile(src/n,root/n)
  pw=secrets.token_urlsafe(24)
  (root/'teacher.local').write_text(pw)

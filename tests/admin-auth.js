@@ -25,6 +25,22 @@ test('opt-in admin confirmation and single-use recovery against an in-memory sch
   return value
  }
  assert.equal((await post('login',login)).security.enabled,false)
+ assert.equal((await post('scanHealth')).ready,true)
+ // Inert scanner marker: exercise the same server gate as the browser without real files.
+ const marker=Buffer.from('BAYAN-SCANNER-SELF-TEST-1B82C644')
+ const bytes=Buffer.concat([Buffer.from('ffd8ff','hex'),marker,Buffer.from('ffd9','hex')])
+ const file={ext:'jpg',bytes:bytes.length,upload:crypto.randomUUID()}
+ const count=()=>db.prepare('select count(*) as n from files').get().n
+ const initial=count()
+ const blocked=await post('materialPart',{file,index:0,data:bytes.toString('base64')},400)
+ assert.ok(blocked.error&&!blocked.receipt)
+ const png=new PNG({width:96,height:96})
+ const logo=Buffer.concat([PNG.sync.write(png).subarray(0,-12),marker,PNG.sync.write(png).subarray(-12)])
+ await post('identity',{identity:{scheme:'jade',logo:'data:image/png;base64,'+logo.toString('base64')}},400)
+ const pdf=Buffer.from('%PDF-1.4\nxref\n0 1\n'+marker.toString()+'\nstartxref\n9\n%%EOF')
+ const refusal=await post('lesson',{title:'Test',g:0,data:pdf.toString('base64')},400)
+ assert.match(refusal.error,/فحص الحماية/)
+ assert.equal(count(),initial)
  await post('state',{},403,{origin:'null'})
  await post('state',{},403,{host:'school.test',origin:'https://elsewhere.test'})
  await post('state',{},403,{'x-bayan':''})

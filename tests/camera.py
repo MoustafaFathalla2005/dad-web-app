@@ -73,6 +73,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         root=Path(tmp)
         for n in ('public','api'):shutil.copytree(src/n,root/n)
+        shutil.copytree(Path(__file__).resolve().parents[1]/'node_modules/@virustotal/yara-x',root/'node_modules/@virustotal/yara-x')
         for n in ('server.js','package.json'):shutil.copyfile(src/n,root/n)
         # Only swap local JPEG transport for the real WebRTC code in this disposable test.
         f=root/'api/school.js'
