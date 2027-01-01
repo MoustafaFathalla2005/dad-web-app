@@ -1,4 +1,5 @@
-import {reviewQueue,allocateReview} from './features/study/review-plan.js'
+import {groupDialog} from './features/experience/group-dialog.js'
+import {reviewPlan,allocateReview} from './features/study/review-plan.js'
 import {allowStudy} from './features/study/study-access.js'
 import {examSections,guideLink} from './features/help/path.js'
 import {essayGuide} from './features/study/tutor.js'
@@ -329,12 +330,13 @@ function renderPage(){
  if(page===22)content=admissionsPanel()
  if(page===21&&db.isAdmin)content=card('هوية المنصة',btn('ألوان المنصة والشعار','identity'))+card('نظرة عامة',row('محاولات جارية',tag(db.students.reduce((sum,s)=>sum+Object.values(s.work||{}).filter(a=>!a.end).length,0)))+row('شكاوى مفتوحة',tag(db.complaints?.filter(c=>!c.closed).length||0))+btn('تحديث','refresh'))+(demo?'':card('تقارير الإدارة',btn('ملخص الإدارة · n8n وواتساب وتيليجرام','automation')))+card('النسخ الاحتياطي ومتابعة الخدمة','<p id="watch" role="status">جارٍ الفحص…</p>'+btn('قياس الاتصال بقاعدة البيانات','health')+'<p id="healthStatus" role="status">يقيس زمن قراءة بيانات التواصل من جهازك.</p>')+card('التواصل والحجز والدفع',contactForm(publicInfo))
 
+ const plan=page===0&&!t&&canStudy()?reviewPlan(exams(),p,lessons()):null
  if(page===0){
-  const review=!t&&canStudy()?reviewQueue(exams(),p,lessons()):[]
+  const review=plan?.choices||[]
   const destinations=[4,12,3,8].filter(visible)
   const links=destinations.map(i=>btn(icon(i)+'<span>'+esc(names[i])+'</span>','nav',i)).join('')
   if(links){
-   const quick=dailyHub(review)+(review.length?reviewControls():'')+'<nav class="todayLinks" aria-label="وصول سريع">'+links+'</nav>'
+   const quick=dailyHub(review)+(review.length?reviewControls(plan.model):'')+'<nav class="todayLinks" aria-label="وصول سريع">'+links+'</nav>'
    const split=content.indexOf('<div class="cols">')
    content=split<0?content+quick:content.slice(0,split)+quick+content.slice(split)
   }
@@ -343,7 +345,7 @@ function renderPage(){
  const gradeControl=t?'<select id="grade" aria-label="الصف">'+db.levels.map(i=>'<option value="'+i+'" '+(g===i?'selected':'')+'>'+grades[i]+'</option>').join('')+'</select>':tag(grades[g])
  app.innerHTML=sidebar(db,can,page,brand,personal)+'<section>'+(demo?'':banner)+'<main class="workspace">'+bell()+contextPicker()+'<header class="pageHead"><div>'+tag(db.isAdmin?'الأدمن':db.teacher?'المعلم':db.assistant?'المساعد':'الطالب')+'<h1>'+names[page]+'</h1>'+(t?'':gradeControl)+'</div>'+pageMenu+'</header>'+batchPicker(t?gradeControl:'')+content+'</main></section>'
  if($('#studyMinutes')){
-  const choices=reviewQueue(exams(),p,lessons())
+  const choices=plan.choices
   const picker=$('#studyMinutes')
   picker.onchange=()=>renderBudget(choices,Number(picker.value))
   picker.onchange()
@@ -859,6 +861,12 @@ document.onclick=async ev=>{
  case 'toggle':allGroups=!allGroups;render();break
  case 'all':document.querySelectorAll('#roll select').forEach(x=>x.value='حاضر');break
  case 'profile':showProfile(id);break
+ case 'autoGroups':
+  if(db.teacher)groupDialog({modal,ownerSelect,db,grade:g,save:async request=>{
+   await update(request)
+   if(!db.login)notify('تم إنشاء المجموعات. راجع مواعيدها وشهريتها.')
+  }})
+  break
  case 'cohort':cohortForm(id);break
  case 'ledger':historyMoney(id);break
  case 'expense':case 'discount':case 'installment':moneyForm(op,id);break
@@ -1126,8 +1134,11 @@ function study(){
  let report=p?card('تقدمي',row('الواجبات المسلّمة',tag((tasks.length-pending.length)+' / '+tasks.length))+row('متوسط الامتحانات المصححة',tag(done.length?Math.round(done.reduce((sum,e)=>sum+p.work[e.id].score/e.q.length,0)*100/done.length)+'٪':'لا نتائج بعد'))+list(done.filter(e=>p.work[e.id].score<e.q.length),e=>row('راجع · '+esc(e.title),tag(status(e,p))))):''
  return report+card(p?'واجبات لم أسلّمها':'واجبات الصف',list(pending,t=>row(esc(t.title),tag((t.deadline<Date.now()?'انتهى · ':'')+date(t.deadline)))))+card('الامتحانات المفتوحة',list(exams().filter(e=>!e.closed&&!p?.work[e.id]?.end),e=>row(esc(e.title),tag(e.minutes+' دقيقة'))))+card('أهم نقاط الدروس والمراجعات','<p class="muted">مقتطفات من شرح المعلم المكتوب، لا تشمل محتوى الملفات المرفقة.</p>'+list(lessons(),l=>{const lines=[...new Set(l.text.split(/[.؟!،؛\\n]+/).map(x=>x.trim()).filter(Boolean))];const preview=lines.slice(0,3).map(x=>'<li>'+esc(x.slice(0,220))+(x.length>220?'…':'')+'</li>').join('');return '<section class="line"><h3>'+esc(l.title)+'</h3><ul>'+preview+'</ul>'+(l.pdf?btn('تحميل PDF','pdf',l.id):'')+'</section>'}))+btn('طباعة الملخص','print')
 }
-function reviewControls(){
- return '<details class="dayHub reviewBudget"><summary>مراجعة اليوم · وزّع وقتك</summary><label>عندك كام دقيقة؟<select id="studyMinutes">'+[5,10,15,20,30,45,60].map(n=>'<option '+(n===20?'selected':'')+'>'+n+'</option>').join('')+'</select></label><section aria-live="polite" id="reviewList"></section><small>اقتراح من آخر نتيجة معلنة وتأخر المراجعة. جرّب تسترجع الفكرة أولًا ثم راجع الشرح. الحد لكل درس ٢٠ دقيقة.</small></details>'
+function reviewControls(model){
+ const explanation=model.active?'تخصيص محلي من نتائجك المتكررة. اجتاز النموذج مقارنة زمنية على '+model.heldOut+' نتائج. يؤثر في ترتيب الوقت فقط.':
+  model.count<24?'الخطة الأساسية · '+model.count+' من ٢٤ نتيجة متكررة مطلوبة لبدء تقييم التخصيص.':'الخطة الأساسية · لم يثبت تحسن التخصيص بعد.'
+
+ return '<details class="dayHub reviewBudget"><summary>مراجعة اليوم · وزّع وقتك</summary><label>عندك كام دقيقة؟<select id="studyMinutes">'+[5,10,15,20,30,45,60].map(n=>'<option '+(n===20?'selected':'')+'>'+n+'</option>').join('')+'</select></label><p class="muted">'+explanation+'</p><section aria-live="polite" id="reviewList"></section><small>اقتراح من آخر نتيجة معلنة وتأخر المراجعة. جرّب تسترجع الفكرة أولًا ثم راجع الشرح. الحد لكل درس ٢٠ دقيقة.</small></details>'
 }
 function renderBudget(choices,budget){
  const plan=allocateReview(choices,budget)
@@ -1577,7 +1588,7 @@ function batchPicker(gradeControl){
 function cohortForm(id){
  const c=db.groups.find(x=>x.id===id)
  const choices=db.students.filter(s=>s.g===g)
- modal(c?'تعديل المجموعة':'مجموعة جديدة · '+grades[g],'<form id="cohort"><input type="hidden" name="batch" value="'+(c?.id||'')+'">'+(db.isAdmin&&!c?ownerSelect():'')+
+ modal(c?'تعديل المجموعة':'مجموعة جديدة · '+grades[g],(c?'':btn('توزيع تلقائي على مجموعات جديدة','autoGroups'))+'<form id="cohort"><input type="hidden" name="batch" value="'+(c?.id||'')+'">'+(db.isAdmin&&!c?ownerSelect():'')+
  '<label>اسم المجموعة<input required maxlength="70" name="name" value="'+esc(c?.name)+'" placeholder="السبت والثلاثاء · ٤ مساءً"></label>'+
  '<label>شهرية المجموعة بالجنيه<input name="fee" type="number" min="0" max="100000" value="'+(c?.fee??0)+'" '+(!db.billing?'readonly':'')+' required></label>'+
  '<h3>طلاب المجموعة</h3><p>تغييرات العضوية تنطبق على النشر القادم. يظل المحتوى السابق متاحًا لمن استلمه وقت النشر. تغيير الشهرية لا يغيّر شهرًا به حركة مسجلة.</p>'+

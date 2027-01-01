@@ -286,3 +286,9 @@ dialog .line[hidden],.talkFollow[hidden]{display:none!important}
 #app .reviewBudget label{display:flex;align-items:center;gap:10px;margin-top:14px}
 #app .reviewBudget select{width:auto;min-width:90px}
 #app .reviewBudget .line{flex-wrap:wrap;gap:8px}
+.groupPlan [data-people]{max-height:32vh;overflow:auto}
+.groupPlan [data-plan] article{padding:12px 14px;margin:10px 0;background:#3ca38912;border:1px solid var(--edge);border-radius:14px;overflow-wrap:anywhere}
+.groupPlan [data-plan] p{margin:5px 0;line-height:1.85}
+.groupPlan summary{padding:14px 0;cursor:pointer;font-weight:700}
+.groupPlan [data-message]{color:var(--ink);font-weight:700}
+.groupPlan [data-confirm][hidden]{display:none!important}

@@ -1,4 +1,4 @@
-import {compareCapacity,pilotValue,sensitivity,priorities} from './capacity.js'
+import {robustCapacity,compareCapacity,pilotValue,sensitivity,priorities} from './capacity.js'
 
 const units=new Intl.NumberFormat('ar-EG',{maximumFractionDigits:2})
 const money=n=>units.format(n/100)+' ج.م'
@@ -29,6 +29,7 @@ export function planner(){
  scenarios.map((s,i)=>whole('s'+i,s+' ٪',50,0,100)).join('')+'</div></details>'+
  '<details><summary>حدد أولوياتك · اختياري</summary><p>الصافي هو المتوسط المتوقع، والحماية تعني تحسين أسوأ ١٠٪ من النتائج، والاستيعاب يعني تقليل الطلب غير المخدوم. المقارنات متساوية في البداية.</p><div class="modelFields">'+
  compareLabel('الصافي','الحماية')+compareLabel('الصافي','الاستيعاب')+compareLabel('الحماية','الاستيعاب')+'</div></details>'+
+ '<label>اختبار التحمل · أقصى عدد تغيّرات متزامنة<select data-budget><option value="0">بلا تغيّر</option><option value="1">واحد</option><option value="2" selected>اثنان</option><option value="3">الثلاثة معًا</option></select></label><small>انخفاض الطلب ٢٠٪، انخفاض الرسوم ١٠٪، ارتفاع تكلفة المجموعة ١٠٪. نعيد اختبار حد الخسارة في كل حالة.</small>'+
  '<button type="button" data-calculate class="primary">قارن البدائل</button><div class="modelResult" aria-live="polite"></div></details>'
 }
 
@@ -44,13 +45,16 @@ function read(panel){
  return {input,likelihood:series('s')}
 }
 
-function explain(input,likelihood,ratios){
+function explain(input,likelihood,ratios,budget){
+ const robust=robustCapacity(input,budget)
  const {rows,chosen,worstChoice,regretChoice,breakEven,information}=compareCapacity(input)
  const pilot=pilotValue(input,likelihood)
  const name=n=>['عدم التوسّع','فتح مجموعة واحدة','فتح مجموعتين','فتح ثلاث مجموعات'][n]
  const stress=['طلب أقل ٢٠٪','رسوم أقل ١٠٪ مع ثبات الطلب','تكلفة ثابتة أعلى ١٠٪']
  const threshold=breakEven===null||breakEven>input.capacity?'لا تتحقق بالسعة والتكاليف الحالية':units.format(breakEven)+' من الطلاب لكل مجموعة'
  return '<h3>أعلى صافي متوقع ضمن حد الخسارة · '+name(chosen.groups)+'</h3><p>'+money(chosen.mean)+' شهريًا. التعادل عند '+threshold+'. عند التعادل في الصافي نختار عدد مجموعات أقل.</p>'+
+ '<h3>الاختيار المتين · '+name(robust.chosen.groups)+'</h3><p>اختبرنا '+robust.states+' حالات. أقل متوسط صافي لهذا الاختيار '+money(robust.chosen.guaranteed)+'، وأسوأ نتيجة منفردة '+money(robust.chosen.floor)+'. فرق الصافي المتوقع عن الاختيار الأساسي '+money(robust.tradeoff)+'.</p>'+
+ '<details><summary>مقارنة التحمل</summary>'+robust.rows.map(r=>'<p>'+name(r.groups)+' · أقل متوسط '+money(r.guaranteed)+' · أسوأ نتيجة '+money(r.floor)+(r.eligible?'':' · يتجاوز حد الخسارة')+'</p>').join('')+'<small>هذه حدود للسيناريوهات المحددة فقط. بقية التحليلات تستخدم الافتراضات الأساسية.</small></details>'+
  '<p>لو الأولوية لحماية أسوأ نتيجة · '+name(worstChoice.groups)+'<br>لتقليل أكبر فرصة ربح ضائعة · '+name(regretChoice.groups)+'</p>'+
  rows.map(r=>'<details><summary>'+name(r.groups)+' · '+money(r.mean)+(r.eligible?(r.dominated?' · يوجد بديل أفضل':''):' · خارج حد الخسارة')+'</summary>'+
  '<p>'+scenarios.map((s,i)=>s+' · '+money(r.values[i])).join('<br>')+'</p><p>احتمال الخسارة '+percent(r.lossChance/100)+' · متوسط أسوأ ١٠٪ من النتائج '+money(r.tail)+' · طلب غير مخدوم في المتوسط '+units.format(r.shortage)+(r.eligible?' · أكبر ربح ضائع '+money(r.regret):'')+'</p></details>').join('')+
@@ -68,7 +72,7 @@ export function bindPlanner(root){
   try{
    const {input,likelihood}=read(panel)
    const ratios=Array.from(panel.querySelectorAll('[data-priority]'),el=>Number(el.value))
-   output.innerHTML=explain(input,likelihood,ratios)
+   output.innerHTML=explain(input,likelihood,ratios,Number(panel.querySelector('[data-budget]').value))
   }catch(error){output.textContent=error.message}
  }
 }

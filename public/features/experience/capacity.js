@@ -101,3 +101,27 @@ export function priorities(rows,ratios){
  const score=x=>sum(columns.map((f,i)=>weights[i]*f(x)))
  return {inconsistency,weights,choice:best(choices,score)}
 }
+
+// Discrete budget of adverse shocks. The same shock applies to every demand
+// scenario; the loss ceiling must hold in every admissible state.
+export function robustCapacity(input,budget){
+ bounded(budget,0,3)
+ const base=compareCapacity(input)
+ const states=[]
+ for(let mask=0;mask<8;mask++){
+  const shocks=[1,2,4].filter(bit=>mask&bit)
+  if(shocks.length>budget)continue
+  const stressed={...input,
+   demand:mask&1?input.demand.map(n=>Math.floor(n*8/10)):input.demand,
+   price:mask&2?Math.floor(input.price*9/10):input.price,
+   fixed:mask&4?Math.ceil(input.fixed*11/10):input.fixed}
+  states.push({mask,rows:compareCapacity(stressed).rows})
+ }
+ const rows=base.rows.map((row,i)=>{
+  const adverse=best(states,state=>-state.rows[i].mean)
+  const floor=Math.min(...states.map(state=>state.rows[i].worst))
+  return {groups:i,guaranteed:adverse.rows[i].mean,mask:adverse.mask,floor,eligible:floor>=-input.loss}
+ })
+ const chosen=best(rows.filter(r=>r.eligible),x=>x.guaranteed)
+ return {rows,chosen,states:states.length,tradeoff:base.chosen.mean-base.rows[chosen.groups].mean}
+}

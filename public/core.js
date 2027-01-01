@@ -1,3 +1,4 @@
+import {partition,eligibleStudents} from './features/experience/group-plan.js'
 export const grades=['الابتدائي','الإعدادي','الثانوي'].flatMap((s,i)=>['الأول','الثاني','الثالث','الرابع','الخامس','السادس'].slice(0,i?3:6).map(x=>x+' '+s))
 export const day=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Africa/Cairo'})
 export const empty=()=>({students:[],exams:[],lessons:[],events:[],slots:[],permissions:[]})
@@ -243,6 +244,19 @@ export function act(db,user,b){
    const l=db.lessons.find(x=>x.id===lid)
    check(l&&l.g===g&&(l.owner||'F')===owner&&(!l.batch||l.batch===batch?.id),'اختر دروسًا لنفس المعلم والصف والمجموعة')
   }
+ }
+ if(b.op==='autoGroups'){
+  check((user==='T'||user==='F')&&!b.batch&&b.owner===owner&&course?.active&&course.levels.includes(g),'اختر معلمًا متاحًا للصف')
+  const rows=partition(b.members,b.capacity,b.prefix)
+  const groups=db.groups||[]
+  const available=new Set(eligibleStudents(db.students,groups,g,owner).map(s=>s.id))
+  check(b.members.every(member=>available.has(member)),'تغيّرت قائمة الطلاب. حدّث الصفحة وأعد المعاينة')
+  const names=new Set(groups.filter(c=>c.owner===owner&&c.g===g).map(c=>cleanName(c.name)))
+  check(rows.every(row=>!names.has(cleanName(row.name))),'اسم مجموعة مستخدم. غيّر الاسم وأعد المعاينة')
+  const created=rows.map(row=>({...row,id:id(),g,owner,fee:0}))
+  db.groups=groups.concat(created)
+  log('توزيع '+b.members.length+' طالب على '+rows.length+' مجموعات جديدة',null)
+  return
  }
  if(b.op==='cohort'){
  check(user==='T'||user==='F')
@@ -538,7 +552,7 @@ export function view(db,u){
  }):[]
  const contexts=assistant?roster(db).filter(t=>t.active&&linksOf(db.assistants?.find(m=>m.id===db.operator?.id)).some(link=>link.lead===t.id)).map(({id,name,subject})=>({id,name,subject})):[]
  return {programAccess:admin||staff&&(db.programs||[]).some(c=>teacher?c.teacher==='F:'+scope.owner:c.helpers.includes('A:'+db.operator?.id)),familyAccess:familyAccess(db,u,scope),resources:(db.resources||[]).filter(x=>canOpenMaterial(db,u,x)).map(safe),guardians:admin?(db.guardians||[]).map(({id,name,username,children,disabled})=>({id,name,username,children,disabled})):[],
- bank:can('grade')?(db.bank||[]).filter(scope.resource).map(safe):[],groups,expenses:admin?db.expenses||[]:[],inbox:inbox(db,u),contexts,context:assistant?scope.owner:undefined,office:admin?db.office||{}:rights,billing:rights?!!rights.fees:admin||u==='F'&&!!scope.lead.billing,accounts:rights?rights.accounts===2:admin||u==='F'&&!!scope.lead.accounts,delegated,teachers:admin?roster(db):[],levels:staff?scope.levels:[students[0].g],instructor:u==='F'?scope.lead.name:undefined,subject:staff&&!admin?scope.lead?.subject:undefined,
+ bank:can('grade')?(db.bank||[]).filter(scope.resource).map(safe):[],groups,expenses:admin?db.expenses||[]:[],inbox:inbox(db,u),contexts,context:assistant?scope.owner:undefined,office:admin?db.office||{}:rights,billing:rights?!!rights.fees:admin||u==='F'&&!!scope.lead.billing,accounts:rights?rights.accounts===2:admin||u==='F'&&!!scope.lead.accounts,delegated,teachers:admin?roster(db):[],levels:staff?scope.levels:[students[0].g],groupOwner:u==='F'?scope.owner:undefined,instructor:u==='F'?scope.lead.name:undefined,subject:staff&&!admin?scope.lead?.subject:undefined,
  members:admin?(db.assistants||[]).map(m=>({id:m.id,username:m.username,disabled:m.disabled,links:linksOf(m)})):[],facultyActive:admin&&!!db.facultyHash,hasMonitor:!staff&&((db.assistants||[]).some(x=>!x.disabled&&linksOf(x).some(l=>l.levels.includes(students[0]?.g)&&l.permissions.includes('monitor')))||!!db.assistantHash&&canMonitor(db)),isAdmin:u==='T',faculty:u==='F',teacher,assistant,admin:admin?db.admin||'Moustafa Fathalla':undefined,assistantName:assistant?db.operator?.username||db.assistantName||'assistant':undefined,tasks:assistant&&!can('grade')?[]:(db.tasks||[]).filter(match).map(safe),permissions:assistant?db.operator?.permissions||db.permissions||[]:[],assistantActive:admin&&!!db.assistantHash,students,events,
  slots:(db.slots||[]).filter(x=>match(x)&&(staff||!x.target||x.target===u)).map(safe),
  lessons:db.lessons.filter(match).map(safe),exams:assistant&&!can('grade')&&!can('monitor')?[]:db.exams.filter(match).map(e=>assistant&&!can('grade')?{...safe(e),q:[],count:e.q.length}:staff?safe(e):{...safe(e),...(e.closed&&students[0].work[e.id]?.end&&!students[0].work[e.id].pending?{missed:e.q.flatMap((q,i)=>q.options.length&&q.key!==students[0].work[e.id].answers?.[i]?[i]:[])}:{}),q:students[0].work[e.id]?e.q.map(({key,...q})=>q):[],count:e.q.length})}
