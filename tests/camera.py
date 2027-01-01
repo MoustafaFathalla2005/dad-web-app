@@ -49,6 +49,10 @@ def worker(role, root):
                     if (root/'started').exists():break
                     page.wait_for_timeout(250)
                 page.click('[data-op=monitor]')
+                page.select_option('.markTools select','waiting')
+                assert not page.locator('[data-op=watch]:visible').count()
+                page.select_option('.markTools select','live')
+                assert page.locator('[data-op=watch]:visible').count()>0
                 start=time.monotonic()
                 page.click('[data-op=watch]')
                 page.wait_for_function('''()=>{const v=document.querySelector('dialog video');return v && v.srcObject?.active && v.videoWidth>0 && v.currentTime>0}''')

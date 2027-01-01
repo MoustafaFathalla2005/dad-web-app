@@ -127,9 +127,10 @@ export function arabicTalk(modal,lessons,allowed,options={}){
  const valid=()=>root.isConnected&&dialog.open&&allowed()
  let workshop
  let attached,turn=0,previous='',lastQuery='',passage,quiz
+ const tools=document.createElement('div')
  const clearFile=sourceRoom(root,lessons,options,valid,value=>{
   if(workshop){endWriting();cancel()}
-  attached=value;passage=null;quiz=null;turn++;previous='';lastQuery='';last=null;root.stopSpeech();answer='';state.textContent=''
+  tools.hidden=true;attached=value;passage=null;quiz=null;turn++;previous='';lastQuery='';last=null;root.stopSpeech();answer='';state.textContent=''
  })
  const useModel=document.createElement('input')
  if(options.call&&['127.0.0.1','localhost'].includes(location.hostname)){
@@ -177,7 +178,7 @@ export function arabicTalk(modal,lessons,allowed,options={}){
  }
  function reply(text,source){
   if(!valid())return
-  answer=text;line(source,text)
+  answer=text;line(source,text);tools.hidden=!!workshop||!lastQuery
   if(auto.checked)player.querySelector('button').click()
  }
  function unload(message=''){
@@ -231,11 +232,14 @@ export function arabicTalk(modal,lessons,allowed,options={}){
    }
    if(/^(اقراها|عيد|كرر|تاني|كرر الاجابه)$/.test(norm(q)))return reply(passage.text,citation)
   }
-  const follow=/^(وضح|بسط|اشرح تاني|هات مثال|ليه|مش فاهم|كمل|مثال)/.test(norm(q))
+  const follow=/^(وضح|بسط|اشرح تاني|هات مثال|ليه|مش فاهم|كمل|مثال|اختبرني|الاجابه)/.test(norm(q))
   const query=follow&&lastQuery?lastQuery:q
   lastQuery=query
   const hit=attached?.search(query)
   passage=hit
+  if(follow&&!attached&&last&&norm(q)==='بسط'){
+   return reply(last[1]+' مثال: '+last[2],'القاعدة باختصار')
+  }
   const result=attached?(hit?{text:hit.text,source:attached.name+' · صفحة '+hit.page}:null):lookup(q,last,lessons,findLesson)
   if(attached&&!result)return reply('لم أجد ما يكفي في الصفحات المقروءة. جرّب كلمات من النص أو غيّر صفحة البداية.','ملفك')
   const fast=quick.checked&&result&&!attached&&!result.source&&!/اعرب|أعرب|في جملة|لماذا|حلل|اشرح بالتفصيل/.test(q)
@@ -268,6 +272,19 @@ export function arabicTalk(modal,lessons,allowed,options={}){
  }
  find('form').onsubmit=e=>{e.preventDefault();e.stopPropagation();ask()}
  const suggestions=root.children[1],write=document.createElement('button')
+ tools.className='talkFollow'
+ for(const [label,question] of [['بسّط الإجابة','بسط'],['اقرأ آخر رد','repeat'],['تعديل سؤالي','']]){
+  const b=document.createElement('button')
+  b.type='button';b.textContent=label
+  b.onclick=()=>{
+   if(!valid()||busy||device.pending||workshop)return
+   if(!question){input.value=lastQuery;input.focus();return}
+   if(question==='repeat'){if(answer)player.querySelector('button').click();return}
+   input.value=question;ask()
+  }
+  tools.append(b)
+ }
+ tools.hidden=true;suggestions.after(tools)
  const prompts=[...suggestions.children],submit=find('form .primary')
  function endWriting(){
   workshop=null;write.textContent='تدريب كتابة';submit.textContent='اسأل'
@@ -282,7 +299,7 @@ export function arabicTalk(modal,lessons,allowed,options={}){
   if(!valid()||busy||device.pending)return
   cancel();root.stopSpeech();turn++;corrections.replaceChildren()
   if(workshop){endWriting();return}
-  workshop=writingWorkshop(options.grade)
+  tools.hidden=true;workshop=writingWorkshop(options.grade)
   write.textContent='إنهاء التدريب';submit.textContent='راجع النص'
   input.placeholder='اكتب محاولتك هنا';input.setAttribute('aria-label','محاولتك')
   prompts.forEach(b=>b.hidden=true)

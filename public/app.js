@@ -295,7 +295,7 @@ function renderPage(){
  if(!t&&(page===0||page===10))content=studentHome(p)+progressCard(p,exams(),db.tasks,lessons())
  if(t&&page===0)content=`<div class="hero vista">${river}<div><p>${new Date().toLocaleDateString('ar-EG',{dateStyle:'full',timeZone:'Africa/Cairo'})}</p><h1>${db.teacher?'أهلًا، '+(db.isAdmin?esc(db.admin):esc(db.instructor)):'لوحة المساعد'}</h1><p>${grades[g]} · ${esc(db.subject||'منصة بيان')}</p>${visible(8)?btn('جدول اليوم','nav',8):''}${visible(22)?btn('طلبات الانضمام','nav',22):visible(4)?btn('الدروس','nav',4):''}</div></div>
  <div class="grid">${stat(1,t?'طلاب الصف':'أيام الحضور',t?a.length:Object.values(p.days).filter(v=>v==='حاضر').length)}${stat(2,t?'حضور اليوم':'أيام الغياب',t?present+' / '+a.length:Object.values(p.days).filter(v=>v==='غائب').length)}${can('grade')?stat(3,'الامتحانات',exams().length):stat(8,'المواعيد',db.slots.filter(x=>x.g===g).length)}${can('pay')?stat(5,'المحصّل · '+month,total+' ج'):stat(4,'الدروس',lessons().length)}</div>
- <div class="cols"><div>${activityFeed(events)}${demo?'':card('التنسيق اليومي',btn('مهام الفريق والموافقات','desk'))}</div><div>${can('grade')?card('الامتحانات الأخيرة',examList(exams().slice(0,3))):''}${card('آخر الدروس',list(lessons().slice(0,3),l=>row(esc(l.title),btn('قراءة','openLesson',esc(l.id)))))}</div></div>`
+ <div class="cols"><div>${activityFeed(events)}</div><div>${can('grade')?card('الامتحانات الأخيرة',examList(exams().slice(0,3))):''}${card('آخر الدروس',list(lessons().slice(0,3),l=>row(esc(l.title),btn('قراءة','openLesson',esc(l.id)))))}</div></div>`
  if(db.isAdmin&&page===0){
   const tile=(i,title,detail,op,id)=>'<button type="button" data-op="'+op+'" data-id="'+id+'"><span>'+icon(i)+'</span><div><b>'+title+'</b><small>'+esc(detail)+'</small></div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>'
   const shortcuts='<section class="setupPanel"><h2>إعداد المنصة</h2><div>'+
@@ -335,7 +335,7 @@ function renderPage(){
   const destinations=[4,12,3,8].filter(visible)
   const links=destinations.map(i=>btn(icon(i)+'<span>'+esc(names[i])+'</span>','nav',i)).join('')
   if(links){
-   const quick='<nav class="todayLinks" aria-label="وصول سريع">'+links+'</nav>'
+   const quick=dailyHub()+'<nav class="todayLinks" aria-label="وصول سريع">'+links+'</nav>'
    const split=content.indexOf('<div class="cols">')
    content=split<0?content+quick:content.slice(0,split)+quick+content.slice(split)
   }
@@ -344,6 +344,7 @@ function renderPage(){
  const gradeControl=t?'<select id="grade" aria-label="الصف">'+db.levels.map(i=>'<option value="'+i+'" '+(g===i?'selected':'')+'>'+grades[i]+'</option>').join('')+'</select>':tag(grades[g])
  app.innerHTML=sidebar(db,can,page,brand,personal)+'<section>'+(demo?'':banner)+'<main class="workspace">'+bell()+contextPicker()+'<header class="pageHead"><div>'+tag(db.isAdmin?'الأدمن':db.teacher?'المعلم':db.assistant?'المساعد':'الطالب')+'<h1>'+names[page]+'</h1>'+(t?'':gradeControl)+'</div>'+pageMenu+'</header>'+batchPicker(t?gradeControl:'')+content+'</main></section>'
  if($('#findLesson'))bindShelf()
+ if(page===8&&can('slot'))bindCalendar()
  const menu=app.querySelector('.pageMenu')
  menu.onkeydown=e=>{if(e.key==='Escape'){menu.open=false;menu.querySelector('summary').focus()}}
  menu.addEventListener('click',e=>{if(e.target.closest('a,button'))menu.open=false})
@@ -388,7 +389,20 @@ function monitor(id){
  exam=id;let e=test(id)
  const stats=can('grade')?questionStats(e,rosterFor(e)):[]
  const details=stats.length?'<details><summary>تحليل أخطاء الاختيار من متعدد</summary>'+stats.map(x=>row(esc(x.text),tag(x.missed+' خطأ من '+x.total+' · '+(x.total?Math.round(100*(x.total-x.missed)/x.total)+'٪ صحيح':'لا توجد إجابات')+(x.total>=3&&x.missed/x.total>=.5?' · يُقترح إعادة الشرح':'')))).join('')+'</details>':''
- modal(e.title,details+btn('تحديث الحالات','monitor',id)+(can('monitor')?cameraPanel(false):'')+list(rosterFor(e),s=>{let a=s.work[id];return row(esc(s.name)+(a?'<br><small>بدأ '+date(a.start)+(a.variant?' · نموذج '+a.variant:'')+(a.end?' · سلّم '+date(a.end):'')+'</small>':''),tag(status(e,s))+(a&&!a.end&&can('monitor')?btn('مشاهدة مباشرة','watch',s.id):'')+(can('monitor')&&s.exceptions?.[id]==='waiting'?btn('قبول الإعفاء','permit',s.id)+btn('رفض الطلب','deny',s.id):'')+(a?.end&&can('grade')?btn('مراجعة','mark',s.id):''))}))
+ const filters='<div class="markTools"><input type="search" placeholder="ابحث باسم الطالب" aria-label="اسم الطالب"><select aria-label="حالة الإجابة"><option value="">كل الطلاب</option><option value="waiting">لم يبدأ</option><option value="live">بدأ الحل</option><option value="pending">بانتظار التصحيح</option><option value="done">تم التسليم والتصحيح</option></select><span role="status"></span></div>'
+ modal(e.title,filters+details+btn('تحديث الحالات','monitor',id)+(can('monitor')?cameraPanel(false):'')+list(rosterFor(e),s=>{let a=s.work[id];return row('<b data-attempt="'+(!a?'waiting':!a.end?'live':a.pending?'pending':'done')+'">'+esc(s.name)+'</b>'+(a?'<br><small>بدأ '+date(a.start)+(a.variant?' · نموذج '+a.variant:'')+(a.end?' · سلّم '+date(a.end):'')+'</small>':''),tag(status(e,s))+(a&&!a.end&&can('monitor')?btn('مشاهدة مباشرة','watch',s.id):'')+(can('monitor')&&s.exceptions?.[id]==='waiting'?btn('قبول الإعفاء','permit',s.id)+btn('رفض الطلب','deny',s.id):'')+(a?.end&&can('grade')?btn('مراجعة','mark',s.id):''))}))
+ const tools=dlg.querySelector('.markTools')
+ const apply=()=>{
+  const term=tools.querySelector('input').value.trim(),state=tools.querySelector('select').value
+  let count=0
+  for(const name of dlg.querySelectorAll('[data-attempt]')){
+   const show=name.textContent.includes(term)&&(!state||name.dataset.attempt===state)
+   name.closest('.line').hidden=!show
+   if(show)count++
+  }
+  tools.querySelector('span').textContent=count+' طالب'
+ }
+ tools.oninput=apply;apply()
 }
 function review(id){
  exam=id;let e=test(id),s=staff()?student(profile):pupils()[0],a=s.work[id]
@@ -832,6 +846,7 @@ document.onclick=async ev=>{
   break
  }
  case 'pdf':case 'paper':{let [task,owner]=id.split(':');let file=await call(op==='pdf'?{op:'pdf',lesson:id}:{op:'pdf',task,id:owner});if(!file.data)throw Error('تعذر تحميل الملف');let link=document.createElement('a');link.href=URL.createObjectURL(new Blob([Uint8Array.from(atob(file.data),c=>c.charCodeAt(0))],{type:'application/pdf'}));link.download='Bayan.pdf';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);break}
+ case 'moveSlot':moveDialog(id);break
  case 'slot':newSlot();break
  case 'cancel':if(confirm('إلغاء هذا الموعد؟'))await update({op,slot:id,g:db.slots.find(x=>x.id===id).g});break
  case 'weekToday':weekOffset=0;render();break
@@ -1006,12 +1021,50 @@ function calendar(){
  const today=day()
  const calendarDays=days.map((date,i)=>{
   const current=date===today
-  const bookings=slots.filter(x=>x.when.startsWith(date)).map(x=>'<div class="booking">'+slotText(x)+(can('slot')?btn('إلغاء','cancel',x.id):'')+'</div>').join('')
-  return '<div class="day'+(current?' today" aria-current="date':'')+'"><div class="dayHeading"><b>'+['السبت','الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'][i]+'</b><span>'+label(date)+'</span>'+(current?'<strong>اليوم</strong>':'')+'</div>'+bookings+'</div>'
+  const bookings=slots.filter(x=>x.when.startsWith(date)).map(x=>'<div class="booking" '+(can('slot')&&!x.readOnly?'draggable="true" data-drag-slot="'+esc(x.id)+'"':'')+'>'+slotText(x)+(can('slot')&&!x.readOnly?btn('نقل','moveSlot',esc(x.id))+btn('إلغاء','cancel',x.id):'')+'</div>').join('')
+  return '<div data-drop-day="'+date+'" class="day'+(current?' today" aria-current="date':'')+'"><div class="dayHeading"><b>'+['السبت','الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'][i]+'</b><span>'+label(date)+'</span>'+(current?'<strong>اليوم</strong>':'')+'</div>'+bookings+'</div>'
  }).join('')
  const controls='<div class="weekControls"><div class="actions">'+btn('السابق','week',-1)+(weekOffset?btn('هذا الأسبوع','weekToday'):'')+btn('التالي','week',1)+'</div><div class="actions">'+(staff()?btn(allGroups?'الصف الحالي فقط':'جميع الصفوف','toggle'):'')+(can('slot')?primary('＋ موعد للصف الحالي','slot'):'')+'</div></div>'
  const range='<p class="weekRange" aria-live="polite">'+label(days[0])+(days[0].slice(0,4)!==days[6].slice(0,4)?' '+days[0].slice(0,4):'')+' إلى '+label(days[6])+' '+days[6].slice(0,4)+' · بتوقيت القاهرة</p>'
  return card(staff()&&allGroups?'جدول المعلم لكل الصفوف':'جدول '+grades[g],controls+range+'<div class="week">'+calendarDays+'</div>')+card('المواعيد المسجلة',slots.length?list(slots,x=>row(slotText(x),tag(x.when.slice(0,10)))):'<p class="muted">لا توجد مواعيد مسجلة حتى الآن.</p>')
+}
+function moveDialog(id,date){
+ const x=db.slots.find(s=>s.id===id)
+ if(!x||x.readOnly||!can('slot'))return
+ const when=date?date+x.when.slice(10):x.when
+ modal('نقل الحصة','<form id="moveTime"><strong>'+esc(x.title)+'</strong><p>الموعد الحالي <bdi>'+esc(x.when.replace('T',' '))+'</bdi></p><label>الموعد الجديد بتوقيت القاهرة<input type="datetime-local" name="when" required value="'+esc(when)+'"></label><p>التغيير لهذه الحصة فقط، بنفس المدة والمشاركين.</p>'+submit('تأكيد النقل')+'</form>')
+ $('#moveTime').onsubmit=async ev=>{
+  ev.preventDefault();ev.stopPropagation()
+  const form=ev.currentTarget,when=form.elements.when.value
+  if(!form.reportValidity()||form.inert)return
+  form.inert=true
+  try{
+   await update({op:'moveSlot',slot:x.id,g:x.g,previous:x.when,when})
+   weekOffset=Math.floor((Date.parse(when.slice(0,10))-weekStart(0))/604800000)
+   render();notify('تم نقل الحصة')
+  }catch(e){error(e)}finally{form.inert=false}
+ }
+}
+function bindCalendar(){
+ const grid=app.querySelector('.week')
+ if(!grid)return
+ let source
+ function clear(){grid.querySelectorAll('.landing').forEach(el=>el.classList.remove('landing'))}
+ grid.ondragstart=e=>{
+  source=e.target.closest('[data-drag-slot]')?.dataset.dragSlot
+  if(source){e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','حصة')}
+ }
+ grid.ondragover=e=>{
+  const target=e.target.closest('[data-drop-day]')
+  if(!source||!target)return
+  e.preventDefault();clear();target.classList.add('landing')
+ }
+ grid.ondrop=e=>{
+  const date=e.target.closest('[data-drop-day]')?.dataset.dropDay
+  if(source&&date){e.preventDefault();moveDialog(source,date)}
+  clear();source=null
+ }
+ grid.ondragend=()=>{clear();source=null}
 }
 function newSlot(){modal('موعد · '+grades[g],'<form id="slot"><label>اسم الحصة أو المراجعة<input name="title" required></label><label>لمن؟<select name="target"><option value="">الصف بالكامل</option>'+pupils().map(s=>'<option value="'+s.id+'">'+esc(s.name)+'</option>').join('')+'</select></label><label>الموعد بتوقيت القاهرة<input type="datetime-local" required name="when"></label><label>المدة بالدقائق<input type="number" value="60" min="5" max="360" name="duration" required></label><label>عدد الأسابيع شامل أول حصة<input type="number" name="repeat" min="1" max="40" value="1" required></label><label>المكان أو طريقة الحضور<input name="place"></label>'+submit('حفظ الموعد')+'</form>')}
 function levelBoxes(limit,selected){
@@ -1064,6 +1117,51 @@ function study(){
  const done=exams().filter(e=>p?.work[e.id]?.end&&!p.work[e.id].pending)
  let report=p?card('تقدمي',row('الواجبات المسلّمة',tag((tasks.length-pending.length)+' / '+tasks.length))+row('متوسط الامتحانات المصححة',tag(done.length?Math.round(done.reduce((sum,e)=>sum+p.work[e.id].score/e.q.length,0)*100/done.length)+'٪':'لا نتائج بعد'))+list(done.filter(e=>p.work[e.id].score<e.q.length),e=>row('راجع · '+esc(e.title),tag(status(e,p))))):''
  return report+card(p?'واجبات لم أسلّمها':'واجبات الصف',list(pending,t=>row(esc(t.title),tag((t.deadline<Date.now()?'انتهى · ':'')+date(t.deadline)))))+card('الامتحانات المفتوحة',list(exams().filter(e=>!e.closed&&!p?.work[e.id]?.end),e=>row(esc(e.title),tag(e.minutes+' دقيقة'))))+card('أهم نقاط الدروس والمراجعات','<p class="muted">مقتطفات من شرح المعلم المكتوب، لا تشمل محتوى الملفات المرفقة.</p>'+list(lessons(),l=>{const lines=[...new Set(l.text.split(/[.؟!،؛\\n]+/).map(x=>x.trim()).filter(Boolean))];const preview=lines.slice(0,3).map(x=>'<li>'+esc(x.slice(0,220))+(x.length>220?'…':'')+'</li>').join('');return '<section class="line"><h3>'+esc(l.title)+'</h3><ul>'+preview+'</ul>'+(l.pdf?btn('تحميل PDF','pdf',l.id):'')+'</section>'}))+btn('طباعة الملخص','print')
+}
+function dailyHub(){
+ const messages=db.inbox?.filter(x=>x.unread).length||0
+ const now=new Intl.DateTimeFormat('sv-SE',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit'}).format(new Date())
+ const next=db.slots.filter(x=>scoped(x)&&x.when>=day()+'T'+now).sort((a,b)=>a.when.localeCompare(b.when))[0]
+ const link=(i,title,note)=>visible(i)?'<button type="button" data-op="nav" data-id="'+i+'"><b>'+esc(title)+'</b><small>'+esc(note)+'</small></button>':''
+ const staffMode=staff()
+ const person=pupils()[0]
+ const tasks=db.tasks.filter(scoped)
+ const due=staffMode?[]:tasks.filter(x=>!person?.submissions?.[x.id]&&x.deadline>Date.now()).sort((a,b)=>a.deadline-b.deadline)
+ const pending=staffMode&&can('grade')?exams().filter(e=>!e.hideMarks).reduce((sum,e)=>sum+rosterFor(e).filter(s=>s.work?.[e.id]?.pending).length,0):0
+ const work=staffMode&&can('grade')?tasks.reduce((sum,t)=>sum+rosterFor(t).filter(s=>{const a=s.submissions?.[t.id];return a&&a.score===undefined}).length,0):0
+ const started=staffMode?[]:exams().filter(e=>!e.closed&&person?.work?.[e.id]&&!person.work[e.id].end)
+ let items=''
+ if(staffMode){
+  if(db.isAdmin)items+=link(22,'طلبات الانضمام','متابعة الحجوزات')
+  if(can('grade'))items+=link(3,'تصحيح الامتحانات',pending+' إجابات معلّقة')+link(12,'تسليمات الواجبات',work+' بانتظار التقييم')
+  if(can('roll'))items+=link(2,'حضور اليوم',pupils().filter(s=>!s.days?.[dayKey(day())]).length+' دون تسجيل')
+  if(!demo)items+=btn('مهام الفريق والموافقات','desk')
+ }else{
+  if(started.length)items+=link(3,'امتحانات بدأت حلّها',started.length+' · راجع وقت التسليم')
+  items+=link(12,'واجبات مطلوبة · '+due.length,due.length?due[0].title+' · '+date(due[0].deadline):'لا توجد واجبات مفتوحة دون تسليم')
+  const plan=canStudy()?dailyPlan(exams(),person,lessons()):[]
+  if(canStudy()&&plan.length)items+=btn('<b>راجع الآن</b><small>'+esc(plan[0].lesson.title)+'</small>','extract',esc(plan[0].lesson.id))
+  else if(visible(4))items+=link(4,'مكتبة الدروس','اختر درسًا للمذاكرة')
+  if(canStudy())items+=btn('اسأل المدرّس الذكي','arabicTalk')
+ }
+ if(next)items+=link(8,'الحصة القادمة',next.title+' · '+next.when.replace('T',' '))
+ if(!demo)items+=btn('<b>التنبيهات</b><small>'+messages+' غير مقروءة</small>','inbox')
+ return '<section class="dayHub"><h2>'+(db.isAdmin?'متابعة الإدارة':db.assistant?'مهام المساعد':staffMode?'متابعة التدريس':'مركز المذاكرة')+'</h2><div>'+items+'</div></section>'
+}
+function familySummary(c){
+ const due=c.tasks.filter(x=>!x.submitted&&x.deadline>Date.now()).length
+ const tests=c.openExams.filter(e=>e.status!=='مغلق').length
+ const next=c.slots.find(x=>x.when>=day()+'T'+new Intl.DateTimeFormat('sv-SE',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit'}).format(new Date()))
+ return '<section class="dayHub"><h2>متابعة '+esc(c.name)+'</h2><div><div>واجبات مطلوبة <b>'+due+'</b></div><div>امتحانات مفتوحة <b>'+tests+'</b></div><div>الحصة القادمة <b>'+(next?esc(next.when.replace('T',' ')):'لا يوجد موعد')+'</b></div></div></section>'
+}
+function collectionChart(people,sums){
+ const net=sums.paid+sums.left
+ const ratio=net>0?Math.round(100*sums.paid/net):0
+ const detail=(title,key,color)=>{
+  const amount=sums[key],rows=people.map(s=>[s.name,balance(s)[key]]).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1])
+  return '<details class="bar-'+color+'"><summary>'+title+' · '+money(amount)+'<progress aria-label="'+title+'" value="'+amount+'" max="'+Math.max(1,net+sums.cut)+'"></progress></summary>'+list(rows,([name,v])=>row(esc(name),money(v)))+'</details>'
+ }
+ return '<section class="collectionChart"><h3>'+(net>0?'نسبة التحصيل بعد الخصم · '+ratio+'٪':'لا توجد مستحقات صافية')+'</h3><small>اختر بندًا لعرض الطلاب حسب المبلغ. الأشرطة من إجمالي المستحقات قبل الخصم.</small>'+detail('المحصّل','paid','paid')+detail('المتبقي','left','left')+detail('الخصم','cut','cut')+'</section>'
 }
 function studentHome(p){
  let results=exams().filter(e=>p.work[e.id]?.end)
@@ -1480,7 +1578,7 @@ function ledger(){
  const report=db.isAdmin?(c?row('مصروفات المجموعة',money(costs))+row('قبل الأجور والمصروفات العامة',money(sums.paid-costs)):'')+btn('تقرير المنصة والمصروفات','statement')+(!demo?primary('المركز المالي','finance')+btn('حسابات المعلمين الشهرية','schoolPayroll'):''):''
  return card('شهرية '+esc(c?.name||grades[g]),'<label>شهر الاستحقاق<input id="month" type="month" value="'+month+'"></label>'+
  '<p>حساب الصف العام مستقل عن حسابات المجموعات. سجّل الاشتراك في مكان واحد فقط. أدخل قيمة الدفعة الجديدة عند التحصيل.</p>'+
- '<div class="ledgerstats">'+[['المحصّل',sums.paid],['المتبقي',sums.left],['الخصومات',sums.cut]].map(([k,v])=>'<div>'+k+'<strong>'+money(v)+'</strong></div>').join('')+'</div>'+report+
+ '<div class="ledgerstats">'+[['المحصّل',sums.paid],['المتبقي',sums.left],['الخصومات',sums.cut]].map(([k,v])=>'<div>'+k+'<strong>'+money(v)+'</strong></div>').join('')+'</div>'+collectionChart(people,sums)+report+
  btn('تصدير CSV','csv')+list(people,s=>{
  const b=balance(s)
  return row('<b>'+esc(s.name)+'</b><br>مدفوع '+money(b.paid)+' · متبقي '+money(b.left)+(b.cut?' · خصم '+money(b.cut):''),
@@ -1567,7 +1665,7 @@ function familyHome(){
  chosenChild=c?.id||''
  app.innerHTML='<main class="family"><div class="familybar">'+brand+bell()+btn('★ المفضلة','quickMenu')+btn(page===20?'تقرير الابن':'الشكاوى','familyTickets')+btn('تحديث','refresh')+btn('خروج','logout')+'</div>'+
  (db.children.length>1?'<nav class="siblings" aria-label="أبنائي">'+db.children.map(x=>btn(esc(x.name)+' · '+grades[x.g],'child',x.id,x===c?'primary':'')).join('')+'</nav>':'')+
- (c?'<header><div><small>متابعة ولي الأمر · '+grades[c.g]+'</small><h1>'+esc(c.name)+'</h1></div>'+guideLink(page===20?20:0,db)+btn('طباعة التقرير','print')+'</header>'+(page===20?complaintsPage(db,c.id,c.g):weekly(c)+(demo?'':btn('مواعيد المعلم','desk'))+reportCards(c)):card('متابعة الأبناء','لا يوجد ابن نشط مرتبط بالحساب حاليًا. راجع الإدارة.'))+'</main>'
+ (c?'<header><div><small>متابعة ولي الأمر · '+grades[c.g]+'</small><h1>'+esc(c.name)+'</h1></div>'+guideLink(page===20?20:0,db)+btn('طباعة التقرير','print')+'</header>'+(page===20?complaintsPage(db,c.id,c.g):familySummary(c)+weekly(c)+(demo?'':btn('مواعيد المعلم','desk'))+reportCards(c)):card('متابعة الأبناء','لا يوجد ابن نشط مرتبط بالحساب حاليًا. راجع الإدارة.'))+'</main>'
 }
 function progressReport(id){
  const s=student(id)

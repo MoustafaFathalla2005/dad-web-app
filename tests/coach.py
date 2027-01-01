@@ -112,6 +112,10 @@ with tempfile.TemporaryDirectory() as td:
    p.locator('#arabicRoom input').first.press('Enter')
    p.locator('#arabicRoom').get_by_text('هات مثال',exact=True).click()
    assert 'هي الفاعل' in p.locator('#arabicRoom [role=log]').inner_text()
+   room.get_by_text('تعديل سؤالي',exact=True).click()
+   assert room.get_by_label('السؤال',exact=True).input_value()=='ما هو الفاعل؟'
+   room.get_by_text('بسّط الإجابة',exact=True).click()
+   assert 'القاعدة باختصار' in room.locator('[role=log]').inner_text()
    room.get_by_text('تدريب كتابة',exact=True).click()
    attempt=room.get_by_label('محاولتك',exact=True)
    draft='في مدرستي أقرأ كل يوم حكاية جديدة مع زملائي'

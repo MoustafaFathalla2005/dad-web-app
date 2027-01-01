@@ -105,7 +105,7 @@ export function act(db,user,b){
  db.permissions??=[]
  const assistant=user==='A',t=user==='T'||user==='F'||assistant,id=()=>crypto.randomUUID(),now=Date.now(),g=b.g
  const p=db.students.find(s=>s.id===(t?b.id:user)),e=db.exams.find(x=>x.id===b.exam)
- const linked=(['upload','markTask'].includes(b.op)?db.tasks.find(x=>x.id===b.task):b.op==='cancel'?db.slots.find(x=>x.id===b.slot):['submit','grade','permit','askPause','start','close'].includes(b.op)?e:null)
+ const linked=(['upload','markTask'].includes(b.op)?db.tasks.find(x=>x.id===b.task):['cancel','moveSlot'].includes(b.op)?db.slots.find(x=>x.id===b.slot):['submit','grade','permit','askPause','start','close'].includes(b.op)?e:null)
  const scope=teachingScope(db,user), courseOwner=linked?(linked.owner||'F'):user==='T'?(b.owner||'F'):scope.owner
  const batch=b.batch?db.groups?.find(x=>x.id===b.batch):null
  if(b.batch)check(t&&batch&&scope.resource(batch)&&editRight(batch,user,db)&&batch.g===g,'المجموعة غير متاحة')
@@ -114,7 +114,7 @@ export function act(db,user,b){
  const entry=linked||(b.op==='slot'?db.slots.at(-1):null)||({lesson:db.lessons,exam:db.exams,task:db.tasks,slot:db.slots,resource:db.resources||[],bank:db.bank||[],group:db.groups||[]})[b.op]?.[0]
  db.events.unshift({resourceId:entry?.id,access:entry?.access,seq:db.sequence=(db.sequence||0)+1,role:t?user:'S',
  member:['assign','assistant','instructor'].includes(b.op)?b.member:undefined,
- forHelper:['approveFamily','denyFamily'].includes(b.op)?db.familyRequests?.find(r=>r.id===b.request)?.helper:undefined,batch:noticeBatch,recipients:['lesson','task','slot','exam','cancel','close'].includes(b.op)?entry?.recipients||batch?.members:undefined,owner:batch?.owner||courseOwner,actor:user==='A'?db.operator?.username||'المساعد':user==='T'?'الأدمن':user==='F'?scope.lead.name:'الطالب',kind:b.op,at:now,label,s:s?.id,g:s?.g??g})
+ forHelper:['approveFamily','denyFamily'].includes(b.op)?db.familyRequests?.find(r=>r.id===b.request)?.helper:undefined,batch:noticeBatch,recipients:['lesson','task','slot','exam','cancel','moveSlot','close'].includes(b.op)?entry?.recipients||batch?.members:undefined,owner:batch?.owner||courseOwner,actor:user==='A'?db.operator?.username||'المساعد':user==='T'?'الأدمن':user==='F'?scope.lead.name:'الطالب',kind:b.op==='moveSlot'?'slot':b.op,at:now,label,s:s?.id,g:s?.g??g})
  }
  const rights=office(db,user)
  const moneyOp=['pay','installment','discount','cancelPayment'].includes(b.op)
@@ -397,6 +397,19 @@ export function act(db,user,b){
  db.slots.push({...stamp,id:id(),title:str(b.title),g,when:new Date(n).toISOString().slice(0,16),duration:b.duration,target:b.target||'',place:b.place?str(b.place):''})
  }
  log('إضافة موعد '+b.title,b.target?db.students.find(s=>s.id===b.target):null);break}
+ case 'moveSlot':{
+ const x=linked
+ check(t&&x&&x.g===g&&x.when===b.previous,'الموعد تغيّر. حدّث الجدول أولًا')
+ const when=b.when,n=Date.parse(when+'Z')
+ check(typeof when==='string'&&/^20\d\d-\d\d-\d\dT\d\d:\d\d$/.test(when)&&Number.isFinite(n)&&new Date(n).toISOString().slice(0,16)===when&&when!==x.when,'اختر موعدًا جديدًا صالحًا')
+ for(const key of [when.slice(0,7),x.when.slice(0,7)]){
+  const ledger=db.schoolPayroll?.[key]
+  check(!ledger?.work?.some(w=>w.id===x.id)&&!ledger?.closed&&!db.closedMonths?.[key],'راجع اعتماد الأجور وإقفال الشهر')
+ }
+ check(!db.slots.some(other=>other!==x&&(other.owner||'F')===(x.owner||'F')&&Date.parse(other.when+'Z')<n+x.duration*60000&&Date.parse(other.when+'Z')+other.duration*60000>n),'يوجد موعد آخر للمعلم في هذا الوقت')
+ x.when=when
+ log('نقل '+x.title+' إلى '+when.replace('T',' '),x.target?db.students.find(s=>s.id===x.target):null)
+ break}
  case 'cancel':{
  let i=db.slots.findIndex(x=>x.id===b.slot&&x.g===g);check(i>=0)
  check(!db.schoolPayroll?.[db.slots[i].when.slice(0,7)]?.work.some(w=>w.id===b.slot),'تم اعتماد هذه الحصة ضمن الأجور')
@@ -454,7 +467,7 @@ export function act(db,user,b){
  }
 }
 export const permissions={monitor:'مراقبة الامتحان والبت في طلبات الكاميرا',roll:'تسجيل الحضور',slot:'إدارة المواعيد',lesson:'نشر الدروس والمراجعات',grade:'الامتحانات والتصحيح وبنك أسئلة المراجعة',pay:'عرض وتسجيل الشهرية',note:'ملاحظات الطلاب'}
-export function allowed(db,op){return (db.operator?.permissions??db.permissions)?.includes(({installment:'pay',discount:'pay',task:'grade',markTask:'grade',permit:'monitor',cancel:'slot',exam:'grade',bank:'grade',archiveQuestion:'grade',close:'grade'})[op]||op)}
+export function allowed(db,op){return (db.operator?.permissions??db.permissions)?.includes(({installment:'pay',discount:'pay',task:'grade',markTask:'grade',permit:'monitor',cancel:'slot',moveSlot:'slot',exam:'grade',bank:'grade',archiveQuestion:'grade',close:'grade'})[op]||op)}
 export function view(db,u){
  const teacher=u==='T'||u==='F',assistant=u==='A',staff=teacher||assistant
  const rights=office(db,u)

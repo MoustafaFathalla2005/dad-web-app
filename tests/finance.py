@@ -44,6 +44,8 @@ with tempfile.TemporaryDirectory() as td:
     tab.click('aside button[data-id="'+i+'"]')
    def pay():
     goto('5')
+    tab.locator('.collectionChart .bar-paid summary').click()
+    assert tab.locator('.collectionChart details[open]').count()==1
     tab.click('[data-op=schoolPayroll]')
     tab.fill('[name=period]','2025-04')
     tab.wait_for_timeout(300)
