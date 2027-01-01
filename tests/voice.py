@@ -74,6 +74,15 @@ with tempfile.TemporaryDirectory() as td:
    tab.fill('#findLesson','grammar')
    tab.select_option('#lessonType','pdf')
    assert tab.locator('.lessonItem:visible').count()>0
+   tab.click('#lessonCompact')
+   assert not tab.locator('.lessonBody:visible').count()
+   tab.locator('.lessonItem:visible .peekLesson').first.click()
+   assert tab.locator('.lessonBody:visible').count()==1
+   tab.select_option('#lessonOrder','title')
+   tab.click('#lessonReset')
+   assert tab.input_value('#findLesson')=='' and tab.input_value('#lessonType')=='all'
+   assert tab.input_value('#lessonOrder')=='recent'
+   tab.click('#lessonCompact')
    tab.fill('#findLesson','')
    tab.select_option('#lessonType','all')
    tab.click('[data-op=lesson]')

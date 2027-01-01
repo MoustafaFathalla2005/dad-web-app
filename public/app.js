@@ -295,7 +295,7 @@ function renderPage(){
  if(!t&&(page===0||page===10))content=studentHome(p)+progressCard(p,exams(),db.tasks,lessons())
  if(t&&page===0)content=`<div class="hero vista">${river}<div><p>${new Date().toLocaleDateString('ar-EG',{dateStyle:'full',timeZone:'Africa/Cairo'})}</p><h1>${db.teacher?'أهلًا، '+(db.isAdmin?esc(db.admin):esc(db.instructor)):'لوحة المساعد'}</h1><p>${grades[g]} · ${esc(db.subject||'منصة بيان')}</p>${visible(8)?btn('جدول اليوم','nav',8):''}${visible(22)?btn('طلبات الانضمام','nav',22):visible(4)?btn('الدروس','nav',4):''}</div></div>
  <div class="grid">${stat(1,t?'طلاب الصف':'أيام الحضور',t?a.length:Object.values(p.days).filter(v=>v==='حاضر').length)}${stat(2,t?'حضور اليوم':'أيام الغياب',t?present+' / '+a.length:Object.values(p.days).filter(v=>v==='غائب').length)}${can('grade')?stat(3,'الامتحانات',exams().length):stat(8,'المواعيد',db.slots.filter(x=>x.g===g).length)}${can('pay')?stat(5,'المحصّل · '+month,total+' ج'):stat(4,'الدروس',lessons().length)}</div>
- <div class="cols"><div>${activityFeed(events)}${demo?'':card('التنسيق اليومي',btn('مهام الفريق والموافقات','desk'))}</div><div>${can('grade')?card('الامتحانات الأخيرة',examList(exams().slice(0,3))):''}${card('آخر الدروس',list(lessons().slice(0,3),l=>row(esc(l.title),btn('قراءة','nav',l.review?7:4))))}</div></div>`
+ <div class="cols"><div>${activityFeed(events)}${demo?'':card('التنسيق اليومي',btn('مهام الفريق والموافقات','desk'))}</div><div>${can('grade')?card('الامتحانات الأخيرة',examList(exams().slice(0,3))):''}${card('آخر الدروس',list(lessons().slice(0,3),l=>row(esc(l.title),btn('قراءة','openLesson',esc(l.id)))))}</div></div>`
  if(db.isAdmin&&page===0){
   const tile=(i,title,detail,op,id)=>'<button type="button" data-op="'+op+'" data-id="'+id+'"><span>'+icon(i)+'</span><div><b>'+title+'</b><small>'+esc(detail)+'</small></div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>'
   const shortcuts='<section class="setupPanel"><h2>إعداد المنصة</h2><div>'+
@@ -331,9 +331,19 @@ function renderPage(){
  if(page===22)content=admissionsPanel()
  if(page===21&&db.isAdmin)content=card('هوية المنصة',btn('ألوان المنصة والشعار','identity'))+card('نظرة عامة',row('محاولات جارية',tag(db.students.reduce((sum,s)=>sum+Object.values(s.work||{}).filter(a=>!a.end).length,0)))+row('شكاوى مفتوحة',tag(db.complaints?.filter(c=>!c.closed).length||0))+btn('تحديث','refresh'))+(demo?'':card('تقارير الإدارة',btn('ملخص الإدارة · n8n وواتساب وتيليجرام','automation')))+card('النسخ الاحتياطي ومتابعة الخدمة','<p id="watch" role="status">جارٍ الفحص…</p>'+btn('قياس الاتصال بقاعدة البيانات','health')+'<p id="healthStatus" role="status">يقيس زمن قراءة بيانات التواصل من جهازك.</p>')+card('التواصل والحجز والدفع',contactForm(publicInfo))
 
+ if(page===0){
+  const destinations=[4,12,3,8].filter(visible)
+  const links=destinations.map(i=>btn(icon(i)+'<span>'+esc(names[i])+'</span>','nav',i)).join('')
+  if(links){
+   const quick='<nav class="todayLinks" aria-label="وصول سريع">'+links+'</nav>'
+   const split=content.indexOf('<div class="cols">')
+   content=split<0?content+quick:content.slice(0,split)+quick+content.slice(split)
+  }
+ }
  const pageMenu='<details class="pageMenu"><summary><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>أدوات الصفحة</summary><div>'+guideLink(page,db)+(db.isAdmin&&!demo?btn('صلاحيات الإدارة','officeOpen'):db.office?.settings?btn('إعدادات النشر','officeOpen'):'')+'</div></details>'
  const gradeControl=t?'<select id="grade" aria-label="الصف">'+db.levels.map(i=>'<option value="'+i+'" '+(g===i?'selected':'')+'>'+grades[i]+'</option>').join('')+'</select>':tag(grades[g])
  app.innerHTML=sidebar(db,can,page,brand,personal)+'<section>'+(demo?'':banner)+'<main class="workspace">'+bell()+contextPicker()+'<header class="pageHead"><div>'+tag(db.isAdmin?'الأدمن':db.teacher?'المعلم':db.assistant?'المساعد':'الطالب')+'<h1>'+names[page]+'</h1>'+(t?'':gradeControl)+'</div>'+pageMenu+'</header>'+batchPicker(t?gradeControl:'')+content+'</main></section>'
+ if($('#findLesson'))bindShelf()
  const menu=app.querySelector('.pageMenu')
  menu.onkeydown=e=>{if(e.key==='Escape'){menu.open=false;menu.querySelector('summary').focus()}}
  menu.addEventListener('click',e=>{if(e.target.closest('a,button'))menu.open=false})
@@ -778,6 +788,18 @@ document.onclick=async ev=>{
  if(binding)await confirmExit(binding)
  else render()
  break}
+ case 'openLesson':{
+  const lesson=lessons().find(x=>String(x.id)===id)
+  if(!lesson||!visible(lesson.review?7:4))break
+  page=lesson.review?7:4;render()
+  const target=Array.from(app.querySelectorAll('.lessonItem')).find(x=>x.dataset.lesson===id)
+  if(target){
+   const full=target.querySelector('.lessonFull')
+   if(full)full.open=true
+   target.focus({preventScroll:true});target.scrollIntoView({block:'start'})
+  }
+  break
+ }
  case 'nav':if(!visible(+id))break;page=+id;render();window.scrollTo(0,0);break
  case 'refresh':await update({op:'state'});break
  case 'instructor':teacherForm(id);break
@@ -1054,16 +1076,46 @@ function library(reviewMode){
  const tools=(can('lesson')?primary(reviewMode?'＋ نشر مراجعة':'＋ نشر درس','lesson'):'')+
   (canStudy()?btn('محادثة عربية','arabicTalk'):'')+more('أدوات المذاكرة',btn('ملخص المذاكرة','summary')+
   (can('lesson')?btn('استوديو نُطق','voiceDesk'):'')+(canStudy()?btn('اختبار الصوت والجهاز','voiceCheck'):''))
- const controls=rows.length?'<div class="findLessons"><input id="findLesson" type="search" maxlength="100" placeholder="ابحث بالعنوان أو كلمة من الشرح" aria-label="بحث في الدروس"><select id="lessonType" aria-label="نوع المحتوى"><option value="all">كل المحتوى</option><option value="pdf">ملف PDF</option><option value="audio">صوت</option><option value="exam">امتحان مرتبط</option></select></div>':''
+ const controls=rows.length?'<div class="findLessons"><input id="findLesson" type="search" maxlength="100" placeholder="ابحث بالعنوان أو كلمة من الشرح" aria-label="بحث في الدروس"><select id="lessonType" aria-label="نوع المحتوى"><option value="all">كل المحتوى</option><option value="pdf">ملف PDF</option><option value="audio">صوت</option><option value="exam">امتحان مرتبط</option><option value="text">شرح مكتوب</option><option value="external">رابط خارجي</option></select><select id="lessonOrder" aria-label="ترتيب الدروس"><option value="recent">الأحدث أولًا</option><option value="old">الأقدم أولًا</option><option value="title">حسب العنوان</option></select></div><div class="shelfLine"><span id="lessonCount" role="status"></span><button type="button" id="lessonCompact" aria-pressed="false">عرض مختصر</button><button type="button" id="lessonReset">مسح الفلاتر</button></div>':''
  const entries=rows.map(l=>{
   const linked=exams().filter(e=>e.lesson===l.id||e.coverage?.includes(l.id))
-  const kinds=[l.pdf&&'pdf',l.audio&&'audio',linked.length&&'exam'].filter(Boolean).join(' ')
+  const kinds=[l.pdf&&'pdf',l.audio&&'audio',linked.length&&'exam',l.url&&'external',l.text&&'text'].filter(Boolean).join(' ')
   const text=l.text||''
   const paper=text.length>215?'<details class="lessonFull"><summary>اقرأ الشرح كاملًا</summary><p class="paper">'+esc(text)+'</p></details>':text?'<p class="paper">'+esc(text)+'</p>':''
   const actions=shareButton('lesson',l)+(canStudy()?btn('ملخص الدرس','extract',l.id):'')+(!staff()&&canStudy()&&/[ء-غف-ي]/u.test(l.text)?btn('تدريب القراءة','practice',l.id):'')+(l.audio?primary('استمع للدرس','listen',l.id):'')+(!l.pdf&&l.text&&canStudy()?btn('المعلّم الصوتي','tutor',l.id):'')+(l.pdf?primary('تنزيل PDF','pdf',l.id)+(canStudy()?btn(can('grade')?'توليد امتحان من PDF':'المعلّم الصوتي وبطاقات المراجعة','tutor',l.id):''):'')+(l.url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(l.url)+'">المادة الخارجية</a>':'')+(can('grade')?more('إعداد امتحان',btn('＋ امتحان مرتبط','exam',l.id)+(l.pdf?btn('اقتراح أسئلة من PDF','pdfQuestions',l.id):'')):'')
-  return '<article class="card lessonItem" data-formats="'+kinds+'"><small>'+esc(l.subject||'اللغة العربية')+' · '+date(l.at)+'</small><h2>'+esc(l.groupTitle?l.groupTitle+' · '+l.title:l.title)+'</h2>'+paper+'<div class="actions">'+actions+'</div>'+(linked.length?examList(linked):'')+'</article>'
+  const minutes=text.trim()?Math.ceil(text.trim().split(/\s+/).length/160):0
+  const badges=[minutes&&'قراءة ≈ '+minutes+' د',l.pdf&&'PDF',l.audio&&'صوت',linked.length&&'امتحان',l.url&&'رابط'].filter(Boolean).map(x=>'<span>'+x+'</span>').join('')
+  return '<article class="card lessonItem" tabindex="-1" data-lesson="'+esc(l.id)+'" data-time="'+(Number(l.at)||0)+'" data-formats="'+kinds+'"><small>'+esc(l.subject||'اللغة العربية')+' · '+date(l.at)+'</small><h2>'+esc(l.groupTitle?l.groupTitle+' · '+l.title:l.title)+'</h2><div class="lessonTags">'+badges+'<button type="button" class="peekLesson" aria-expanded="false">فتح الدرس</button></div><div class="lessonBody">'+paper+'<div class="actions">'+actions+'</div>'+(linked.length?examList(linked):'')+'</div></article>'
  }).join('')
  return '<section class="lessonShelf"><div class="actions">'+tools+'</div>'+controls+entries+'<p id="lessonEmpty" role="status" '+(rows.length?'hidden':'')+'>'+(rows.length?'لا توجد نتيجة مطابقة. جرّب كلمة أخرى أو اختر كل المحتوى.':reviewMode?'لم تُنشر مراجعات هنا بعد.':'لم تُنشر دروس هنا بعد.')+'</p></section>'
+}
+function bindShelf(){
+ const shelf=$('.lessonShelf'),order=$('#lessonOrder'),compact=$('#lessonCompact')
+ const cards=Array.from(shelf.querySelectorAll('.lessonItem'))
+ function sort(){
+  const byTitle=new Intl.Collator('ar',{numeric:true})
+  cards.sort((a,b)=>order.value==='title'?byTitle.compare(a.querySelector('h2').textContent,b.querySelector('h2').textContent):
+    (a.dataset.time-b.dataset.time)*(order.value==='recent'?-1:1))
+  for(const card of cards)shelf.insertBefore(card,$('#lessonEmpty'))
+  filterLessons()
+ }
+ order.onchange=sort
+ $('#lessonReset').onclick=()=>{
+  $('#findLesson').value='';$('#lessonType').value='all';order.value='recent';sort();$('#findLesson').focus()
+ }
+ compact.onclick=()=>{
+  const on=shelf.classList.toggle('compactShelf')
+  compact.setAttribute('aria-pressed',String(on))
+  compact.textContent=on?'عرض كامل':'عرض مختصر'
+ }
+ for(const card of cards){
+  const peek=card.querySelector('.peekLesson')
+  peek.onclick=()=>{
+   const open=card.classList.toggle('peekOpen')
+   peek.setAttribute('aria-expanded',String(open));peek.textContent=open?'طي الدرس':'فتح الدرس'
+  }
+ }
+ sort()
 }
 function filterLessons(){
  const simplify=s=>s.toLowerCase().replace(/[ً-ْٰـ]/gu,'').replace(/[إأآ]/gu,'ا')
@@ -1071,10 +1123,11 @@ function filterLessons(){
  const kind=$('#lessonType').value
  let count=0
  for(const el of document.querySelectorAll('.lessonItem')){
-  const text=simplify(el.querySelector('h2').textContent+' '+(el.querySelector('.paper')?.textContent||''))
+  const text=simplify(el.querySelector('small').textContent+' '+el.querySelector('h2').textContent+' '+(el.querySelector('.paper')?.textContent||''))
   el.hidden=!(kind==='all'||el.dataset.formats.split(' ').includes(kind))||!words.every(w=>text.includes(w))
   if(!el.hidden)count++
  }
+ $('#lessonCount').textContent=count+' من '+document.querySelectorAll('.lessonItem').length
  $('#lessonEmpty').hidden=count>0
 }
 function overview(){

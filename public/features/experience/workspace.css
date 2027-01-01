@@ -217,3 +217,38 @@ dialog audio{width:100%;margin-block:10px}
 #app .lessonMore summary{cursor:pointer;font-weight:700;padding:8px;text-align:center}
 #app .lessonMore[open]{flex:1 0 100%;border-radius:12px;background:#57ab9610;padding:4px 10px 10px}
 #app .lessonMore[open] summary{text-align:start}
+
+/* Daily destinations and the two library layouts share the workspace palette. */
+#app .todayLinks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:10px;margin:16px 0}
+#app .todayLinks button{display:flex;align-items:center;justify-content:flex-start;gap:10px;padding:10px 14px;min-height:54px;border-radius:16px;font-size:.92rem;text-align:start;line-height:1.5;white-space:normal}
+#app .todayLinks svg{width:22px;height:22px;flex:none;color:inherit}
+#app .todayLinks button:hover,#app .lessonItem:focus{outline:2px solid #329e87;outline-offset:2px}
+#app .lessonShelf .findLessons{grid-template-columns:minmax(0,1fr) minmax(132px,21%) minmax(138px,21%)}
+#app .shelfLine,#app .lessonTags{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#app .shelfLine #lessonCount{margin-inline-end:auto;font-weight:700;font-size:.9rem;font-variant-numeric:tabular-nums}
+#app .shelfLine button,#app .peekLesson{font-size:.86rem;min-height:40px;padding:6px 12px;border-radius:12px;margin:0}
+#app .shelfLine [aria-pressed=true]{background:#106858;color:white}
+#app .lessonShelf .lessonItem{scroll-margin-top:24px;border-inline-start:4px solid #449b89;padding:clamp(15px,2vw,24px)}
+#app .lessonItem small{opacity:.82}
+#app .lessonTags span{font-weight:700;font-size:.8rem;padding:4px 10px;border-radius:10px;background:#369e851c}
+#app .lessonTags .peekLesson{display:none;margin-inline-start:auto}
+#app .lessonBody{margin-top:14px}
+#app .lessonBody .paper{white-space:pre-wrap}
+#app .compactShelf .lessonItem:not(.peekOpen) .lessonBody{display:none}
+#app .compactShelf .lessonTags .peekLesson{display:inline-flex}
+#app .compactShelf .lessonItem{padding-block:12px}
+#app .compactShelf .lessonItem h2{font-size:1rem;margin-bottom:6px}
+#app .lessonShelf #lessonEmpty{padding:28px 16px;text-align:center;border:1px dashed #64968d88;border-radius:16px}
+@media(max-width:700px){
+ #app .lessonShelf .findLessons{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #app .findLessons input{grid-column:1/-1}
+ #app .todayLinks{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #app .todayLinks button{font-size:.84rem;padding:8px;gap:6px}
+ #app .shelfLine button{padding-inline:8px}
+}
+
+#app .todayLinks button svg{box-sizing:content-box;padding:6px;border-radius:10px;background:#209c861c}
+#app .todayLinks button:nth-child(2) svg{background:#e4a7342e}
+#app .todayLinks button:nth-child(3) svg{background:#7798e52e}
+#app .todayLinks button:nth-child(4) svg{background:#ae83ce24}
+@media(max-width:380px){#app .todayLinks button svg{width:18px;height:18px;padding:4px}}
