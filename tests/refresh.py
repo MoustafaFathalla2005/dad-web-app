@@ -213,7 +213,35 @@ with tempfile.TemporaryDirectory() as td:
      tab.wait_for_selector('#bell')
      if role=='P':tab.wait_for_selector('.familybar')
      else:tab.wait_for_selector('.bookRoom [data-id="2"][aria-pressed=true]')
-    tab.click('[data-op=logout]');locked(tab)
+    if role=='S':
+     offline='''(() => {
+      const original=window.fetch
+      window.fetch=(url,opts)=>sessionStorage.testOffline && JSON.parse(opts?.body||'{}').op==='logout'
+       ? Promise.reject(new TypeError('offline')) : original(url,opts)
+     })()'''
+     tab.add_init_script(offline)
+     tab.evaluate(offline)
+     tab.evaluate("sessionStorage.testOffline='1'")
+     tab.click('[data-op=logout]')
+     tab.wait_for_selector('.exit-status button')
+     assert not tab.locator('#login,aside,#bell').count()
+     tab.reload()
+     tab.wait_for_selector('.exit-status button')
+     tab.evaluate("sessionStorage.removeItem('testOffline')")
+     tab.evaluate("window.dispatchEvent(new Event('online'))")
+    elif role=='F':
+     tab.evaluate('''() => {
+      const original=window.fetch
+      window.fetch=(url,opts)=>JSON.parse(opts?.body||'{}').op==='logout'
+       ? new Promise(resolve=>{window.finishExit=()=>resolve(original(url,opts))})
+       : original(url,opts)
+     }''')
+     tab.click('[data-op=logout]')
+     assert tab.locator('.exit-status').count() and not tab.locator('#login,aside').count()
+     tab.evaluate('window.finishExit()')
+    else:tab.click('[data-op=logout]')
+    locked(tab)
+    assert not any(c['name']=='bayan' and c['value'] for c in tab.context.cookies())
     tab.reload();locked(tab)
     print(role,'reload x3, new tab, manual sign-in, logout OK',flush=True)
    login('T','Moustafa Fathalla')

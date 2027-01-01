@@ -200,7 +200,32 @@ document.addEventListener('keydown',e=>{
   openShortcuts()
  }
 })
+const pendingExitKey='bayan.exit.v1'
+let exitBinding='',exitBusy=false
+async function confirmExit(binding){
+ if(exitBusy||leaving)return
+ exitBinding=binding
+ exitBusy=true
+ try{sessionStorage.setItem(pendingExitKey,binding)}catch{}
+ app.innerHTML='<main class="exit-status" role="status"><h2>جارٍ تأكيد الخروج…</h2><p>تم إخفاء بياناتك. ننتظر تأكيد الخادم.</p></main>'
+ try{
+  const r=await fetch('/api/school',{method:'POST',cache:'no-store',keepalive:true,signal:AbortSignal.timeout(12000),
+   headers:{'Content-Type':'application/json','X-Bayan':'1','X-Bayan-Page':binding},body:JSON.stringify({op:'logout'})})
+  if(!(r.ok||r.status===401)||(await r.json()).login!==true)throw Error()
+ }catch{
+  if(!leaving){
+   app.innerHTML='<main class="exit-status" role="alert"><h2>تعذّر تأكيد الخروج</h2><p>بياناتك مخفية. سنحاول تلقائيًا عند عودة الاتصال.</p><button type="button" class="primary">إعادة المحاولة</button></main>'
+   app.querySelector('button').onclick=()=>confirmExit(binding)
+  }
+  return
+ }finally{exitBusy=false}
+ try{sessionStorage.removeItem(pendingExitKey)}catch{}
+ exitBinding=''
+ if(!leaving)render()
+}
+window.addEventListener('online',()=>{if(exitBinding)confirmExit(exitBinding)})
 function render(){
+ if(exitBinding)return
  if(db.login){programRoute='';personal={};lastVisited=null;trialRole=''}
 
  if(db.contacts)publicInfo=db.contacts
@@ -742,14 +767,17 @@ document.onclick=async ev=>{
  case 'dismiss':if($('#solve'))persistDraft();stopVideo();dlg.close();dlg.innerHTML='';break
  case 'changeName':changeLoginRole($('#login [name=role]').value,!!trialRole);break
  case 'logout':{
+ const binding=pageBinding
  forgetRoute()
  try{for(const key of Object.keys(sessionStorage))if(key.startsWith('bayan.pending.'))sessionStorage.removeItem(key)}catch{}
- const device=supportsPush()&&Notification.permission==='granted'
- const exiting=call({op:'logout'}).catch(()=>{})
+ if(demo)clearTrial()
+ stopVideo()
  manualTerm=0;pageBinding='';batchId='';chosenChild='';profile=null;exam=null;latestSeq=0
- dlg.close();dlg.replaceChildren();db={login:true};render()
- if(device)navigator.serviceWorker.getRegistration().then(reg=>reg?.pushManager.getSubscription()).then(sub=>sub?.unsubscribe()).catch(()=>{})
- await exiting;break}
+ dlg.close();dlg.replaceChildren();db={login:true};user=null
+ if(supportsPush()&&Notification.permission==='granted')navigator.serviceWorker.getRegistration().then(reg=>reg?.pushManager.getSubscription()).then(sub=>sub?.unsubscribe()).catch(()=>{})
+ if(binding)await confirmExit(binding)
+ else render()
+ break}
  case 'nav':if(!visible(+id))break;page=+id;render();window.scrollTo(0,0);break
  case 'refresh':await update({op:'state'});break
  case 'instructor':teacherForm(id);break
@@ -926,6 +954,9 @@ document.onsubmit=async ev=>{
 activatePreferences()
 db={login:true}
 async function boot(){
+ let pending
+ try{pending=sessionStorage.getItem(pendingExitKey)}catch{}
+ if(/^[a-f0-9]{64}$/.test(pending)){forgetRoute();await confirmExit(pending);readDirectory().catch(()=>{});return}
  const route=readRoute()
  if(route){
   pageBinding=route.binding

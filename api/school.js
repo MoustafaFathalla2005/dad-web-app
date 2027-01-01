@@ -171,17 +171,17 @@ export default async function handler(req,res){
  }
  if(!login&&!validSession(u,until,sig))return send({login:true},401)
  if(b.op==='logout'){
- cookie('',0)
+ const confirmed=()=>{cookie('',0);return send({login:true})}
  for(let i=0;i<3;i++){
  const saved=await read(),school=JSON.parse(saved.body)
  const hasRoute=school.routes?.some(x=>x.principal===u&&x.until===Number(until))
  if(hasRoute)school.routes=school.routes.filter(x=>x.principal!==u||x.until!==Number(until))
  if(u==='T')endSession(school,Number(until))
- else if(!hasRoute&&!school.devices?.some(x=>x.binding===hash(pageBinding)))break
+ else if(!hasRoute&&!school.devices?.some(x=>x.binding===hash(pageBinding)))return confirmed()
  school.devices=(school.devices||[]).filter(x=>x.binding!==hash(pageBinding))
- if(await write(saved.v,JSON.stringify(school)))break
+ if(await write(saved.v,JSON.stringify(school)))return confirmed()
  }
- return send({login:true})
+ return send({error:'تعذّر تأكيد الخروج. أعد المحاولة.'},409)
  }
  const principal=u
  for(let retry=0;retry<8;retry++){
