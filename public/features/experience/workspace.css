@@ -274,3 +274,15 @@ dialog audio{width:100%;margin-block:10px}
 dialog .line[hidden],.talkFollow[hidden]{display:none!important}
 @media(max-width:600px){#app .dayHub{padding:12px}#app .dayHub>div{grid-template-columns:repeat(2,minmax(0,1fr))}#app .dayHub>div>*{padding:9px;font-size:.84rem}#app .dayHub>div>:last-child:nth-child(odd){grid-column:1/-1}}
 @media print{.dayHub,.talkFollow{display:none!important}}
+
+.financePanel .decision,.reviewBudget{border:1px solid var(--edge);border-radius:16px;padding:14px;margin-block:14px;background:#429e8810}
+.financePanel .decision summary,.reviewBudget summary{cursor:pointer;font-weight:700;line-height:1.65}
+.financePanel .decision .modelFields,.financePanel .decision .modelRow{display:grid;gap:10px;align-items:end;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));margin:10px 0}
+.financePanel .decision .modelRow{grid-template-columns:4rem repeat(2,minmax(0,1fr));align-items:center}
+.financePanel .decision label,.financePanel .decision input{min-width:0;width:100%;margin:0;display:block;font-size:.92rem}
+.financePanel .decision details{padding:10px;border-radius:10px;border:1px solid var(--edge);margin-block:9px}
+.financePanel .decision .modelResult{line-height:1.85;overflow-wrap:anywhere}
+.financePanel .decision .modelResult h3{font-size:1rem;border-inline-start:3px solid #39a891;padding-inline-start:10px}
+#app .reviewBudget label{display:flex;align-items:center;gap:10px;margin-top:14px}
+#app .reviewBudget select{width:auto;min-width:90px}
+#app .reviewBudget .line{flex-wrap:wrap;gap:8px}

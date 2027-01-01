@@ -141,6 +141,17 @@ with tempfile.TemporaryDirectory() as td:
    tab.click('[data-op=finance]')
    tab.wait_for_selector('.financePanel')
    assert tab.locator('[data-evaluation]').count()==1
+   tab.click('.decision > summary')
+   before=tab.inner_text('.finTop')
+   tab.click('[data-calculate]')
+   assert 'فتح مجموعة واحدة' in tab.inner_text('.modelResult')
+   assert 'الاختيار المتوازن' in tab.inner_text('.modelResult')
+   tab.fill('[data-model=p0]','55')
+   assert 'تغيّرت' in tab.inner_text('.modelResult')
+   tab.click('[data-calculate]')
+   assert 'مجموع الاحتمالات' in tab.inner_text('.modelResult')
+   assert tab.inner_text('.finTop')==before
+   tab.click('.decision > summary')
    tab.fill('[data-ask]','مين أكتر مدرس بيحقق أرباح؟')
    assert 'صافي' in tab.inner_text('[data-answer]')
    tab.on('dialog',lambda d:d.accept())

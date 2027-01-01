@@ -36,3 +36,15 @@ test('Reject invalid dates and overlapping lessons, allow adjacent appointments'
  act(db,'F',{...change,when:'2027-02-11T11:59'})
  assert.equal(item.when,'2027-02-11T11:59')
 })
+test('A conflict in a later week leaves no partial series or notices',()=>{
+ const {db}=setup()
+ const request={op:'slot',title:'تدريب',g:0,when:'2027-02-03T12:00',duration:45,repeat:2}
+ assert.throws(()=>act(db,'F',request))
+ assert.equal(db.slots.length,1)
+ assert.equal(db.events.length,0)
+ assert.throws(()=>act(db,'F',{...request,when:'2027-02-29T12:00'}))
+ db.closedMonths={'2027-02':{}}
+ assert.throws(()=>act(db,'F',{...request,when:'2027-01-28T12:00'}))
+ assert.throws(()=>act(db,'F',{op:'cancel',g:0,slot:'s'}))
+ assert.equal(db.slots.length,1)
+})

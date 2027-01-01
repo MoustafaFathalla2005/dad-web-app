@@ -1,3 +1,4 @@
+import {planner,bindPlanner} from './features/experience/planner.js'
 import {grades} from './core.js'
 import {esc} from './shared/html.js'
 const cash=x=>((x||0)/100).toLocaleString('ar-EG')+' ج.م'
@@ -66,7 +67,7 @@ function dashboard(d){
  '<div class="finTop"><strong>'+d.month+' · '+(d.closed?'مقفل منذ '+stamp(d.closed):'مفتوح')+'</strong><h2>صافي المحصّل · '+cash(d.net)+'</h2><small>الصفوف حسب شهر الاستحقاق، والتدريبات حسب تاريخ التحصيل. الصافي بعد الأجور والمصروفات.</small></div>'+
  '<div class="payStats">'+stat('المحصّل',d.income)+stat('المصروفات',d.cost)+stat('الأجور',d.wages)+stat('المدفوع شامل السلف',d.paid)+stat('المتبقي',d.left)+'</div>'+
  (d.unassigned?'<p>حركات غير موزّعة ضمن الإجمالي فقط · '+d.unassigned+'، راجع حسابات المعلمين قبل الإقفال.</p>':'')+
- assistant(d)+'<div class="noPaper">'+retentionPanel(d.retention)+
+ planner()+assistant(d)+'<div class="noPaper">'+retentionPanel(d.retention)+
  (!d.closed&&options?'<details><summary>مكافأة أو خصم أو سلفة</summary>'+form('adjust','<label>المعلم والحساب<select name="line">'+options+'</select></label><label>النوع<select name="kind"><option value="bonus">مكافأة</option><option value="deduction">خصم</option><option value="advance">سلفة من المستحق</option></select></label><label>المبلغ بالجنيه<input name="amount" type="number" min="0.01" step="0.01" required></label>'+input('note','سبب الحركة')+'<small>السلفة تُسجّل كدفعة من المستحق ولا تخصم من الربح مجددًا. لا يتم تحويل أموال.</small>','تسجيل الحركة')+'</details>':'')+
  '<details><summary>'+(d.closed?'إعادة فتح الشهر':'إقفال الشهر')+'</summary><p>الإقفال يمنع تسجيل الحركات المالية في الشهر المحدد. راجع الأرصدة والدفعات قبل التأكيد.</p>'+form(d.closed?'reopen':'close',input('note','السبب'),d.closed?'تأكيد إعادة الفتح':'تأكيد الإقفال')+'</details>'+
  '<details><summary>سجل التعديلات المالية · '+d.log.length+'</summary>'+d.log.map(l=>'<p><b>'+esc(l.action)+' · '+esc(l.subject)+'</b> '+(l.amount==null?'':cash(l.amount))+'<br>'+esc(l.note)+'<br><small>'+esc(l.actor)+' · '+stamp(l.at)+'</small></p>').join('')+'</details>'+
@@ -83,7 +84,7 @@ export async function financePanel(month,call,modal){
  modal('المركز المالي','<section class="payPanel financePanel"></section>')
  const root=document.querySelector('.financePanel')
  let busy=false
- const draw=d=>{data=d;root.innerHTML=dashboard(d)}
+ const draw=d=>{data=d;root.innerHTML=dashboard(d);bindPlanner(root)}
  draw(data)
  root.oninput=e=>{if(e.target.matches('[data-ask]'))root.querySelector('[data-answer]').textContent=businessAnswer(data,e.target.value)}
  root.onclick=async e=>{

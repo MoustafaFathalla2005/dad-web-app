@@ -1,6 +1,7 @@
+import {reviewQueue,allocateReview} from './features/study/review-plan.js'
 import {allowStudy} from './features/study/study-access.js'
 import {examSections,guideLink} from './features/help/path.js'
-import {essayGuide,dailyPlan} from './features/study/tutor.js'
+import {essayGuide} from './features/study/tutor.js'
 import {materialForm,prepareMaterial,downloadMaterial} from './features/study/uploads.js'
 import {booksPage,currentTerm} from './features/study/books.js'
 import {guardianView,dismissNotice,markSeen,inbox} from './core.js'
@@ -324,18 +325,16 @@ function renderPage(){
  if(page===20)content=btn('تحديث الشكاوى','refresh')+complaintsPage(db,p?.id,g)
  if(!t&&page===0)content+=card('أدوات الطالب',(demo?'':btn('بطاقة الحضور QR','passQR'))+btn('تدريب متكيف','adaptive')+(demo?'':btn('دعوة صديق','invite')))+coach(exams(),lessons())
  if(page===2&&db.teacher&&batchId&&dt===day())content=card(esc(batchNow().name),btn('مسح QR للحصة الحالية','scanQR')+'<p>أو سجّل يدويًا. اضغط حفظ الحضور بعد المراجعة.</p>')+content
- if(!t&&page===0&&canStudy()){
-  const due=dailyPlan(exams(),p,lessons())
-  if(due.length)content+=card('مراجعة اليوم',list(due,x=>row(esc(x.lesson.title)+' · آخر نتيجة '+Math.round(x.ratio*100)+'٪',btn('راجع الدرس','extract',x.lesson.id))))
- }
+
  if(page===22)content=admissionsPanel()
  if(page===21&&db.isAdmin)content=card('هوية المنصة',btn('ألوان المنصة والشعار','identity'))+card('نظرة عامة',row('محاولات جارية',tag(db.students.reduce((sum,s)=>sum+Object.values(s.work||{}).filter(a=>!a.end).length,0)))+row('شكاوى مفتوحة',tag(db.complaints?.filter(c=>!c.closed).length||0))+btn('تحديث','refresh'))+(demo?'':card('تقارير الإدارة',btn('ملخص الإدارة · n8n وواتساب وتيليجرام','automation')))+card('النسخ الاحتياطي ومتابعة الخدمة','<p id="watch" role="status">جارٍ الفحص…</p>'+btn('قياس الاتصال بقاعدة البيانات','health')+'<p id="healthStatus" role="status">يقيس زمن قراءة بيانات التواصل من جهازك.</p>')+card('التواصل والحجز والدفع',contactForm(publicInfo))
 
  if(page===0){
+  const review=!t&&canStudy()?reviewQueue(exams(),p,lessons()):[]
   const destinations=[4,12,3,8].filter(visible)
   const links=destinations.map(i=>btn(icon(i)+'<span>'+esc(names[i])+'</span>','nav',i)).join('')
   if(links){
-   const quick=dailyHub()+'<nav class="todayLinks" aria-label="وصول سريع">'+links+'</nav>'
+   const quick=dailyHub(review)+(review.length?reviewControls():'')+'<nav class="todayLinks" aria-label="وصول سريع">'+links+'</nav>'
    const split=content.indexOf('<div class="cols">')
    content=split<0?content+quick:content.slice(0,split)+quick+content.slice(split)
   }
@@ -343,6 +342,12 @@ function renderPage(){
  const pageMenu='<details class="pageMenu"><summary><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>أدوات الصفحة</summary><div>'+guideLink(page,db)+(db.isAdmin&&!demo?btn('صلاحيات الإدارة','officeOpen'):db.office?.settings?btn('إعدادات النشر','officeOpen'):'')+'</div></details>'
  const gradeControl=t?'<select id="grade" aria-label="الصف">'+db.levels.map(i=>'<option value="'+i+'" '+(g===i?'selected':'')+'>'+grades[i]+'</option>').join('')+'</select>':tag(grades[g])
  app.innerHTML=sidebar(db,can,page,brand,personal)+'<section>'+(demo?'':banner)+'<main class="workspace">'+bell()+contextPicker()+'<header class="pageHead"><div>'+tag(db.isAdmin?'الأدمن':db.teacher?'المعلم':db.assistant?'المساعد':'الطالب')+'<h1>'+names[page]+'</h1>'+(t?'':gradeControl)+'</div>'+pageMenu+'</header>'+batchPicker(t?gradeControl:'')+content+'</main></section>'
+ if($('#studyMinutes')){
+  const choices=reviewQueue(exams(),p,lessons())
+  const picker=$('#studyMinutes')
+  picker.onchange=()=>renderBudget(choices,Number(picker.value))
+  picker.onchange()
+ }
  if($('#findLesson'))bindShelf()
  if(page===8&&can('slot'))bindCalendar()
  const menu=app.querySelector('.pageMenu')
@@ -1121,10 +1126,23 @@ function study(){
  let report=p?card('تقدمي',row('الواجبات المسلّمة',tag((tasks.length-pending.length)+' / '+tasks.length))+row('متوسط الامتحانات المصححة',tag(done.length?Math.round(done.reduce((sum,e)=>sum+p.work[e.id].score/e.q.length,0)*100/done.length)+'٪':'لا نتائج بعد'))+list(done.filter(e=>p.work[e.id].score<e.q.length),e=>row('راجع · '+esc(e.title),tag(status(e,p))))):''
  return report+card(p?'واجبات لم أسلّمها':'واجبات الصف',list(pending,t=>row(esc(t.title),tag((t.deadline<Date.now()?'انتهى · ':'')+date(t.deadline)))))+card('الامتحانات المفتوحة',list(exams().filter(e=>!e.closed&&!p?.work[e.id]?.end),e=>row(esc(e.title),tag(e.minutes+' دقيقة'))))+card('أهم نقاط الدروس والمراجعات','<p class="muted">مقتطفات من شرح المعلم المكتوب، لا تشمل محتوى الملفات المرفقة.</p>'+list(lessons(),l=>{const lines=[...new Set(l.text.split(/[.؟!،؛\\n]+/).map(x=>x.trim()).filter(Boolean))];const preview=lines.slice(0,3).map(x=>'<li>'+esc(x.slice(0,220))+(x.length>220?'…':'')+'</li>').join('');return '<section class="line"><h3>'+esc(l.title)+'</h3><ul>'+preview+'</ul>'+(l.pdf?btn('تحميل PDF','pdf',l.id):'')+'</section>'}))+btn('طباعة الملخص','print')
 }
-function dailyHub(){
+function reviewControls(){
+ return '<details class="dayHub reviewBudget"><summary>مراجعة اليوم · وزّع وقتك</summary><label>عندك كام دقيقة؟<select id="studyMinutes">'+[5,10,15,20,30,45,60].map(n=>'<option '+(n===20?'selected':'')+'>'+n+'</option>').join('')+'</select></label><section aria-live="polite" id="reviewList"></section><small>اقتراح من آخر نتيجة معلنة وتأخر المراجعة. جرّب تسترجع الفكرة أولًا ثم راجع الشرح. الحد لكل درس ٢٠ دقيقة.</small></details>'
+}
+function renderBudget(choices,budget){
+ const plan=allocateReview(choices,budget)
+ const used=plan.reduce((sum,x)=>sum+x.minutes,0)
+ const duration=n=>n+(n<=10?' دقائق':' دقيقة')
+ const line=x=>row('<b>'+esc(x.lesson.title)+' · '+duration(x.minutes)+'</b><br><small>آخر نتيجة '+Math.round(x.ratio*100)+'٪ · '+(x.late?'متأخر '+x.late+' يوم':'مستحق اليوم')+'</small>',btn('راجع الدرس','extract',esc(x.lesson.id)))
+ $('#reviewList').innerHTML='<p>'+duration(used)+' للمراجعة'+(used<budget?' · متبقي '+duration(budget-used)+' للراحة أو التدريب':'')+'</p>'+list(plan,line)
+}
+function upcoming(slots){
+ const now=day()+'T'+new Intl.DateTimeFormat('sv-SE',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit'}).format(new Date())
+ return slots.reduce((first,x)=>x.when>=now&&(!first||x.when<first.when)?x:first,null)
+}
+function dailyHub(plan){
  const messages=db.inbox?.filter(x=>x.unread).length||0
- const now=new Intl.DateTimeFormat('sv-SE',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit'}).format(new Date())
- const next=db.slots.filter(x=>scoped(x)&&x.when>=day()+'T'+now).sort((a,b)=>a.when.localeCompare(b.when))[0]
+ const next=upcoming(db.slots.filter(scoped))
  const link=(i,title,note)=>visible(i)?'<button type="button" data-op="nav" data-id="'+i+'"><b>'+esc(title)+'</b><small>'+esc(note)+'</small></button>':''
  const staffMode=staff()
  const person=pupils()[0]
@@ -1142,7 +1160,6 @@ function dailyHub(){
  }else{
   if(started.length)items+=link(3,'امتحانات بدأت حلّها',started.length+' · راجع وقت التسليم')
   items+=link(12,'واجبات مطلوبة · '+due.length,due.length?due[0].title+' · '+date(due[0].deadline):'لا توجد واجبات مفتوحة دون تسليم')
-  const plan=canStudy()?dailyPlan(exams(),person,lessons()):[]
   if(canStudy()&&plan.length)items+=btn('<b>راجع الآن</b><small>'+esc(plan[0].lesson.title)+'</small>','extract',esc(plan[0].lesson.id))
   else if(visible(4))items+=link(4,'مكتبة الدروس','اختر درسًا للمذاكرة')
   if(canStudy())items+=btn('اسأل المدرّس الذكي','arabicTalk')
@@ -1154,7 +1171,7 @@ function dailyHub(){
 function familySummary(c){
  const due=c.tasks.filter(x=>!x.submitted&&x.deadline>Date.now()).length
  const tests=c.openExams.filter(e=>e.status!=='مغلق').length
- const next=c.slots.find(x=>x.when>=day()+'T'+new Intl.DateTimeFormat('sv-SE',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit'}).format(new Date()))
+ const next=upcoming(c.slots)
  return '<section class="dayHub"><h2>متابعة '+esc(c.name)+'</h2><div><div>واجبات مطلوبة <b>'+due+'</b></div><div>امتحانات مفتوحة <b>'+tests+'</b></div><div>الحصة القادمة <b>'+(next?esc(next.when.replace('T',' ')):'لا يوجد موعد')+'</b></div></div></section>'
 }
 function collectionChart(people,sums){

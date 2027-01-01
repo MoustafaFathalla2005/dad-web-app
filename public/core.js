@@ -99,6 +99,22 @@ function configureOffice(db,u,b){
  db.office??={}
  db.office[b.target]=next
 }
+// Calendar timestamps are Cairo wall-clock values. UTC arithmetic keeps weekly
+// repeats at the same local hour even when the server runs in another time zone.
+function slotTime(when){
+ check(typeof when==='string'&&/^20\d\d-\d\d-\d\dT\d\d:\d\d$/.test(when),'راجع صيغة الموعد')
+ const n=Date.parse(when+'Z')
+ check(Number.isFinite(n)&&new Date(n).toISOString().slice(0,16)===when,'تاريخ الموعد غير صحيح')
+ return n
+}
+function checkFreeSlot(db,owner,start,minutes,ignore){
+ const end=start+minutes*60000
+ for(const x of db.slots){
+  if(x===ignore||(x.owner||'F')!==owner)continue
+  const other=Date.parse(x.when+'Z')
+  check(!(other<end&&other+x.duration*60000>start),'يوجد موعد آخر للمعلم في هذا الوقت')
+ }
+}
 export function act(db,user,b){
  db.slots??=[];db.tasks??=[];
  const username=(v,except)=>{let key=cleanName(v);check(/^[\p{L}\p{N}_. -]{3,48}$/u.test(key),'اسم المستخدم من ٣ إلى ٤٨ حرفًا أو رقمًا');check(![cleanName(db.admin||'Moustafa Fathalla'),'admin','assistant','fathalla omar',db.assistantName].includes(key)&&!roster(db).some(x=>x.username===key)&&!(db.guardians||[]).some(x=>x.username===key)&&!(db.assistants||[]).some(x=>x.username===key)&&!db.students.some(s=>s.id!==except&&s.username===key),'اسم المستخدم محجوز');return key}
@@ -386,33 +402,38 @@ export function act(db,user,b){
  else if(b.hashServer)db.assistantHash=b.hashServer
  log('تحديث صلاحيات المساعد',null);break
  case 'slot':{
- const when=str(b.when,16)
- check(/^20\d\d-\d\d-\d\dT\d\d:\d\d$/.test(when)&&Number.isFinite(Date.parse(when))&&Number.isInteger(b.duration)&&b.duration>=5&&b.duration<=360)
+ const start=slotTime(b.when)
+ check(Number.isInteger(b.duration)&&b.duration>=5&&b.duration<=360)
  check(!b.target||db.students.some(s=>s.g===g&&s.id===b.target&&(!batch||batch.members.includes(s.id))))
  const repeat=b.repeat??1
  check(Number.isInteger(repeat)&&repeat>=1&&repeat<=40)
- for(let k=0;k<repeat;k++){
- const n=Date.parse(when+'Z')+604800000*k
- check(!db.slots.some(x=>(x.owner||'F')===owner&&Date.parse(x.when+'Z')<n+b.duration*60000&&Date.parse(x.when+'Z')+x.duration*60000>n),'يوجد موعد آخر للمعلم في هذا الوقت')
- db.slots.push({...stamp,id:id(),title:str(b.title),g,when:new Date(n).toISOString().slice(0,16),duration:b.duration,target:b.target||'',place:b.place?str(b.place):''})
- }
- log('إضافة موعد '+b.title,b.target?db.students.find(s=>s.id===b.target):null);break}
+ const title=str(b.title),place=b.place?str(b.place):''
+ const additions=Array.from({length:repeat},(_,week)=>{
+  const n=start+604800000*week
+  const when=new Date(n).toISOString().slice(0,16)
+  check(when.startsWith('20')&&!db.closedMonths?.[when.slice(0,7)],'راجع تاريخ التكرار والشهور المقفلة')
+  checkFreeSlot(db,owner,n,b.duration)
+  return {...stamp,id:id(),title,g,when,duration:b.duration,target:b.target||'',place}
+ })
+ db.slots.push(...additions)
+ log('إضافة موعد '+title,b.target?db.students.find(s=>s.id===b.target):null);break}
  case 'moveSlot':{
  const x=linked
  check(t&&x&&x.g===g&&x.when===b.previous,'الموعد تغيّر. حدّث الجدول أولًا')
- const when=b.when,n=Date.parse(when+'Z')
- check(typeof when==='string'&&/^20\d\d-\d\d-\d\dT\d\d:\d\d$/.test(when)&&Number.isFinite(n)&&new Date(n).toISOString().slice(0,16)===when&&when!==x.when,'اختر موعدًا جديدًا صالحًا')
+ const when=b.when,n=slotTime(when)
+ check(when!==x.when,'اختر موعدًا مختلفًا')
  for(const key of [when.slice(0,7),x.when.slice(0,7)]){
   const ledger=db.schoolPayroll?.[key]
   check(!ledger?.work?.some(w=>w.id===x.id)&&!ledger?.closed&&!db.closedMonths?.[key],'راجع اعتماد الأجور وإقفال الشهر')
  }
- check(!db.slots.some(other=>other!==x&&(other.owner||'F')===(x.owner||'F')&&Date.parse(other.when+'Z')<n+x.duration*60000&&Date.parse(other.when+'Z')+other.duration*60000>n),'يوجد موعد آخر للمعلم في هذا الوقت')
+ checkFreeSlot(db,x.owner||'F',n,x.duration,x)
  x.when=when
  log('نقل '+x.title+' إلى '+when.replace('T',' '),x.target?db.students.find(s=>s.id===x.target):null)
  break}
  case 'cancel':{
  let i=db.slots.findIndex(x=>x.id===b.slot&&x.g===g);check(i>=0)
- check(!db.schoolPayroll?.[db.slots[i].when.slice(0,7)]?.work.some(w=>w.id===b.slot),'تم اعتماد هذه الحصة ضمن الأجور')
+ const month=db.slots[i].when.slice(0,7)
+ check(!db.closedMonths?.[month]&&!db.schoolPayroll?.[month]?.work?.some(w=>w.id===b.slot),'تم اعتماد هذه الحصة ضمن الأجور')
  let [slot]=db.slots.splice(i,1);log('إلغاء موعد '+slot.title,slot.target?db.students.find(s=>s.id===slot.target):null);break}
  case 'add':check(Array.isArray(b.names)&&b.names.length&&db.students.filter(x=>x.g===g).length+b.names.length<=50,'الحد الأقصى ٥٠ طالبًا في الصف')
  for(let name of b.names){let s={name:str(name,70),id:id(),g,enrolledBy:user==='F'?scope.owner:undefined,fee:b.fee,days:{},fees:{},work:{},note:''};check(Number.isInteger(s.fee)&&s.fee>=0&&s.fee<=100000);db.students.push(s);log('انضم للصف',s)}break

@@ -1,3 +1,4 @@
+import {reviewQueue} from './review-plan.js'
 import {sources} from './sources.js'
 import {notebook} from './notebook.js'
 import {attachConversation,multipleChoice} from './conversation.js'
@@ -97,15 +98,5 @@ export function essayGuide(lesson,q,answer){
  return '<details><summary>مساندة التصحيح · راجع المعنى بنفسك</summary><p>'+esc(match.text)+'</p><p>'+esc(missing.length?'ألفاظ من الشرح لم تظهر حرفيًا في الإجابة · '+missing.join('، '):'راجع دقة المعنى والأمثلة.')+'</p><small>قد يستخدم الطالب مرادفات صحيحة. لا تُحتسب درجة تلقائيًا.</small></details>'
 }
 export function dailyPlan(exams,student,lessons,now=Date.now()){
- const latest=new Map()
- for(const e of exams){
-  const a=student.work?.[e.id]
-  if(!a?.end||a.pending||!e.lesson||!e.q.length||!Number.isFinite(a.score))continue
-  const lesson=lessons.find(l=>l.id===e.lesson&&(l.owner||'F')===(e.owner||'F'))
-  if(!lesson||latest.get(e.lesson)?.end>=a.end)continue
-  const ratio=a.score/e.q.length
-  const wait=ratio<.5?1:ratio<.7?3:7
-  latest.set(e.lesson,{lesson,end:a.end,due:a.end+wait*86400000,ratio})
- }
- return [...latest.values()].filter(x=>x.due<=now).sort((a,b)=>a.ratio-b.ratio||a.due-b.due).slice(0,3)
+ return reviewQueue(exams,student,lessons,now).slice(0,3)
 }
