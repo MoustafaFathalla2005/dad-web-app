@@ -16,6 +16,15 @@ export function linkChannel(db,b,principal,context,until){
  db.routes.push({principal,context,channel,until:Number(until),pin:digest(code),expires:Date.now()+300000,since:db.sequence||0})
  return {code}
 }
+export function timetable(slots,text,now){
+ const clock=new Intl.DateTimeFormat('sv-SE',{timeZone:'Africa/Cairo',dateStyle:'short',timeStyle:'short',hourCycle:'h23'})
+ const local=clock.format(now).replace(' ','T')
+ const date=local.slice(0,10)
+ const tomorrow=new Date(Date.parse(date)+86400000).toISOString().slice(0,10)
+ const day=/^(اليوم|[/]today)$/i.test(text)?date:/^(غدا|غدًا|[/]tomorrow)$/i.test(text)?tomorrow:''
+ const upcoming=slots.filter(x=>x.when>=local&&x.when.startsWith(day)).sort((a,b)=>a.when.localeCompare(b.when))
+ return (upcoming.length?'المواعيد القادمة بتوقيت القاهرة\n'+upcoming.slice(0,6).map(x=>x.when.slice(0,16).replace('T',' ')+' · '+x.duration+' دقيقة').join('\n'):'لا توجد مواعيد قادمة '+(day?'في هذا اليوم':'في الجدول'))+'\n'+url
+}
 export function routeMessages(db,b,pendingFor,vault){
  const channel=b.channel,now=Date.now()
  const list=db.routes||[]
@@ -30,6 +39,10 @@ export function routeMessages(db,b,pendingFor,vault){
    if(!list.some(x=>x.account===account))return {out}
    db.routes=list.filter(x=>x.account!==account)
    out.push({target,message:'تم إيقاف تنبيهات بيان.'})
+  }else if(/^(مواعيدي|حصصي|اليوم|غدا|غدًا|[/](schedule|today|tomorrow))$/i.test(text)){
+   const route=list.find(x=>x.channel===channel&&x.account===account&&x.until>now)
+   const slots=route&&pendingFor(db,route,0,'slots')
+   if(Array.isArray(slots))out.push({target,message:timetable(slots,text,now)})
   }else if(/^(ملخص|إشعارات|\/status)$/i.test(text)){
    if(list.some(x=>x.account===account&&x.until>now))out.push({target,message:'افتح حسابك لمراجعة الإشعارات '+url})
   }else{
@@ -39,7 +52,7 @@ export function routeMessages(db,b,pendingFor,vault){
    x.account=account
    delete x.pin;delete x.expires
    db.routes=list.filter(r=>r===x||r.account!==account)
-   out.push({target,message:'تم ربط بيان حتى انتهاء الجلسة. أرسل إيقاف لإلغاء التنبيهات أو ملخص لفتح المنصة.'})
+   out.push({target,message:'تم ربط بيان حتى انتهاء الجلسة. أرسل إيقاف لإلغاء التنبيهات أو مواعيدي أو اليوم أو غدا أو ملخص لفتح المنصة.'})
   }
  }else if(b.action==='poll'){
   const reliable=channel==='telegram'&&b.sender==='batch-v2'

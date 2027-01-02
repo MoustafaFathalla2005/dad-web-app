@@ -8,6 +8,7 @@ import {booksPage,currentTerm} from './features/study/books.js'
 import {guardianView,dismissNotice,markSeen,inbox} from './core.js'
 import {weekly,coach,adaptive,scan} from './features/experience/tools.js'
 import {landing,publicRequest,showTeacher,booking,sendBooking} from './features/admissions/landing.js'
+import {openForms} from './features/admissions/forms.js'
 import {admissionsPanel,paintQueue,updateBadge} from './features/admissions/queue.js'
 import {activatePreferences,preferenceBar,chooseMode,applyMode,installApp} from './features/experience/preferences.js'
 import {progressCard,certificatePicker,certificateSheets} from './features/experience/progress.js'
@@ -306,7 +307,7 @@ function renderPage(){
    tile(4,'ملخص الصف',grades[g],'summary','')+'</div></section>'
   content=content.replace('<div class="cols">',shortcuts+'<div class="cols">')
  }
- if(page===1)content=card('طلاب الصف · '+a.length+' / 50',((db.office&&!db.isAdmin?db.accounts:db.teacher)&&!batchId?primary('＋ إنشاء حساب طالب','account')+btn('إضافة أسماء دفعة واحدة','add'):'')+'<input aria-label="بحث" id="search" placeholder="ابحث باسم الطالب">'+list(a,s=>row(esc(s.name)+'<br><small>'+(db.assistant||db.faculty&&!db.accounts?'':esc(s.username||'لم يصدر حساب'))+(s.disabled?' · موقوف':'')+'</small>',tag(s.days?.[dayKey(day())]||'لم يسجل')+btn('ملف الطالب','profile',s.id))))
+ if(page===1)content=card('طلاب الصف · '+a.length+' / 50',(staff()?btn('استمارة Google وExcel','forms'):'')+((db.office&&!db.isAdmin?db.accounts:db.teacher)&&!batchId?primary('＋ إنشاء حساب طالب','account')+btn('إضافة أسماء دفعة واحدة','add'):'')+'<input aria-label="بحث" id="search" placeholder="ابحث باسم الطالب">'+list(a,s=>row(esc(s.name)+'<br><small>'+(db.assistant||db.faculty&&!db.accounts?'':esc(s.username||'لم يصدر حساب'))+(s.disabled?' · موقوف':'')+'</small>',tag(s.days?.[dayKey(day())]||'لم يسجل')+btn('ملف الطالب','profile',s.id))))
  if(page===1&&(db.faculty||db.assistant))content+=linksPanel()
  if(page===16)content=guardianAdmin()
  if(page===17)content=(db.teacher?btn('شهادات تقدير','awards'):'')+reportPage()
@@ -829,6 +830,12 @@ document.onclick=async ev=>{
  case 'member':memberForm(id);break
  case 'summary':modal('ملخص المذاكرة · '+grades[g],study());break
 
+ case 'approveSeat':{
+  if(!db.isAdmin)break
+  modal('تسجيل · '+grades[Number(b.dataset.grade)],'<form id="account"><input type="hidden" name="leadId" value="'+esc(id)+'"><input type="hidden" name="g" value="'+b.dataset.grade+'"><p>'+esc(b.dataset.name)+' · سيتم ربط الحساب بالحجز المؤكد دون تحصيل أي مبلغ.</p><label>اسم المستخدم<input required minlength="3" maxlength="48" name="username" autocomplete="off"></label><label>الشهرية بالجنيه<input required type="number" min="0" max="100000" name="fee"></label>'+customField(true)+submit('اعتماد وإنشاء الحساب')+'</form>')
+  break
+ }
+ case 'forms':await openForms(g,grades[g],modal);break
  case 'account':modal('حساب طالب جديد · '+grades[g],'<form id="account"><label>اسم الطالب<input required name="name"></label><label>اسم المستخدم الذي اختاره الطالب<input name="username" required minlength="3" maxlength="48" autocomplete="off"></label><label>الشهرية بالجنيه<input type="number" name="fee" min="0" max="100000" required></label>'+(db.assistant?'':customField(true))+submit('إنشاء حساب الطالب')+'</form>');break
 
  case 'edit':{let p=student(id);modal('تعديل الحساب','<form id="edit"><label>اسم الطالب<input name="name" value="'+esc(p.name)+'" required></label><label>اسم المستخدم<input name="username" required minlength="3" value="'+esc(p.username)+'"></label><label><input type="checkbox" name="disabled" '+(p.disabled?'checked':'')+'>إيقاف الدخول مع الاحتفاظ بالسجل</label>'+submit('حفظ')+'</form>');break}
@@ -977,7 +984,7 @@ document.onsubmit=async ev=>{
  if(['instructor','assistant','guardian'].includes(op)){b.member=b.member||'';b.permissions=data.getAll('permissions');b.disable=button.value==='disable';b.rotate=button?.value==='rotate';if(!b.rotate)delete b.custom;if(b.member&&(b.rotate||b.disable)&&!confirm('سيتم إنهاء جلسات هذا الحساب وإلغاء كلمة مروره السابقة. متابعة؟'))return}
  if(op==='slot'){b.duration=Number(b.duration);b.repeat=Number(b.repeat);weekOffset=Math.floor((Date.parse(b.when.slice(0,10))-weekStart(0))/604800000)}
  if(['lesson','task','exam'].includes(op))await attachVoice(f,b)
- if(op==='task')b.deadline=Date.parse(b.deadline);if(op==='account')b.fee=+b.fee;if(op==='edit'){b.id=profile;b.disabled=!!b.disabled}if(op==='markTask')b.score=+b.score;if(['lesson','task','upload'].includes(op)){let f=b.file;delete b.file
+ if(op==='task')b.deadline=Date.parse(b.deadline);if(op==='account'){b.fee=+b.fee;if(b.leadId)b.g=Number(b.g)}if(op==='edit'){b.id=profile;b.disabled=!!b.disabled}if(op==='markTask')b.score=+b.score;if(['lesson','task','upload'].includes(op)){let f=b.file;delete b.file
  b.review=page===7;if(f?.size){if(f.size>3000000)throw Error('الحد الأقصى ٣ ميجابايت');b.data=await new Promise((resolve,reject)=>{let r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=reject;r.readAsDataURL(f)})}}
  if(op==='add'){b.names=b.names.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);b.fee=+b.fee}
  if(op==='pay'){b.id=f.dataset.id;b.amount=+b.amount;b.month=month}

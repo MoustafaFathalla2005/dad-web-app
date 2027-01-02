@@ -695,8 +695,19 @@ export default async function handler(req,res){
  const previous=attempt?.draft??null
  try{
  if(b.op==='code'){b.hash=await issue()}
+ const fromLead=b.op==='account'&&b.leadId
+ let leads
+ if(fromLead){
+  if(u!=='T')return send({error:'للإدارة فقط'},403)
+  leads=await storeAdmissions('list',{admin:true,levels:[]})
+  const lead=leads.find(x=>x.id===b.leadId)
+  if(!lead||lead.state!=='confirmed'||lead.grade!==b.g)return send({error:'راجع تأكيد الطلب والصف'},409)
+  b.name=lead.name
+ }
  track(db,u,b)
  act(db,u,b)
+ if(fromLead&&!linkLead(db,leads,{item:b.leadId,prior:'',student:db.students.at(-1).id}))
+  return send({error:'تعذر الربط. حدّث طلبات الانضمام قبل المحاولة مجددًا.'},409)
  if(b.op==='code')delete db.students.find(s=>s.id===b.id).encrypted
  if(db.channels)for(let [key,room] of Object.entries(db.channels)){
  if(room.expires<Date.now()||b.op==='submit'&&key.startsWith(b.exam+u)||b.op==='close'&&key.startsWith(b.exam))delete db.channels[key]
@@ -736,7 +747,7 @@ export default async function handler(req,res){
  }
 }
 // A device gets only a generic notice. Resolve its current scope on every delivery.
-function pendingFor(db,device,since){
+function pendingFor(db,device,since,mode){
  const {principal,context,until}=device
  if(until<=Date.now())return false
  let u=principal
@@ -761,6 +772,14 @@ function pendingFor(db,device,since){
  else{
   const s=db.students.find(x=>x.id===u)
   if(!s||s.disabled||s.revoked>=until)return false
+ }
+ if(mode==='slots'){
+  if(u.startsWith('P:')){
+   const guardian=db.guardians.find(a=>'P:'+a.id===u)
+   const entries=db.students.filter(s=>!s.disabled&&guardian.children.includes(s.id)).flatMap(s=>view(d,s.id).slots)
+   return [...new Map(entries.map(x=>[x.id,x])).values()]
+  }
+  return view(d,u).slots
  }
  return inbox(d,u).some(x=>x.unread&&x.seq>since)
 }

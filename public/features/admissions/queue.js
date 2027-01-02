@@ -8,9 +8,12 @@ import {channelStats} from './analytics.js'
 function lifecycle(x,db){
  const r=x.progress
  if(!db.isAdmin||!r||(!r.id&&x.state!=='confirmed'))return ''
+ const message=encodeURIComponent('تم تجهيز حسابك على منصة بيان. تواصل مع الإدارة لاستلام بيانات الدخول بشكل خاص. لا ترسل كلمة المرور في المحادثات. https://bayan-arabic-school.vercel.app/')
+ const drafts=r.name&&x.state==='confirmed'?'<p>راجع المستلم قبل الإرسال · <a target="_blank" rel="noopener noreferrer" href="https://wa.me/2'+esc(x.phone)+'?text='+message+'">رسالة قبول واتساب</a> · <a target="_blank" rel="noopener noreferrer" href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;su=Bayan&amp;body='+message+'">مسودة Gmail بدون مستلم</a></p>':''
  const options=db.students.filter(s=>s.g===x.grade).map(s=>'<option value="'+esc(s.id)+'" '+(s.id===r.id?'selected':'')+'>'+esc(s.name)+' · '+esc(s.username||s.id.slice(-5))+'</option>').join('')
  return '<details><summary>متابعة التسجيل · '+esc(r.name||'ربط بحساب طالب')+'</summary>'+
- (r.name?'<p>حضور مسجل · '+(r.attended?'نعم':'لم يسجل')+' · أول شهر مدفوع '+esc(r.first||'غير مسجل')+' · عدد الشهور المدفوعة '+r.months+'</p>':'')+
+ (!r.id?'<button type="button" data-op="approveSeat" data-id="'+esc(x.id)+'" data-grade="'+x.grade+'" data-name="'+esc(x.name)+'">موافقة وإنشاء حساب</button>':'')+
+ drafts+(r.name?'<p>حضور مسجل · '+(r.attended?'نعم':'لم يسجل')+' · أول شهر مدفوع '+esc(r.first||'غير مسجل')+' · عدد الشهور المدفوعة '+r.months+'</p>':'')+
  '<small>الإدارة فقط · مؤشرات الحساب من شهر الطلب لكل الاشتراكات. الربط لا يمنح صلاحيات أو يغيّر الأرصدة.</small>'+
  '<form class="admissionLink"><input type="hidden" name="item" value="'+esc(x.id)+'"><input type="hidden" name="prior" value="'+esc(r.id)+'"><label>طالب في نفس الصف<select name="student"><option value="">بدون ربط</option>'+options+'</select></label><button>حفظ الربط</button></form></details>'
 }
