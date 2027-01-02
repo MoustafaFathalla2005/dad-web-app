@@ -292,3 +292,4 @@ dialog .line[hidden],.talkFollow[hidden]{display:none!important}
 .groupPlan summary{padding:14px 0;cursor:pointer;font-weight:700}
 .groupPlan [data-message]{color:var(--ink);font-weight:700}
 .groupPlan [data-confirm][hidden]{display:none!important}
+.leadInfo{padding:.8rem 1rem;margin-block:.7rem;background:color-mix(in srgb,currentColor 5%,transparent);border-radius:14px;overflow-wrap:anywhere}.leadInfo p{margin:.35rem 0;font-size:.93em}

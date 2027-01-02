@@ -35,3 +35,34 @@ test('Sheet preview and Apps Script submission send only booking fields',()=>{
  run({response:{getTimestamp:()=>0,getItemResponses:()=>['طالب','01012345678',['yes']].map(value=>({getResponse:()=>value}))}})
  assert.deepEqual(body,{op:'requestSeat',grade:0,owner:'F',firstName:'طالب',phone:'01012345678',time:'flexible',consent:true})
 })
+import {intent,weekly} from '../api/_bot.js'
+import {acceptance} from '../api/_acceptance.js'
+import {teamAdmissions} from '../api/_admissions.js'
+test('Egyptian questions are reduced to intents before routing',()=>{
+ for(const [text,expected] of [['عندي إيه بكرة؟','غدا'],['حصتي امتى','مواعيدي'],['النهاردة إيه؟','اليوم'],['الإمتحان امتى','/exams'],['فكّرني','/remind'],['وقف التذكير','/mute'],['ولادي','/week'],['123456','']])assert.equal(intent(text),expected)
+})
+test('Daily digest opt in, once per Cairo date, weekly summary without identity',()=>{
+ const db={channelConfig:{telegram:'bot'}}
+ const {code}=linkChannel(db,{action:'pair',channel:'telegram'},'P:a','',Date.now()+5000)
+ const relay=(text)=>routeMessages(db,{action:text?'receive':'morning',text,sender:'12345',channel:'telegram'},()=>[{when:cairo(Date.now()+3600000),duration:30}],()=> '12345').out
+ relay(code)
+ assert.equal(relay().length,0)
+ relay('/remind')
+ assert.equal(relay().length,1)
+ assert.equal(relay().length,0)
+ const report=weekly([{name:'secret',attempts:[{at:Date.now()}],tasks:[]}],Date.now())
+ assert.doesNotMatch(report,/secret/)
+ assert.match(report,/منشورة 1/)
+})
+import {cairo} from '../api/_bot.js'
+test('Admission contact details are admin only and invitation mail is production only',async()=>{
+ const row={email:'example@example.org',photo:'file',name:'test'}
+ for(const role of ['F','T']){
+  const data=await teamAdmissions({op:'admissions'},role,{},async()=>[row],x=>x)
+  assert.deepEqual(data.requests[0],role==='F'?{name:'test'}:row)
+ }
+ const env={BAYAN_MAIL_USER:'test',BAYAN_MAIL_PASSWORD:'fake'},ticket='a'.repeat(24)
+ const connect=()=>({sendMail:async x=>({accepted:x.text.endsWith(ticket)?[x.to]:[]})})
+ assert.equal(await acceptance(env,row.email,ticket,connect),false)
+ assert.equal(await acceptance({...env,VERCEL_ENV:'production'},row.email,ticket,connect),true)
+})

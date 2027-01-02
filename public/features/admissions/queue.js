@@ -9,20 +9,23 @@ function lifecycle(x,db){
  const r=x.progress
  if(!db.isAdmin||!r||(!r.id&&x.state!=='confirmed'))return ''
  const message=encodeURIComponent('تم تجهيز حسابك على منصة بيان. تواصل مع الإدارة لاستلام بيانات الدخول بشكل خاص. لا ترسل كلمة المرور في المحادثات. https://bayan-arabic-school.vercel.app/')
- const drafts=r.name&&x.state==='confirmed'?'<p>راجع المستلم قبل الإرسال · <a target="_blank" rel="noopener noreferrer" href="https://wa.me/2'+esc(x.phone)+'?text='+message+'">رسالة قبول واتساب</a> · <a target="_blank" rel="noopener noreferrer" href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;su=Bayan&amp;body='+message+'">مسودة Gmail بدون مستلم</a></p>':''
+ const drafts=r.name&&x.state==='confirmed'?'<p>راجع المستلم قبل الإرسال · <a target="_blank" rel="noopener noreferrer" href="https://wa.me/2'+esc(x.phone)+'?text='+message+'">رسالة قبول واتساب</a> · <a target="_blank" rel="noopener noreferrer" href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to='+encodeURIComponent(x.email||'')+'&amp;su=Bayan&amp;body='+message+'">مراجعة مسودة Gmail</a></p>':''
  const options=db.students.filter(s=>s.g===x.grade).map(s=>'<option value="'+esc(s.id)+'" '+(s.id===r.id?'selected':'')+'>'+esc(s.name)+' · '+esc(s.username||s.id.slice(-5))+'</option>').join('')
  return '<details><summary>متابعة التسجيل · '+esc(r.name||'ربط بحساب طالب')+'</summary>'+
- (!r.id?'<button type="button" data-op="approveSeat" data-id="'+esc(x.id)+'" data-grade="'+x.grade+'" data-name="'+esc(x.name)+'">موافقة وإنشاء حساب</button>':'')+
+ (!r.id?'<button type="button" data-op="approveSeat" data-email="'+esc(x.email||'')+'" data-id="'+esc(x.id)+'" data-grade="'+x.grade+'" data-name="'+esc(x.name)+'">موافقة وإنشاء حساب</button>':'')+
  drafts+(r.name?'<p>حضور مسجل · '+(r.attended?'نعم':'لم يسجل')+' · أول شهر مدفوع '+esc(r.first||'غير مسجل')+' · عدد الشهور المدفوعة '+r.months+'</p>':'')+
  '<small>الإدارة فقط · مؤشرات الحساب من شهر الطلب لكل الاشتراكات. الربط لا يمنح صلاحيات أو يغيّر الأرصدة.</small>'+
  '<form class="admissionLink"><input type="hidden" name="item" value="'+esc(x.id)+'"><input type="hidden" name="prior" value="'+esc(r.id)+'"><label>طالب في نفس الصف<select name="student"><option value="">بدون ربط</option>'+options+'</select></label><button>حفظ الربط</button></form></details>'
 }
 export function paintQueue(target,requests,db,grades){
+ const contacts=new Map()
+ for(const r of requests)contacts.set(r.phone,(contacts.get(r.phone)||0)+1)
  const rows=requests.map(x=>{
   const teacher=db.isAdmin?db.teachers.find(t=>t.id===x.owner)?.name:db.instructor
   return `<article class="ticket" data-stage="${x.state}"><strong>${esc(x.name)} · ${grades[x.grade]}</strong>
    <p>${esc(teacher||'معلم سابق')} · ${times[x.time]} · ${new Date(x.created).toLocaleString('ar-EG')}</p>
    ${x.referral?'<p>دعوة · '+esc(x.referral)+'</p>':''}
+   ${db.isAdmin?'<div class="leadInfo">'+(x.email?'<bdi>'+esc(x.email)+'</bdi>':'بدون بريد')+(x.photo&&/^[a-zA-Z0-9_-]{20,100}$/.test(x.photo)?' · <a target="_blank" rel="noopener noreferrer" href="https://drive.google.com/file/d/'+x.photo+'/view">الصورة الخاصة ↗</a>':'')+(contacts.get(x.phone)>1?'<p>رقم مستخدم في أكثر من طلب. راجع الاسم والصف قبل الربط بحساب موجود، فقد يكون لإخوة.</p>':'')+'<p>الاستفسار ← '+statuses[x.state]+' · '+(x.progress?.first?'أول دفعة مسجلة':x.progress?.attended?'حضر ولم تُسجّل دفعة':x.progress?.id?'حساب مرتبط':'بانتظار الربط')+'</p></div>':''}
    <a dir="ltr" href="tel:${esc(x.phone)}">${esc(x.phone)}</a> · <a href="https://wa.me/2${esc(x.phone)}" target="_blank" rel="noopener noreferrer">واتساب</a>
    <form class="admissionStatus"><input type="hidden" name="item" value="${esc(x.id)}"><input type="hidden" name="previous" value="${x.state}">
    <label>حالة الطلب<select name="state">${Object.entries(statuses).map(([value,label])=>'<option value="'+value+'" '+(value===x.state?'selected':'')+'>'+label+'</option>').join('')}</select></label>

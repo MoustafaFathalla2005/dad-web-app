@@ -537,9 +537,11 @@ async function update(b,resume){
  if(!db.login&&first&&supportsPush()&&Notification.permission==='granted')deviceToggle(false,true).catch(()=>{})
  if(!db.login&&first&&location.search==='?inbox=1'){window.history.replaceState(null,'','/');openInbox().catch(error)}
  if(!db.login&&!first)signalNew()
- if(db.code)modal(b.op==='guardian'?'كلمة مرور ولي الأمر':['faculty','instructor'].includes(b.op)?'كلمة مرور المعلم':b.op==='assistant'?'كلمة مرور المساعد':'كلمة مرور الطالب','اسم الدخول · '+esc(b.op==='faculty'?'Fathalla Omar':b.username||student(b.id)?.username||'')+'<br>انسخه الآن وسلمه لصاحب الحساب فقط. الرمز السابق لم يعد صالحًا.<input readonly dir="ltr" value="'+esc(db.code)+'">')
+ if(db.activation)modal('رابط تفعيل خاص',(db.delivery===true?'<p>قبل Gmail الرسالة للإرسال.</p>':db.delivery===false?'<p>تم إنشاء الحساب وتعذر تأكيد الإرسال. راجع البريد قبل المشاركة يدويًا.</p>':'')+'<p>اسم الدخول · '+esc(b.username)+' · صالح مرة واحدة لمدة ٣٠ دقيقة. انسخه لصاحب الحساب بعد التحقق من هويته. إذا انتهت المدة عيّن كلمة مرور من إدارة الحسابات.</p><input readonly dir="ltr" id="inviteUrl" value="'+esc(location.origin+'/activate.html#'+db.activation)+'">')
+ else if(db.code)modal(b.op==='guardian'?'كلمة مرور ولي الأمر':['faculty','instructor'].includes(b.op)?'كلمة مرور المعلم':b.op==='assistant'?'كلمة مرور المساعد':'كلمة مرور الطالب','اسم الدخول · '+esc(b.op==='faculty'?'Fathalla Omar':b.username||student(b.id)?.username||'')+'<br>انسخه الآن وسلمه لصاحب الحساب فقط. الرمز السابق لم يعد صالحًا.<input readonly dir="ltr" value="'+esc(db.code)+'">')
  else if(b.op==='password'&&db.login)notify('تم تغيير كلمة المرور. سجّل الدخول بالكلمة الجديدة.')
  else if(!db.login&& !['login','state','start'].includes(b.op))notify('تم الحفظ')
+ delete db.activation
  delete db.code
 }
 function error(e){
@@ -832,7 +834,7 @@ document.onclick=async ev=>{
 
  case 'approveSeat':{
   if(!db.isAdmin)break
-  modal('تسجيل · '+grades[Number(b.dataset.grade)],'<form id="account"><input type="hidden" name="leadId" value="'+esc(id)+'"><input type="hidden" name="g" value="'+b.dataset.grade+'"><p>'+esc(b.dataset.name)+' · سيتم ربط الحساب بالحجز المؤكد دون تحصيل أي مبلغ.</p><label>اسم المستخدم<input required minlength="3" maxlength="48" name="username" autocomplete="off"></label><label>الشهرية بالجنيه<input required type="number" min="0" max="100000" name="fee"></label>'+customField(true)+submit('اعتماد وإنشاء الحساب')+'</form>')
+  modal('تسجيل · '+grades[Number(b.dataset.grade)],'<form id="account"><input type="hidden" name="leadId" value="'+esc(id)+'"><input type="hidden" name="g" value="'+b.dataset.grade+'"><p>'+esc(b.dataset.name)+' · سيتم ربط الحساب بالحجز المؤكد دون تحصيل أي مبلغ.</p><label>اسم المستخدم<input required minlength="3" maxlength="48" name="username" autocomplete="off"></label><label>الشهرية بالجنيه<input required type="number" min="0" max="100000" name="fee"></label>'+customField(true)+'<label><input type="checkbox" name="activateLink"> رابط تفعيل بدل كلمة المرور العشوائية عند ترك الحقل فارغًا</label>'+(b.dataset.email?'<label><input type="checkbox" name="sendInvite"> تحققت من ملكية البريد وأريد إرسال رابط التفعيل إلى <bdi>'+esc(b.dataset.email)+'</bdi></label>':'')+submit('اعتماد وإنشاء الحساب')+'</form>')
   break
  }
  case 'forms':await openForms(g,grades[g],modal);break

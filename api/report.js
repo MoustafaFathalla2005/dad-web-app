@@ -1,5 +1,6 @@
 import {timingSafeEqual} from 'node:crypto'
-import {rpc} from './school.js'
+import {telegramAPI} from './_telegram.js'
+import {rpc,cloudRelay} from './school.js'
 import {digest} from './_digest.js'
 import nodemailer from 'nodemailer'
 
@@ -35,6 +36,17 @@ export function createReport({env=process.env,db=rpc,load=summary,connect=transp
   try{
    if(local&&req.body?.action==='sent')return reply(200,{confirmed:await record('sent')})
    if(local&&req.body?.action!=='claim')return reply(400,{error:'action'})
+   if(!local&&env.BAYAN_TG_TOKEN){
+    try{
+     const {out}=await cloudRelay({channel:'telegram',action:'morning'})
+     const send=telegramAPI(env.BAYAN_TG_TOKEN)
+     for(let i=0;i<out.length;i+=5){
+      const results=await Promise.allSettled(out.slice(i,i+5).map(send))
+      if(results.some(r=>!r.value))console.warn('Morning delivery incomplete')
+      if(i+5<out.length)await new Promise(resolve=>setTimeout(resolve,1100))
+     }
+    }catch{console.warn('Morning schedule unavailable')}
+   }
    const report=await load()
    const mail=local?null:connect(env)
    if(mail)await mail.verify()

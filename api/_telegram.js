@@ -1,3 +1,4 @@
+import {intent,help} from './_bot.js'
 import {timingSafeEqual} from 'node:crypto'
 
 export function telegramAPI(token,request=fetch){
@@ -37,13 +38,13 @@ export function webhook(env,relay,send){
   const {message:m,update_id:id}=req.body||{}
   if(!Number.isSafeInteger(id)||id<0||m?.chat?.type!=='private'||m.from?.is_bot||
      !Number.isSafeInteger(m.chat.id)||m.chat.id!==m.from?.id||typeof m.text!=='string')return res.status(200).end()
-  const text=m.text.trim()
-  if(!/^(?:[a-f0-9]{32}|إيقاف|ايقاف|stop|ملخص|إشعارات|مواعيدي|اليوم|غدا|غدًا|حصصي|[/](?:start|help|stop|status|today|tomorrow|schedule))$/i.test(text))return res.status(200).end()
+  const text=intent(m.text)
+  if(!text)return res.status(200).end()
   try{
    const sender=String(m.chat.id)
    const result=await relay({channel:'telegram',action:'receive',sender,text},id)
    if(!result.duplicate){
-    const message=result.out.find(x=>x.target===sender)?.message||
+    const message=text==='/help'?help:result.out.find(x=>x.target===sender)?.message||
      'افتح جرس الإشعارات في بيان واربط حسابك بكود جديد خلال خمس دقائق. الأوامر بعد الربط · اليوم، غدا، مواعيدي، ملخص، إيقاف. لا تشارك كلمة مرورك.'
     if(!await send({target:sender,message}))console.warn('Telegram reply declined')
    }

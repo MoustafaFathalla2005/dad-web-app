@@ -1,3 +1,5 @@
+import {acceptance} from './_acceptance.js'
+import {examsFor,weekly} from './_bot.js'
 import {inspectUpload,unavailable} from './_scan.js'
 import {sessionSigner} from './_sessions.js'
 import {protectedValue} from './_vault.js'
@@ -116,6 +118,7 @@ export default async function handler(req,res){
  const storeAdmissions=(action,p)=>local?localAdmissions(local,action,p,localCatalog):rpc('admissions',{action_in:action,p})
  const digestReport=async school=>digest(school,await storeAdmissions('count',{admin:true,levels:[]}),local?null:await rpc('watch',{}).catch(()=>null))
  if(b.op==='channelRelay'){
+  if(b.action==='morning')return send({error:'غير متاح'},403)
   const key=req.headers['x-bayan-relay']
   if(typeof key!=='string'||!/^[a-f0-9]{64}$/.test(key))return send({error:'غير متاح'},403)
   for(let retry=0;retry<3;retry++){
@@ -142,6 +145,24 @@ export default async function handler(req,res){
   if(result==='limited')return send({error:'طلبات كثيرة. حاول بعد ساعة أو تواصل مع الإدارة.'},429)
   if(result!=='ok')return send({error:'التسجيل غير متاح لهذا الصف حاليًا.'},400)
   return send({received:true})
+ }
+ if(b.op==='activateStudent'){
+  const invalid=()=>send({error:'رابط غير صالح أو منتهي.'},400)
+  if(typeof b.ticket!=='string'||!/^[-_a-zA-Z0-9]{24}$/.test(b.ticket))return invalid()
+  const password=typeof b.password==='string'?b.password.trim():''
+  if(password.length<12||password.length>128)return send({error:'اختر كلمة مرور من ١٢ إلى ١٢٨ حرفًا'},400)
+  const row=await read(),school=JSON.parse(row?.body||'{}')
+  const ticket=school.activationTickets?.find(t=>t.digest===hash(b.ticket)&&t.until>Date.now())
+  const student=ticket&&school.students.find(s=>s.id===ticket.id&&!s.disabled&&hash(s.hash)===ticket.version)
+  if(!student)return invalid()
+  const salt=token()
+  student.hash='scrypt:'+salt+':'+await strong(password,salt)
+  student.revoked=Date.now()+28800000
+  delete student.encrypted
+  school.activationTickets=school.activationTickets.filter(t=>t.id!==student.id&&t.until>Date.now())
+  school.routes=(school.routes||[]).filter(r=>r.principal!==student.id)
+  if(!await write(row.v,JSON.stringify(school)))return send({error:'تغيرت البيانات، أعد المحاولة.'},409)
+  return send({username:student.username})
  }
  if(b.op==='scanHealth'){
   try{await inspectUpload(Buffer.from('Bayan'));return send({ready:true})}
@@ -204,7 +225,7 @@ export default async function handler(req,res){
  }
  let row=batch?{v:batch.v}:targeted?await rpc('attempt',{student_in:u,exam_in:b.exam}):await read()
  if(!row)return send({error:'المحاولة غير متاحة'},400)
- let db=batch?batch.db:row.body?JSON.parse(row.body):empty(),code
+ let db=batch?batch.db:row.body?JSON.parse(row.body):empty(),code,activation,recipient,delivery
  const initialSequence=db.sequence||0
  let member,instructor,guardian
  if(!login&&u?.startsWith('P:')){
@@ -702,12 +723,22 @@ export default async function handler(req,res){
   leads=await storeAdmissions('list',{admin:true,levels:[]})
   const lead=leads.find(x=>x.id===b.leadId)
   if(!lead||lead.state!=='confirmed'||lead.grade!==b.g)return send({error:'راجع تأكيد الطلب والصف'},409)
+  if(b.sendInvite==='on'){
+   if(custom||b.activateLink!=='on'||!lead.email)return send({error:'اختر رابط التفعيل واترك كلمة المرور فارغة وتأكد من وجود بريد.'},400)
+   recipient=lead.email
+  }
   b.name=lead.name
  }
  track(db,u,b)
  act(db,u,b)
  if(fromLead&&!linkLead(db,leads,{item:b.leadId,prior:'',student:db.students.at(-1).id}))
   return send({error:'تعذر الربط. حدّث طلبات الانضمام قبل المحاولة مجددًا.'},409)
+ if(fromLead&&!custom&&b.activateLink==='on'){
+  const learner=db.students.at(-1)
+  activation=token()
+  db.activationTickets=[...(db.activationTickets||[]).filter(t=>t.until>Date.now()),{id:learner.id,version:hash(learner.hash),digest:hash(activation),until:Date.now()+1800000}]
+  code=undefined
+ }
  if(b.op==='code')delete db.students.find(s=>s.id===b.id).encrypted
  if(db.channels)for(let [key,room] of Object.entries(db.channels)){
  if(room.expires<Date.now()||b.op==='submit'&&key.startsWith(b.exam+u)||b.op==='close'&&key.startsWith(b.exam))delete db.channels[key]
@@ -728,13 +759,14 @@ export default async function handler(req,res){
  else await rpc('file_add',{file_id:b.pdfServer,file_data:b.data})
  }
  if(!await write(row.v,JSON.stringify(db)))continue
+ if(activation&&recipient)delivery=!local&&await acceptance(env,recipient,activation)
  await alertTelegram(db,initialSequence).catch(()=>{})
  if(db.devices?.length&&db.pushKeys&&db.sequence>initialSequence){
  const task=dispatchPush(db,initialSequence).catch(()=>console.warn('Delivery unavailable'))
  if(!local)try{(await import('@vercel/functions')).waitUntil(task)}catch{}
  }
  }
- return send({...view(db,u),...community(db,u),security:u==='T'?securityState(db,issued||until):undefined,serverNow:Date.now(),localVideo:!!local,code})
+ return send({...view(db,u),...community(db,u),security:u==='T'?securityState(db,issued||until):undefined,serverNow:Date.now(),localVideo:!!local,code,activation,delivery})
  }
  send({error:'تحديث متزامن، أعد المحاولة'},409)
  }catch(err){
@@ -773,13 +805,20 @@ function pendingFor(db,device,since,mode){
   const s=db.students.find(x=>x.id===u)
   if(!s||s.disabled||s.revoked>=until)return false
  }
- if(mode==='slots'){
+ if(mode==='week')return weekly(u.startsWith('P:')?guardianView(d,u).children:null,Date.now())
+ if(mode==='slots'||mode==='exams'||mode==='agenda'){
+  const select=id=>{
+   const profile=view(d,id)
+   if(mode==='slots')return profile.slots
+   const exams=examsFor(profile,Date.now())
+   return mode==='exams'?exams:[...profile.slots,...exams]
+  }
   if(u.startsWith('P:')){
    const guardian=db.guardians.find(a=>'P:'+a.id===u)
-   const entries=db.students.filter(s=>!s.disabled&&guardian.children.includes(s.id)).flatMap(s=>view(d,s.id).slots)
-   return [...new Map(entries.map(x=>[x.id,x])).values()]
+   const entries=db.students.filter(s=>!s.disabled&&guardian.children.includes(s.id)).flatMap(s=>select(s.id))
+   return [...new Map(entries.map(x=>[x.id||x.when,x])).values()]
   }
-  return view(d,u).slots
+  return select(u)
  }
  return inbox(d,u).some(x=>x.unread&&x.seq>since)
 }

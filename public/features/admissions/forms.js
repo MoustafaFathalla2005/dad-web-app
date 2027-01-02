@@ -11,7 +11,7 @@ function setup(){
  form.setCollectEmail(true)
  form.addTextItem().setTitle('اسم الطالب').setRequired(true)
  form.addTextItem().setTitle('رقم الموبايل المصري').setRequired(true)
- form.addCheckboxItem().setTitle('الموافقة').setChoiceValues(['أوافق على حفظ البريد والاسم والموبايل لدى منظم الاستمارة وإرسال الاسم والموبايل لبيان لمراجعة طلب الحجز']).setRequired(true)
+ form.addCheckboxItem().setTitle('الموافقة').setChoiceValues(['أوافق على حفظ البريد والاسم والموبايل لدى منظم الاستمارة وإرسال البريد والاسم والموبايل ورابط الصورة الاختيارية الخاص للإدارة في بيان والاسم والموبايل للمعلم لمراجعة طلب الحجز']).setRequired(true)
  form.setConfirmationMessage('تم تسجيل الرد للمراجعة. انتظر تأكيد الإدارة.')
  const sheet=SpreadsheetApp.create(config.title)
  form.setDestination(FormApp.DestinationType.SPREADSHEET,sheet.getId())
@@ -28,8 +28,14 @@ function onBooking(event){
  const log=SpreadsheetApp.openByUrl(PropertiesService.getUserProperties().getProperty('sheet')).getSheetByName('متابعة')
  let status='راجع الرد يدويًا'
  try{
-  if(answers.length!==3||!answers[2].getResponse().length)return
+  if(answers.length<3||answers.length>4||!answers[2].getResponse().length)return
   const payload={op:'requestSeat',grade:config.grade,owner:config.owner,firstName:answers[0].getResponse(),phone:answers[1].getResponse(),time:'flexible',consent:true}
+  const email=event.response.getRespondentEmail?.()
+  if(email)payload.email=email
+  if(answers[3]&&answers[3].getItem().getType()===FormApp.ItemType.FILE_UPLOAD){
+   const files=answers[3].getResponse()
+   if(Array.isArray(files)&&files.length)payload.photo=files[0]
+  }
   const res=UrlFetchApp.fetch('https://bayan-arabic-school.vercel.app/api/school',{method:'post',contentType:'application/json',headers:{'x-bayan':'1'},payload:JSON.stringify(payload),muteHttpExceptions:true})
   if(res.getResponseCode()===200&&JSON.parse(res.getContentText()).received)status='استلم بيان الطلب أو سبق استلامه'
  }finally{log.appendRow([event.response.getTimestamp(),status])}
@@ -52,7 +58,7 @@ export async function openForms(grade,title,modal){
  modal('طلب انضمام · '+esc(title),`<div id="formBridge">
  <label>المعلم المعلن<select data-owner></select></label>
  <details open><summary>إنشاء Google Form مرتبط بجدول الردود</summary>
- <p>انسخ كود الربط، وافتح مشروعًا جديدًا لكل صف ومعلم. الصقه واحفظه وشغّل setup مرة واحدة بحسابك بعد مراجعة الأذونات. افتح رابط الجدول من سجل التنفيذ، ثم تبويب متابعة لنشر النموذج ونسخ رابطه. لا تغيّر ترتيب الأسئلة.</p>
+ <p>انسخ كود الربط، وافتح مشروعًا جديدًا لكل صف ومعلم. الصقه واحفظه وشغّل setup مرة واحدة بحسابك بعد مراجعة الأذونات. افتح رابط الجدول من سجل التنفيذ، ثم تبويب متابعة لنشر النموذج ونسخ رابطه. لا تغيّر ترتيب الأسئلة. للصورة اختياريًا أضف في آخر النموذج سؤال رفع ملف واحد من نوع صور واتركه غير إلزامي. يتطلب الرفع حساب Google. احتفظ بالملف خاصًا وامنح الإدارة فقط حق العرض.</p>
  <button type="button" data-copy>نسخ كود الربط</button> <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener noreferrer">فتح Google Apps Script ↗</a>
  <details><summary>مراجعة الكود</summary><textarea readonly rows="5" dir="ltr"></textarea></details>
  <p>راجع حالة كل رد في متابعة. حد الاستقبال ٨ طلبات في الساعة من نفس المصدر. عند التعثر استخدم الاستيراد للصفوف المتأخرة فقط. احتفظ بالجدول خاصًا.</p></details>

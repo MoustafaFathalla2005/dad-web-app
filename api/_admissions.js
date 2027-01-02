@@ -9,11 +9,14 @@ export function catalog(db){
 }
 export function requestData(b,ip,secret){
  const phone=String(b.phone||'').replace(/[٠-٩]/g,x=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(x))).replace(/[\s-]/g,'').replace(/^\+20/,'0')
+ const email=typeof b.email==='string'?b.email.trim().toLowerCase():''
+ if(email&&(email.length>200||!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email)))return null
+ const photo=typeof b.photo==='string'&&/^[a-zA-Z0-9_-]{20,100}$/.test(b.photo)?b.photo:''
  const name=String(b.firstName||'').trim().replace(/\s+/g,' ')
  if(!/^[\p{L}\p{M} .'-]{2,55}$/u.test(name)||!/^01[0125]\d{8}$/.test(phone)||b.website||b.consent!==true||
  !Number.isInteger(b.grade)||b.grade<0||b.grade>11||typeof b.owner!=='string'||b.owner.length>60||
  !['morning','afternoon','evening','flexible'].includes(b.time))return null
- return {id:randomUUID(),...(['friend','facebook','whatsapp','search','other'].includes(b.channel)?{channel:b.channel}:{}),owner:b.owner,name,phone,...(/^[A-F0-9]{10}$/.test(String(b.referral||"").toUpperCase())?{referral:String(b.referral).toUpperCase()}:{}),grade:b.grade,time:b.time,source:createHmac('sha256',secret).update('admission:'+ip).digest('hex')}
+ return {id:randomUUID(),...(email?{email}:{}),...(photo?{photo}:{}),...(['friend','facebook','whatsapp','search','other'].includes(b.channel)?{channel:b.channel}:{}),owner:b.owner,name,phone,...(/^[A-F0-9]{10}$/.test(String(b.referral||"").toUpperCase())?{referral:String(b.referral).toUpperCase()}:{}),grade:b.grade,time:b.time,source:createHmac('sha256',secret).update('admission:'+ip).digest('hex')}
 }
 export function localAdmissions(sql,action,p,getCatalog){
  const now=Date.now()
@@ -47,5 +50,6 @@ export async function teamAdmissions(b,u,scope,store,send){
   const ok=await store('change',{...filter,id:b.item,state:b.state,previous:b.previous,slot})
   if(!ok)return send({error:'الطلب غير متاح أو تغيّر. حدّث القائمة.'},409)
  }
- return send({requests:await store('list',filter)})
+ const requests=await store('list',filter)
+ return send({requests:u==='T'?requests:requests.map(({email,photo,...rest})=>rest)})
 }

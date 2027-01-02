@@ -36,11 +36,12 @@ export function booking(teachers,grades,modal){
  <label>المعلم والمادة<select required name="owner"><option value="">اختر الصف أولًا</option></select></label>
  <label>الفترة المفضلة<select name="time">${Object.entries(times).map(([key,label])=>'<option value="'+key+'">'+label+'</option>').join('')}</select></label>
  <label>اسم ولي الأمر أو المتقدّم البالغ<input required minlength="2" maxlength="55" name="firstName" autocomplete="given-name"></label>
+ <label>بريد للتواصل مع الإدارة (اختياري)<input type="email" name="email" dir="ltr" maxlength="200"></label>
  <label>عرفتنا منين؟ (اختياري)<select name="channel"><option value="">غير محدد</option><option value="friend">ترشيح شخصي</option><option value="facebook">فيسبوك</option><option value="whatsapp">واتساب</option><option value="search">بحث</option><option value="other">أخرى</option></select></label>
  <label>كود الدعوة (اختياري)<input name="referral" dir="ltr" maxlength="10" pattern="[a-fA-F0-9]{10}"></label>
  <label>موبايل للتواصل في مصر<input dir="ltr" required name="phone" autocomplete="tel" type="tel" maxlength="20" placeholder="01xxxxxxxxx"></label>
  <input hidden tabindex="-1" autocomplete="off" name="website">
- <label class="consent"><input type="checkbox" name="consent" required> أوافق على مشاركة الاسم والرقم مع الإدارة والمعلم المختار للتواصل بخصوص الحجز.</label>
+ <label class="consent"><input type="checkbox" name="consent" required> أوافق على إرسال البريد للإدارة ومشاركة الاسم والرقم مع الإدارة والمعلم المختار للتواصل بخصوص الحجز.</label>
  <button class="primary">إرسال طلب الانضمام</button></form>`)
  const form=document.querySelector('#requestSeat')
  form.elements.grade.onchange=()=>{
